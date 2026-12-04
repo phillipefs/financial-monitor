@@ -32,6 +32,7 @@
 
 - Weekly/monthly RSI, current price, volume, and the table's `DD 5A` use Yahoo Finance data.
 - Historical crypto drawdown uses CoinMetrics as the primary source. Yahoo Finance is an accepted fallback when CoinMetrics does not expose the required asset/metric to the current endpoint or credentials.
+- CoinMetrics PriceUSD only covers completed UTC days, so the latest point of a CoinMetrics crypto drawdown series is the table's live Yahoo price (`live_src`). The history stays CoinMetrics; this keeps the drawdown modal's last price and current drawdown in step with the table.
 - A disclosed fallback is traceability information, not automatically a data error or publication blocker.
 - Historical drawdown for non-crypto assets uses Yahoo Finance auto-adjusted close data.
 

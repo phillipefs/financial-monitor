@@ -2492,7 +2492,7 @@ DRAWDOWN_SCRIPT = r"""
     const priceDate=a.price_as_of
       ? new Date(a.price_as_of).toLocaleString("en-US",{month:"short",day:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"})+" UTC"
       : "Week of "+a.as_of;
-    const priceMeta=priceDate+" · "+(a.fonte||"Yahoo");
+    const priceMeta=priceDate+" · "+(a.live_src?(a.fonte||"Yahoo")+" + "+a.live_src+" (last price)":(a.fonte||"Yahoo"));
     card.innerHTML =
       '<div class="dd-head"><div class="dd-title">'+
         '<span class="nm">'+a.name+'</span><span class="tk">'+a.tk+'</span>'+
@@ -4399,6 +4399,26 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     }
 
 
+def _splice_live_price(close: pd.Series, live_price: float) -> pd.Series:
+    """Use the table's live Yahoo price as the latest point of a CoinMetrics series.
+
+    CoinMetrics PriceUSD only publishes completed UTC days, so its last point
+    lags the live price shown in the table. The in-progress week (weekly labels
+    mark the Monday the bucket starts) takes the live price: replaced when
+    CoinMetrics already has that week, appended when the week just started.
+    The history itself stays CoinMetrics."""
+    now = pd.Timestamp.now(tz="UTC").tz_convert(None)
+    week = now.normalize() - pd.Timedelta(days=now.weekday())
+    out = close.copy()
+    if not out.empty and out.index[-1] > week:
+        return close
+    out.loc[week] = float(live_price)
+    out = out.sort_index()
+    out.attrs = dict(close.attrs)
+    out.attrs["price_as_of"] = now.isoformat(timespec="minutes") + "Z"
+    return out
+
+
 def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) -> Dict[str, dict]:
     """Bulk-download long weekly history for every asset and build the drawdown payload.
 
@@ -4421,9 +4441,14 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
         dd_5y = None if raw_dd_5y is None or pd.isna(raw_dd_5y) else float(raw_dd_5y)
         raw_mcap = r.get("Buy_Mensal")
         monthly_cap = None if raw_mcap is None or pd.isna(raw_mcap) else int(raw_mcap)
+        raw_live = r.get("Weekly_Close")
+        live_price = (
+            None if raw_live is None or pd.isna(raw_live) or float(raw_live) <= 0
+            else float(raw_live)
+        )
         specs.append((
             key, setor, yahoo_symbol, str(r["Name"]), dd_5y,
-            int(r.get("Buy_Threshold", 30)), monthly_cap,
+            int(r.get("Buy_Threshold", 30)), monthly_cap, live_price,
         ))
 
     # CoinMetrics remains the primary crypto close source. Yahoo is included in
@@ -4434,9 +4459,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     data: Dict[str, dict] = {}
     total = len(specs)
     fallbacks = 0
-    for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap) in enumerate(specs, start=1):
+    for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap, live_price) in enumerate(specs, start=1):
         try:
             fonte = "Yahoo"
+            live_src = None
             high = None
             low = None
             if setor == "Cripto":
@@ -4453,6 +4479,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                         high = yahoo_sub.get("High")
                         low = yahoo_sub.get("Low")
                     fonte = "CoinMetrics"
+                    # Keep the modal's last price in step with the table.
+                    if live_price is not None:
+                        close = _splice_live_price(close, live_price)
+                        live_src = "Yahoo"
                 except Exception as cm_exc:
                     print(f"  [WARN] drawdown CoinMetrics {cm_asset}: {cm_exc}")
                     if yahoo_sub is not None and "Close" in yahoo_sub.columns:
@@ -4490,6 +4520,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 continue
             if setor == "Cripto" and fonte == "CoinMetrics" and high is not None:
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
+            if live_src:
+                entry["live_src"] = live_src
             # The table's Drawdown_Pct is intentionally a rolling five-year
             # measure. Preserve it in the modal payload alongside the long
             # history drawdown so both perspectives remain visible.
