@@ -170,6 +170,41 @@ footer{margin-top:40px;color:var(--ink-2);font-size:.8rem}
 #tip .m{color:var(--ink-2)}
 
 @media (forced-colors:active){.seg,.bar,.mini,.legend i,.dot{forced-color-adjust:none}}
+
+/* Revisão GPT — estilos isolados, preservando o snapshot original */
+#revisao-gpt{padding-top:28px;border-top:1px solid var(--axis);scroll-margin-top:20px}
+#revisao-gpt .rev-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+#revisao-gpt .rev-head h2{font-size:1.6rem;letter-spacing:-.025em;margin-bottom:6px}
+#revisao-gpt .rev-head .sub{max-width:710px;margin:0}
+#revisao-gpt .rev-date{border:1px solid var(--border);border-radius:999px;padding:6px 11px;font-size:.8rem;color:var(--ink-2)}
+#revisao-gpt .rev-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+#revisao-gpt .rev-kpis .card{padding:16px}
+#revisao-gpt .rev-kpis .v{font-size:1.65rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+#revisao-gpt .rev-kpis .l{font-size:.8rem;color:var(--ink-2);margin-top:6px}
+#revisao-gpt .rev-block{margin-top:12px}
+#revisao-gpt h3{font-size:1rem;margin:0 0 8px}
+#revisao-gpt .rev-layout{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;align-items:start}
+#revisao-gpt .rev-points{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#revisao-gpt .rev-points li{padding:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;font-size:.875rem;color:var(--ink-2)}
+#revisao-gpt .rev-points b{display:block;color:var(--ink);margin-bottom:3px}
+#revisao-gpt .rev-status{font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.035em}
+#revisao-gpt .rev-add{color:#56cba8} #revisao-gpt .rev-remove{color:#f18b8b} #revisao-gpt .rev-watch{color:#dfb463}
+#revisao-gpt .rev-muted{font-size:.82rem;color:var(--ink-2);margin:10px 0 0}
+#revisao-gpt .rev-table{min-width:720px}
+#revisao-gpt .rev-table td{vertical-align:top}
+#revisao-gpt .rev-table td.rev-text{white-space:normal;min-width:210px;font-size:.85rem;color:var(--ink-2)}
+#revisao-gpt .rev-total{font-weight:650}
+#revisao-gpt .rev-loss{color:#f18b8b}
+#revisao-gpt .rev-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#revisao-gpt .rev-step{padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);font-size:.875rem;color:var(--ink-2)}
+#revisao-gpt .rev-step b{display:block;color:var(--ink);margin-bottom:6px}
+#revisao-gpt .rev-step small{display:block;color:var(--accent);font-weight:650;margin-bottom:6px}
+#revisao-gpt .rev-stress-row{display:grid;grid-template-columns:56px 1fr 50px;gap:10px;align-items:center;font-size:.85rem;padding:5px 0}
+#revisao-gpt .rev-stress-row .bar{background:#bb6060;border-radius:4px}
+#revisao-gpt .rev-stress-row .track{background:var(--grid);border-radius:4px;height:9px}
+#revisao-gpt .rev-stress-row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:820px){#revisao-gpt .rev-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#revisao-gpt .rev-layout,#revisao-gpt .rev-steps{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -183,6 +218,7 @@ footer{margin-top:40px;color:var(--ink-2);font-size:.8rem}
     </div>
     <div class="top-actions">
       <a class="chip" href="dashboard.html">Abrir dashboard ↗</a>
+      <a class="chip" href="#revisao-gpt">Revisão GPT ↓</a>
     </div>
   </header>
 
@@ -286,6 +322,65 @@ footer{margin-top:40px;color:var(--ink-2);font-size:.8rem}
       <p class="sub">Alta convicção de um lado só.</p>
       <ul class="nocons" id="conv-none"></ul>
     </div>
+  </section>
+
+
+  <!-- Revisão acrescentada: o snapshot original acima permanece intacto. -->
+  <section id="revisao-gpt" aria-labelledby="s-revisao">
+    <div class="rev-head">
+      <div><p class="eyebrow">Revisão de tese · GPT</p><h2 id="s-revisao">Carteira revisada pós-bolha de IA</h2>
+      <p class="sub">Uma quarta proposta: preservar o núcleo de maior convicção, reduzir a concentração nas plataformas e incorporar Broadcom e Eaton. Horizonte de 5 a 10 anos, com montagem após correções e revalidação dos fundamentos.</p></div>
+      <span class="rev-date">14/12/2026 · proposta revisada</span>
+    </div>
+    <div class="rev-kpis">
+      <div class="card"><div class="v">10</div><div class="l">Empresas selecionadas</div></div>
+      <div class="card"><div class="v">80%</div><div class="l">Núcleo de consenso original</div></div>
+      <div class="card"><div class="v">55%</div><div class="l">Plataformas de IA</div></div>
+      <div class="card"><div class="v">20%</div><div class="l">Maior posição · GOOGL</div></div>
+    </div>
+    <div class="card rev-block">
+      <h3>Distribuição e comparação com as três propostas originais</h3>
+      <p class="sub">Mesmas categorias e cores do dashboard original. A revisão continua temática e não representa todo o patrimônio.</p>
+      <ul class="legend" id="rev-legend"></ul><div id="rev-stacks"></div>
+      <p class="rev-muted">A exposição às plataformas cai de 75% na conservadora para 55%. A cadeia de chips (pedágios + chips e rede) representa 36%, energia 5% e cibersegurança 4%.</p>
+    </div>
+    <div class="card rev-block">
+      <div class="detail-head"><div><h3>Composição e simulador de alocação</h3><p>Pesos-alvo para a tese, não ordens de compra imediata.</p></div><div class="sim"><label for="rev-capital">Capital da tese (R$)</label><input id="rev-capital" type="text" inputmode="numeric" autocomplete="off" value="100.000"></div></div>
+      <div class="rows" id="rev-rows"></div><div class="rows-total" id="rev-total"></div>
+      <p class="rev-muted">O capital desta simulação é independente do simulador original. As alocações são arredondadas para reais inteiros.</p>
+    </div>
+    <div class="card rev-block table-wrap">
+      <h3>Matriz de mudanças e ranking de convicção</h3>
+      <p class="sub">Comparação direta com a GPT agressiva de 30/11. Ranking qualitativo por qualidade do negócio, sem considerar o preço atual.</p>
+      <table class="rev-table"><thead><tr><th>Rank</th><th>Ação</th><th class="num">GPT agr.</th><th class="num">Revisada</th><th class="num">Δ p.p.</th><th>Convicção</th><th>Principal risco</th></tr></thead><tbody id="rev-matrix"></tbody><tfoot id="rev-matrix-total"></tfoot></table>
+    </div>
+    <div class="rev-layout rev-block">
+      <div class="card"><h3>O que mudou e por quê</h3><ul class="rev-points">
+        <li><b><span class="rev-status rev-add">Incluir</span> · AVGO — Broadcom (6%)</b> Chips personalizados, redes e software VMware ampliam as fontes de receita. Proteção parcial contra a migração de GPUs para ASICs, mas ainda depende do ciclo de capex e de grandes clientes.</li>
+        <li><b><span class="rev-status rev-add">Incluir</span> · ETN — Eaton (5%)</b> Eletrificação de data centers, indústria, edifícios e redes elétricas; diversifica a cadeia de IA. Não é imune à desaceleração da construção de data centers.</li>
+        <li><b><span class="rev-status rev-remove">Retirar</span> · PLTR — Palantir (4% → 0%)</b> Menor previsibilidade relativa e histórico mais curto de monetização em larga escala. Pode superar a carteira, mas fica fora por disciplina de risco.</li>
+        <li><b><span class="rev-status rev-remove">Retirar</span> · ANET — Arista (5% → 0%)</b> Concentração em grandes clientes e sobreposição parcial com Broadcom. Boa empresa; não é uma rejeição da tese de redes.</li>
+        <li><b>Rebalancear o núcleo</b> Reduzir MSFT de 20% para 17% e CDNS de 10% para 9%; elevar TSM de 5% para 6% e NVDA de 4% para 5%. Manter GOOGL, AMZN, ASML e CRWD.</li>
+      </ul></div>
+      <div class="card"><h3>Pontos de atenção e watchlist</h3><ul class="rev-points">
+        <li><b>Capex das plataformas</b> A crítica do Claude é válida: MSFT, GOOGL e AMZN são negócios fortes, mas também grandes financiadores da expansão de IA. Excesso de capacidade e baixa monetização podem pressionar caixa e margens.</li>
+        <li><b>Pedágios não eliminam ciclicidade</b> CDNS, ASML e TSM têm vantagens competitivas distintas, mas dependem de projetos, investimentos e demanda de semicondutores.</li>
+        <li><b><span class="rev-status rev-watch">Watchlist</span> · GEV, META, VRT, NOW</b> GEV: alternativa de energia, preferência atual por ETN. META: concentração adicional em plataformas. VRT: exposição direta à construção de data centers. NOW: acompanhar efeitos de agentes de IA na monetização.</li>
+        <li><b>Sem posição nesta revisão · OpenAI e Anthropic</b> Monitorar eventual acesso público e divulgação financeira suficiente antes de avaliar uma posição.</li>
+      </ul></div>
+    </div>
+    <div class="card rev-block">
+      <h3>Teste de estresse da carteira revisada</h3><p class="sub">Choques hipotéticos por ação, assumindo a carteira já integralmente investida. Não são previsões nem backtest.</p>
+      <div class="tabs" id="rev-scenarios" role="group" aria-label="Cenário de estresse"><button type="button" class="tab" data-scenario="moderado" aria-pressed="false">Correção</button><button type="button" class="tab" data-scenario="grave" aria-pressed="true">Estouro da bolha</button><button type="button" class="tab" data-scenario="extremo" aria-pressed="false">Crise extrema</button></div>
+      <div class="rev-kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="card" style="background:var(--surface-2)"><div class="v rev-loss" id="rev-loss"></div><div class="l">Queda ponderada da carteira</div></div><div class="card" style="background:var(--surface-2)"><div class="v" id="rev-remain"></div><div class="l">Capital restante (simulação)</div></div></div>
+      <div id="rev-stress"></div><p class="rev-muted">Sem efeito cambial, dividendos, impostos ou rebalanceamento. Os valores usam o capital informado acima.</p>
+    </div>
+    <div class="card rev-block">
+      <h3>Disciplina de entrada: qualidade + valuation + análise técnica</h3><p class="sub">Mudança proposta em relação à premissa original de entrada apenas técnica.</p>
+      <div class="rev-steps"><div class="rev-step"><small>01 · O QUE COMPRAR</small><b>Qualidade e fundamentos</b> Revalidar a vantagem competitiva, balanço, endividamento, geração de caixa e trajetória de margens antes de cada compra.</div><div class="rev-step"><small>02 · QUANTO PAGAR</small><b>Valuation pós-queda</b> Comparar múltiplos normalizados e fluxo de caixa com o histórico e cenários de lucro mais fraco. Uma queda de 60% não torna uma ação automaticamente barata.</div><div class="rev-step"><small>03 · QUANDO COMPRAR</small><b>Timing técnico</b> Utilizar RSI, níveis de suporte e estrutura de mercado para organizar entradas em correções. Não tratar RSI sobrevendido como confirmação de fundo.</div></div>
+      <p style="margin:16px 0 0;font-weight:600">Qualidade determina o que comprar. Valuation determina quanto vale pagar. Análise técnica ajuda a determinar quando comprar.</p>
+    </div>
+    <div class="card rev-block"><h3>Veredito do GPT</h3><p style="margin:0;font-size:.9rem;color:var(--ink-2)">Preferência pela quarta carteira: 80% no núcleo de consenso (GOOGL, MSFT, AMZN, CDNS, ASML, TSM), 16% em infraestrutura complementar (AVGO, NVDA, ETN) e 4% em cibersegurança (CRWD). A diversificação por camada reduz alguns riscos específicos, mas não elimina a exposição comum ao ciclo tecnológico. A proposta é uma revisão qualitativa, não uma auditoria financeira completa das dez empresas; os preços de entrada ainda não foram definidos.</p><p class="rev-muted">As cotações, retornos históricos e dados do snapshot de 30/11 foram mantidos conforme o HTML original e não foram atualizados ou verificados nesta edição. Não sou consultor financeiro.</p></div>
   </section>
 
   <footer>
@@ -599,5 +694,53 @@ footer{margin-top:40px;color:var(--ink-2);font-size:.8rem}
   renderDetail();
 })();
 </script>
+
+<script>
+(function(){
+  const groups=[['plat','Plataformas','var(--s1)'],['ped','Pedágios de chips','var(--s2)'],['chip','Chips e rede','var(--s3)'],['soft','Software','var(--s4)'],['ener','Energia','var(--s5)']];
+  // Ticker, nome, peso, grupo, peso anterior, rank, convicção, tese, risco
+  const stocks=[
+    ['GOOGL','Alphabet',20,0,20,1,'Muito alta','Ecossistema completo: Search, YouTube, Gemini, TPU e nuvem.','Disrupção do Search; retorno do capex.'],
+    ['AMZN','Amazon',18,0,18,5,'Muito alta','AWS, varejo, publicidade e logística oferecem múltiplos motores de crescimento.','Intensidade de capital.'],
+    ['MSFT','Microsoft',17,0,20,2,'Muito alta','Distribuição empresarial, Azure, Office e GitHub; receitas recorrentes.','Retorno do capex de IA.'],
+    ['ASML','ASML',10,1,10,4,'Muito alta','Monopólio comercial da litografia EUV; posição-chave na fabricação avançada.','Ciclicidade e controles de exportação.'],
+    ['CDNS','Cadence',9,1,10,3,'Muito alta','Duopólio em EDA; maior complexidade de chips favorece ferramentas de projeto.','Desaceleração de novos projetos.'],
+    ['TSM','TSMC',6,1,5,6,'Alta','Liderança na fabricação avançada para diferentes projetistas.','Geopolítica de Taiwan.'],
+    ['AVGO','Broadcom',6,2,0,7,'Alta','Chips customizados, infraestrutura de redes e software empresarial.','Concentração de clientes e ciclo de capex.'],
+    ['NVDA','Nvidia',5,2,4,9,'Alta','Ecossistema CUDA e liderança em aceleradores; posição limitada.','Compressão de margens e concorrência.'],
+    ['ETN','Eaton',5,4,0,8,'Alta','Infraestrutura elétrica diversificada, incluindo indústria e data centers.','Ciclo industrial e de construção.'],
+    ['CRWD','CrowdStrike',4,3,4,10,'Alta','Cibersegurança como demanda estrutural, com receitas recorrentes.','Concorrência e risco de execução.']
+  ];
+  const scenarios={moderado:[25,30,25,30,25,30,35,40,20,30],grave:[45,50,40,55,45,50,60,65,35,50],extremo:[60,65,55,70,60,65,75,80,50,65]};
+  const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+  const cap=$('rev-capital'); let scenario='grave';
+  try{const s=JSON.parse(localStorage.getItem('fm_carteira_revisao_20261214')||'null');if(s&&Number.isFinite(s.capital)&&s.capital>=0)cap.value=s.capital.toLocaleString('pt-BR');if(s&&Object.hasOwn(scenarios,s.scenario))scenario=s.scenario;}catch(e){}
+  const capital=()=>Number(cap.value.replace(/\D/g,''))||0;
+  const save=()=>{try{localStorage.setItem('fm_carteira_revisao_20261214',JSON.stringify({capital:capital(),scenario}));}catch(e){}};
+  const totals=groups.map((g,i)=>stocks.filter(s=>s[3]===i).reduce((a,s)=>a+s[2],0));
+  $('rev-legend').innerHTML=groups.map(g=>`<li><i style="background:${g[2]}"></i>${g[1]}</li>`).join('');
+  $('rev-stacks').innerHTML=[['Claude',[42,23,11,10,14]],['GPT · Conservadora',[75,25,0,0,0]],['GPT · Agressiva',[58,25,9,8,0]],['GPT · Revisada',totals]].map(([name,values])=>`<div class="stack-row"><div class="stack-label"><b>${name}</b><span>${values.filter(Boolean).length} grupos</span></div><div class="stack">${values.map((v,i)=>v?`<div class="seg" style="flex:${v} 1 0;background:${groups[i][2]}" title="${groups[i][1]}: ${v}%" aria-label="${groups[i][1]}: ${v}%" role="img">${v>=7?v+'%':''}</div>`:'').join('')}</div></div>`).join('');
+  const matrix=[...stocks].sort((a,b)=>a[5]-b[5]);
+  $('rev-matrix').innerHTML=matrix.map(s=>{const d=s[2]-s[4];return `<tr><td>${s[5]}</td><td><b>${s[0]}</b> <span class="muted">${s[1]}</span></td><td class="num">${s[4]||'—'}${s[4]?'%':''}</td><td class="num">${s[2]}%</td><td class="num ${d>0?'rev-add':d<0?'rev-remove':'muted'}">${d>0?'+':''}${d}</td><td>${s[6]}</td><td class="rev-text">${s[8]}</td></tr>`;}).join('')+[['ANET','Arista',5],['PLTR','Palantir',4]].map(s=>`<tr><td>—</td><td><b>${s[0]}</b> ${s[1]}</td><td class="num">${s[2]}%</td><td class="num">—</td><td class="num rev-remove">−${s[2]}</td><td>Fora da revisão</td><td class="rev-text">Ver justificativas abaixo.</td></tr>`).join('');
+  $('rev-matrix-total').innerHTML='<tr><td></td><td>Total</td><td class="num">100%</td><td class="num">100%</td><td class="num">0</td><td></td><td></td></tr>';
+  function renderStress(){
+    const d=scenarios[scenario], loss=stocks.reduce((a,s,i)=>a+s[2]*d[i]/100,0);
+    $('rev-loss').textContent='−'+loss.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+    $('rev-remain').textContent=fmt(capital()*(1-loss/100));
+    $('rev-stress').innerHTML=stocks.map((s,i)=>`<div class="rev-stress-row"><b>${s[0]}</b><div class="track"><div class="bar" style="width:${d[i]}%"></div></div><span class="rev-loss">−${d[i]}%</span></div>`).join('');
+    $('rev-scenarios').querySelectorAll('button').forEach(b=>{const active=b.dataset.scenario===scenario;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));});
+  }
+  function render(){
+    const c=capital(),sum=stocks.reduce((a,s)=>a+s[2],0);
+    $('rev-rows').innerHTML=stocks.map(s=>`<div class="row"><div class="name"><div class="tk">${s[0]}</div><div class="co">${s[1]}</div></div><div class="track"><div class="bar" style="width:${s[2]/20*100}%;background:${groups[s[3]][2]}" title="${s[2]}%"></div></div><div class="w">${s[2]}%</div><div class="amt">${fmt(c*s[2]/100)}</div><div class="why"><b>${groups[s[3]][1]}</b> · ${s[7]}</div></div>`).join('');
+    $('rev-total').innerHTML=`<div>Total</div><div></div><div class="w">${sum}%</div><div class="amt">${fmt(c*sum/100)}</div>`;
+    renderStress();
+  }
+  cap.addEventListener('input',()=>{const c=capital();cap.value=c?c.toLocaleString('pt-BR'):'';render();save();});
+  $('rev-scenarios').addEventListener('click',e=>{const b=e.target.closest('button[data-scenario]');if(!b)return;scenario=b.dataset.scenario;renderStress();save();});
+  render();
+})();
+</script>
+
 </body>
 </html>
