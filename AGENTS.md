@@ -24,8 +24,10 @@
 
 ## Production Execution
 
-- Production cadence is owned by an external cron service that triggers the GitHub Actions `workflow_dispatch` event.
-- The GitHub Actions `schedule` block is intentionally disabled. Do not recommend enabling it unless the user explicitly wants to change scheduling ownership; enabling both would create duplicate runs.
+- Production cadence comes from the GitHub Actions `schedule` block in `.github/workflows/update-dashboard.yml`. The cron lines in that file are the source of truth; as of Dec 2026 it runs once a day at 11:07 UTC (08:07 BRT) on weekdays and on weekends, and the other weekday cron lines are commented out.
+- The `schedule` block is enabled on purpose. Do not recommend disabling it or moving cadence to an external trigger unless the user explicitly wants to change scheduling ownership.
+- `workflow_dispatch` stays enabled for manual runs.
+- GitHub can start scheduled runs hours after the cron time. A late `schedule` run is expected behavior, not a defect.
 - Pushes to `main` or `master` also run the workflow and deploy the generated dashboard to GitHub Pages.
 
 ## Data Sources and Fallbacks

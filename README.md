@@ -90,13 +90,14 @@ Agenda configurada no GitHub Actions:
 
 ```yaml
 - cron: "7 11 * * 1-5"  # seg-sex 08:07 BRT
-- cron: "7 15 * * 1-5"  # seg-sex 12:07 BRT
-- cron: "7 18 * * 1-5"  # seg-sex 15:07 BRT
-- cron: "7 21 * * 1-5"  # seg-sex 18:07 BRT
 - cron: "7 11 * * 6,0"  # sab-dom 08:07 BRT
 ```
 
-O cron do GitHub usa UTC. Os minutos foram deslocados para `:07` para reduzir congestionamento no topo da hora.
+Ou seja, uma execucao por dia as 08:07 BRT, inclusive no fim de semana. Os horarios extras de dias uteis (12:07, 15:07 e 18:07 BRT) estao comentados no workflow. A fonte da verdade e `.github/workflows/update-dashboard.yml`.
+
+O cron do GitHub usa UTC. Os minutos foram deslocados para `:07` para reduzir congestionamento no topo da hora. O GitHub pode iniciar execucoes agendadas com horas de atraso; isso e esperado.
+
+Tambem da para rodar manualmente pelo `workflow_dispatch`, e todo push em `main` ou `master` roda o workflow e publica o dashboard.
 
 Para ativar a publicacao:
 
