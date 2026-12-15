@@ -257,7 +257,7 @@ def _mk_table_indices(df: pd.DataFrame) -> str:
 # ==========================================================
 # GRUPOS / ORDEM
 # ==========================================================
-INDEX_NAMES_ORDER = ["Ibovespa", "S&P 500", "Nasdaq 100", "Dow Jones", "DAX"]
+INDEX_NAMES_ORDER = ["Ibovespa", "S&P 500", "Nasdaq 100", "Dow Jones", "DAX", "PHLX Semis"]
 INDEX_NAME_SET = set(INDEX_NAMES_ORDER)
 
 GROUP_ORDER = ["Indices", "Cripto", "EUA", "ETF", "Commodities", "Brasil", "Moeda"]
@@ -372,6 +372,7 @@ assets = [
     {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
     {"ticker": "^DJI", "name": "Dow Jones", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
     {"ticker": "^GDAXI", "name": "DAX", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
+    {"ticker": "^SOX", "name": "PHLX Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
 
     # Cripto
     {"ticker": "BTC-USD", "name": "Bitcoin", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto"},
@@ -460,6 +461,7 @@ assets = [
     {"ticker": "SPY", "name": "S&P 500 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "QQQ", "name": "Nasdaq 100 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "IWM", "name": "Russell 2000 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
+    {"ticker": "SOXX", "name": "iShares Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "ETF"},
     # --- Commodities (metais, energia e agrícolas) ---
     {"ticker": "GLD", "name": "Gold", "buy": 35, "sell": 70, "ultra": 45, "setor": "Commodities"},
     {"ticker": "SLV", "name": "Silver", "buy": 32, "sell": 70, "ultra": 40, "setor": "Commodities"},

@@ -5002,6 +5002,7 @@ _TV_INDEX_MAP = {
     "NDX": "NASDAQ:NDX",
     "DJI": "DJ:DJI",
     "GDAXI": "XETR:DAX",
+    "SOX": "NASDAQ:SOX",
 }
 
 
