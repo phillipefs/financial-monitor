@@ -2398,6 +2398,7 @@ svg.dd-chart{display:block;width:100%;height:auto;overflow:visible}
 .dd-tip .tr{display:flex;justify-content:space-between;gap:14px;line-height:1.45}
 .dd-tip .tr span{color:var(--rm-muted)}
 .dd-tip b{font-variant-numeric:tabular-nums} .dd-tip b.neg{color:var(--rm-red)}
+.dd-tip .tr-sep{border-top:1px solid var(--rm-line);margin-top:5px;padding-top:5px}
 .dd-leg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:0 10px 8px;
   font-size:.72rem;font-variant-numeric:tabular-nums;color:var(--rm-muted)}
 .dd-leg-it{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
@@ -2493,6 +2494,10 @@ DRAWDOWN_SCRIPT = r"""
       ? new Date(a.price_as_of).toLocaleString("en-US",{month:"short",day:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"})+" UTC"
       : "Week of "+a.as_of;
     const priceMeta=priceDate+" · "+(a.live_src?(a.fonte||"Yahoo")+" + "+a.live_src+" (last price)":(a.fonte||"Yahoo"));
+    const baseMs=Date.parse(a.start+"T00:00:00");
+    /* all-time high of the same weekly series the drawdown is measured against */
+    const athNow=ath[n-1], athIdx=p.indexOf(athNow);
+    const athMeta="Weekly close · week of "+dateAt(baseMs,athIdx).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
     card.innerHTML =
       '<div class="dd-head"><div class="dd-title">'+
         '<span class="nm">'+a.name+'</span><span class="tk">'+a.tk+'</span>'+
@@ -2500,6 +2505,7 @@ DRAWDOWN_SCRIPT = r"""
       '</div><button class="dd-x" aria-label="Close">&times;</button></div>'+
       '<div class="dd-chips">'+
         chip("Last historical price", moeda+" "+fmtNum(s.pn), "", priceMeta)+
+        chip("All-time high", moeda+" "+fmtNum(athNow), "", athMeta)+
         chip("Current DD · 5Y", fmtPct(s.cd5), s.cd5<-15?"neg":"warn")+
         chip("Current DD · Historical", fmtPct(s.cd), s.cd<-15?"neg":"warn")+
         chip("Worst drawdown", fmtPct(s.md)+'<small>'+s.mdd+'</small>', "neg")+
@@ -2512,7 +2518,6 @@ DRAWDOWN_SCRIPT = r"""
         '<h4>Drawdown — decline from all-time high</h4><div id="ddMain"></div>'+
       '</div>';
     card.querySelector(".dd-x").onclick=()=>modal.close();
-    const baseMs=Date.parse(a.start+"T00:00:00");
     drawSpark(card.querySelector("#ddSp"), p, ath, baseMs, n);
     drawDD(card.querySelector("#ddMain"), a, dd, baseMs, n);
     if(!modal.open) modal.showModal();
@@ -2560,6 +2565,8 @@ DRAWDOWN_SCRIPT = r"""
       '</svg>'+ddLegend(a,s);
     const svg=host.querySelector("svg"), hit=host.querySelector("#ddHit");
     const cross=host.querySelector("#ddC"), hov=host.querySelector("#ddH"), dateLabel=host.querySelector("#ddD");
+    /* "same DD today": the hovered drawdown applied to the current ATH (as in the percentile legend) */
+    const athNow=Math.max.apply(null,a.p), moeda=a.moeda||"";
     hit.addEventListener("pointermove",ev=>{
       const r=svg.getBoundingClientRect(); const vx=(ev.clientX-r.left)/r.width*W;
       let i=Math.round((vx-PADL)/(W-PADL-PADR)*(n-1)); i=Math.max(0,Math.min(n-1,i));
@@ -2571,14 +2578,19 @@ DRAWDOWN_SCRIPT = r"""
       dateLabel.setAttribute("x",px);
       dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle");
       dateLabel.style.opacity=1;
+      const eq=athNow*(1+dd[i]/100);
       tip.innerHTML='<span class="td">'+d.toLocaleDateString("en-GB")+'</span>'+
-        '<div class="tr"><span>Price</span><b>'+(a.moeda||"")+' '+fmtNum(a.p[i])+'</b></div>'+
-        '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>';
+        '<div class="tr"><span>Price</span><b>'+moeda+' '+fmtNum(a.p[i])+'</b></div>'+
+        '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>'+
+        (athNow>0
+          ? '<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(eq)+'</b></div>'
+          : '');
       /* anchor the mini card to the hover dot (viewBox -> screen; preserveAspectRatio=none) */
       const sx=r.left+px/W*r.width, sy=r.top+py/H*r.height;
       const tw=tip.offsetWidth||120, th=tip.offsetHeight||56;
       let tx=sx+12, ty=sy-th-10;
       if(tx+tw>window.innerWidth-8) tx=sx-tw-12;
+      tx=Math.max(8,Math.min(tx,window.innerWidth-tw-8)); /* narrow screens: keep it fully visible */
       if(ty<8) ty=sy+12;
       tip.style.opacity=1; tip.style.left=tx+"px"; tip.style.top=ty+"px";
       if(window._ddSync) window._ddSync(i);
