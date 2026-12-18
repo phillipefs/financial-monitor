@@ -492,6 +492,21 @@ assets = [
     {"ticker": "IRDM", "name": "Iridium", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Telecom & Media"},
     {"ticker": "CRWD", "name": "CrowdStrike", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "ETN", "name": "Eaton", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    # Compositoras de longo prazo (CAGR 20a acima do S&P e pior janela de 10 anos positiva)
+    {"ticker": "TDG", "name": "TransDigm", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "ODFL", "name": "Old Dominion", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "APH", "name": "Amphenol", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "HEI", "name": "Heico", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "ORLY", "name": "O'Reilly", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "ISRG", "name": "Intuitive Surgical", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare"},
+    {"ticker": "IDXX", "name": "IDEXX", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare"},
+    {"ticker": "MNST", "name": "Monster Beverage", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "AZO", "name": "AutoZone", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "AME", "name": "Ametek", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    # Posições da Berkshire (13F 30/09/2026) que bateram o S&P no longo prazo
+    {"ticker": "NVR", "name": "NVR", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "CB", "name": "Chubb", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
+    {"ticker": "AXP", "name": "American Express", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
 
     # ETFs
     {"ticker": "XBI", "name": "Biotech ETF", "buy": 32, "sell": 70, "ultra": 40, "setor": "ETF"},
