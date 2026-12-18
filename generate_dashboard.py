@@ -27,7 +27,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 os.environ.setdefault("CURL_CA_BUNDLE", "")
 
 # Reuse the existing data collection logic.
-from finance_stocks import assets, collect_rsi_data, _download_batch
+from finance_stocks import assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history
 from onchain import (
     classify_mvrv_btc,
     classify_mvrv_eth,
@@ -4466,7 +4466,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     # CoinMetrics remains the primary crypto close source. Yahoo is included in
     # the same batch so its weekly High/Low can supply the intraperiod scale
     # triggers that CoinMetrics PriceUSD does not expose.
-    batch = _download_batch([s[2] for s in specs], interval="1wk", period="max")
+    # Assets flagged rebuild_adjusted have broken Yahoo adjusted bars; their
+    # weekly history is rebuilt from raw close + dividends instead.
+    rebuilt = {str(a["ticker"]) for a in assets if a.get("rebuild_adjusted")}
+    batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt], interval="1wk", period="max")
 
     data: Dict[str, dict] = {}
     total = len(specs)
@@ -4508,6 +4511,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                         low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+            elif sym in rebuilt:
+                history = rebuilt_adjusted_history(sym, period="max")["1wk"]
+                close = history["Close"]
+                high = history["High"]
+                low = history["Low"]
             else:
                 sub = batch.get(sym)
                 if sub is not None and "Close" in sub.columns:
@@ -4532,6 +4540,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 continue
             if setor == "Cripto" and fonte == "CoinMetrics" and high is not None:
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
+            if sym in rebuilt:
+                entry["adjustment"] = entry["adjustment"].replace("Auto-adjusted", "Rebuilt adjusted")
             if live_src:
                 entry["live_src"] = live_src
             # The table's Drawdown_Pct is intentionally a rolling five-year

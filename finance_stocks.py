@@ -101,6 +101,43 @@ def _compute_rsi_row(df: pd.DataFrame, window: int) -> pd.Series:
     ]].iloc[-1]
 
 
+def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.DataFrame]:
+    """Weekly and monthly OHLCV rebuilt from Yahoo's raw daily close + dividends.
+
+    Only for assets flagged ``rebuild_adjusted``, whose Yahoo auto-adjusted
+    series is broken. XPML11: three ticks quoted 100x too low in Jan/2026 fed
+    the next ex-dividend factor (~0.14), dividing every earlier price by ~8.
+    Dropping ticks outside 0.5x-2x of the trailing 20-day median and
+    back-adjusting the raw close by each dividend reproduces Yahoo's adjusted
+    close exactly on clean series. Bars mirror Yahoo's: weeks labelled on
+    Monday, months on the 1st.
+    """
+    raw = yf.Ticker(ticker_symbol).history(period=period, interval="1d", auto_adjust=False)
+    raw = raw[raw["Close"] > 0]
+    if raw.empty:
+        raise ValueError("no price data returned")
+    median = raw["Close"].rolling(20, min_periods=1).median()
+    ok = (raw["Close"] >= median * 0.5) & (raw["Close"] <= median * 2.0)
+    # A dividend booked on a dropped tick moves to the next kept day.
+    cum_div = raw["Dividends"].cumsum()[ok]
+    dividends = cum_div.diff().fillna(cum_div.iloc[0])
+    daily = raw[ok]
+
+    step = (1.0 - dividends / daily["Close"].shift(1)).fillna(1.0)
+    # Each ex-date factor applies to every bar strictly before it.
+    factor = step[::-1].cumprod()[::-1].shift(-1).fillna(1.0)
+    adjusted = daily[["Open", "High", "Low", "Close"]].mul(factor, axis=0)
+    adjusted["Volume"] = daily["Volume"]
+
+    agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    weekly = adjusted.resample("W-MON", label="left", closed="left").agg(agg)
+    monthly = adjusted.resample("MS").agg(agg)
+    return {
+        "1wk": weekly.dropna(subset=["Close"]),
+        "1mo": monthly.dropna(subset=["Close"]),
+    }
+
+
 def calculate_rsi(ticker_symbol: str, interval: str, window: int, period: str) -> pd.Series:
     """Fetch one ticker's history (single HTTP request) and compute its snapshot."""
     df = yf.Ticker(ticker_symbol).history(interval=interval, period=period)
@@ -388,7 +425,7 @@ assets = [
     {"ticker": "GOOGL", "name": "Google", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "AAPL", "name": "Apple", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "MSFT", "name": "Microsoft", "buy": 35, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "EUA", "industria": "Technology"},
-    {"ticker": "TSLA", "name": "Tesla", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "TSLA", "name": "Tesla", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "MSTR", "name": "Strategy", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "TM", "name": "Toyota", "buy": 25, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "BLK", "name": "BlackRock", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
@@ -513,6 +550,12 @@ assets = [
     {"ticker": "KLBN4.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "GGBR4.SA", "name": "Gerdau", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "MULT3.SA", "name": "Multiplan", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Real Estate"},
+    # FIIs. XPML11: o ajustado do Yahoo tem um print quebrado em jan/2026 (cota a
+    # R$1,07); rebuild_adjusted reconstrói a série a partir do close bruto + proventos.
+    {"ticker": "BTLG11.SA", "name": "BTG Logística", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "KNRI11.SA", "name": "Kinea Renda Imob.", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "HGLG11.SA", "name": "Pátria Log", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "XPML11.SA", "name": "XP Malls", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate", "rebuild_adjusted": True},
     {"ticker": "AGRO3.SA", "name": "BrasilAgro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "SLCE3.SA", "name": "SLC Agricola", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "FLRY3.SA", "name": "Fleury", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Healthcare"},
@@ -611,8 +654,13 @@ def fetch_asset_rsi(asset: Dict[str, object], remove_crypto_suffix: bool = False
     Used as the per-ticker fallback when the bulk download misses a ticker, and
     directly by callers that need one asset in isolation."""
     ticker = str(asset["ticker"])
-    weekly = calculate_rsi(ticker, interval="1wk", window=14, period="5y")
-    monthly = calculate_rsi(ticker, interval="1mo", window=14, period="5y")
+    if asset.get("rebuild_adjusted"):
+        bars = rebuilt_adjusted_history(ticker, period="5y")
+        weekly = _compute_rsi_row(bars["1wk"], 14)
+        monthly = _compute_rsi_row(bars["1mo"], 14)
+    else:
+        weekly = calculate_rsi(ticker, interval="1wk", window=14, period="5y")
+        monthly = calculate_rsi(ticker, interval="1mo", window=14, period="5y")
     return _build_asset_row(asset, weekly, monthly, remove_crypto_suffix=remove_crypto_suffix)
 
 
@@ -628,7 +676,9 @@ def collect_rsi_data(
     Yahoo throttling no longer silently drops assets from the universe.
     """
     asset_list = list(asset_list or assets)
-    tickers = [str(a["ticker"]) for a in asset_list]
+    # Assets flagged rebuild_adjusted skip the batch: their Yahoo adjusted bars
+    # are broken, so they are always rebuilt by fetch_asset_rsi.
+    tickers = [str(a["ticker"]) for a in asset_list if not a.get("rebuild_adjusted")]
 
     weekly_batch = _download_batch(tickers, interval="1wk", period="5y")
     monthly_batch = _download_batch(tickers, interval="1mo", period="5y")
@@ -637,6 +687,12 @@ def collect_rsi_data(
     fallbacks = 0
     for asset in asset_list:
         ticker = str(asset["ticker"])
+        if asset.get("rebuild_adjusted"):
+            try:
+                results.append(fetch_asset_rsi(asset, remove_crypto_suffix=remove_crypto_suffix))
+            except Exception as exc:
+                print(f"[WARN] {ticker}: {exc}")
+            continue
         wdf = weekly_batch.get(ticker)
         mdf = monthly_batch.get(ticker)
 

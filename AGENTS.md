@@ -37,6 +37,7 @@
 - CoinMetrics PriceUSD only covers completed UTC days, so the latest point of a CoinMetrics crypto drawdown series is the table's live Yahoo price (`live_src`). The history stays CoinMetrics; this keeps the drawdown modal's last price and current drawdown in step with the table.
 - A disclosed fallback is traceability information, not automatically a data error or publication blocker.
 - Historical drawdown for non-crypto assets uses Yahoo Finance auto-adjusted close data.
+- Assets flagged `rebuild_adjusted` in `finance_stocks.py::assets` (XPML11 as of Dec 2026) skip Yahoo's auto-adjusted bars, which are broken for them, and use Yahoo raw daily close plus dividends rebuilt into weekly and monthly bars, for both RSI and drawdown. On clean series this matches Yahoo's adjusted close exactly. The Data Contract shows it as `Rebuilt adjusted close`.
 
 ## Historical Data Quality
 
