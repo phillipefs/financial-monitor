@@ -1069,6 +1069,8 @@ RESEARCH_V2_SCRIPT = r"""
   const marketBtns = document.querySelectorAll('.fbtn[data-market]');
   const signalGroup = document.querySelector('.signal-filter');
   const marketGroup = document.querySelector('.market-filter');
+  const zoneGroup = document.querySelector('.zone-filter');
+  const zoneBtns = document.querySelectorAll('.fbtn[data-ddzone]');
   const cagrGroup = document.querySelector('.cagr-filter');
   const cagrBtns = document.querySelectorAll('.fbtn[data-cagr]');
   const sectorGroup = document.querySelector('.sector-filter');
@@ -1081,6 +1083,7 @@ RESEARCH_V2_SCRIPT = r"""
     signals: new Set(),
     markets: new Set(),
     sectors: new Set(),
+    zones: new Set(),  // drawdown zones (p75/p90/p95), any combination
     cagr: new Set(),  // at most one minimum: the thresholds are nested
     query: ''
   };
@@ -1126,13 +1129,14 @@ RESEARCH_V2_SCRIPT = r"""
     const signalMatch = selectedMatches(state.signals, row.dataset.signal);
     const marketMatch = selectedMatches(state.markets, row.dataset.market);
     const sectorMatch = selectedMatches(state.sectors, row.dataset.sector);
+    const zoneMatch = selectedMatches(state.zones, row.dataset.ddzone);
     const cagrMin = state.cagr.size ? parseFloat([...state.cagr][0]) : null;
     const cagrMatch = cagrMin === null ||
       (row.dataset.cagr !== '' && parseFloat(row.dataset.cagr) > cagrMin);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
-    return signalMatch && marketMatch && sectorMatch && cagrMatch && textMatch;
+    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && textMatch;
   }
 
   function syncSectorUI() {
@@ -1193,6 +1197,7 @@ RESEARCH_V2_SCRIPT = r"""
   function syncFilterButtons() {
     syncButtonGroup(signalGroup, signalBtns, state.signals, 'filter');
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
+    syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
     syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
     syncButtonGroup(sectorGroup, sectorChips, state.sectors, 'sector');
   }
@@ -1213,6 +1218,13 @@ RESEARCH_V2_SCRIPT = r"""
   marketBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       toggleSelection(state.markets, btn.dataset.market);
+      applyViewState();
+    });
+  });
+
+  zoneBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggleSelection(state.zones, btn.dataset.ddzone);
       applyViewState();
     });
   });
@@ -1444,6 +1456,9 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .fbtn[data-filter="Neutral"]{background:rgba(29,78,216,.07)}
 .research-v2.theme-light .fbtn[data-filter="Sell"]{background:rgba(201,42,42,.07)}
 .research-v2.theme-light .fbtn[data-filter="all"],.research-v2.theme-light .fbtn[data-market]{background:rgba(14,116,144,.07)}
+.research-v2.theme-light .fbtn[data-ddzone="all"]{background:rgba(14,116,144,.07)}
+.research-v2.theme-light .fbtn[data-ddzone="p75"]{background:rgba(29,78,216,.07)}
+.research-v2.theme-light .fbtn[data-ddzone="p90"],.research-v2.theme-light .fbtn[data-ddzone="p95"]{background:rgba(201,42,42,.07)}
 .research-v2.theme-light .fbtn[data-cagr]{background:rgba(8,127,91,.08)}
 .research-v2.theme-light .fbtn[data-cagr="all"]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .highlight-chip{background:#f2f5f8;border-color:var(--rm-line);color:var(--rm-muted)}
@@ -1978,6 +1993,10 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-filter="Buy"]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-filter="Neutral"]{--btn-accent:var(--rm-blue)}
 .research-v2.profile-field-v3 .fbtn[data-filter="Sell"]{--btn-accent:var(--rm-red)}
+.research-v2.profile-field-v3 .fbtn[data-ddzone="all"]{--btn-accent:var(--rm-cyan)}
+.research-v2.profile-field-v3 .fbtn[data-ddzone="p75"]{--btn-accent:var(--rm-blue)}
+.research-v2.profile-field-v3 .fbtn[data-ddzone="p90"],
+.research-v2.profile-field-v3 .fbtn[data-ddzone="p95"]{--btn-accent:var(--rm-red)}
 .research-v2.profile-field-v3 .fbtn[data-cagr]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-cagr="all"]{--btn-accent:var(--rm-cyan)}
 .research-v2.profile-field-v3 .fbtn[data-market="indices"]{--btn-accent:#7aa2ff}
@@ -5312,6 +5331,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             cagr_attr = ""  # no DD history: excluded whenever a CAGR filter is active
             cagr_cell = '<span class="dd-na">-</span>'
             zone_sort = "1"  # no drawdown history: below "no zone" (0) when sorted deepest-first
+            zone_attr = ""  # outside every zone: hidden whenever a Filter Zone choice is active
             zone_cell = '<span class="dd-na">—</span>'
             if dd_entry:
                 cagr = float(dd_entry["st"]["cagr"])
@@ -5329,6 +5349,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
                 st = dd_entry["st"]
                 zone_label, zone_rank = _dd_zone(st)
                 zone_sort = str(zone_rank)
+                zone_attr = zone_label.lower()
                 zone_title = (
                     f'Historical DD {_format_percent(st["cd"])} vs its {float(dd_entry["years"]):.1f}-year '
                     f'history: P75 {_format_percent(st["p75"])} · P90 {_format_percent(st["p90"])} · '
@@ -5362,7 +5383,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             rows_html += f'''
-            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name"><div class="name-cell">{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -5997,6 +6018,26 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
 CAGR_FILTER_STEPS = (0, 5, 10, 15, 20)
 
 
+def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
+    """Filter Zone row: multi-select of the drawdown zones shown in the Zona column.
+
+    Zones are exclusive (each asset sits in its deepest one), so picking P90 alone
+    hides P95 assets; pick several to widen the view. Counted over the rendered rows."""
+    counts = {"P75": 0, "P90": 0, "P95": 0}
+    for t in df["Ticker"]:
+        entry = dd_data.get(str(t))
+        label = _dd_zone(entry["st"])[0] if entry else ""
+        if label:
+            counts[label] += 1
+    buttons = f'<button class="fbtn active" data-ddzone="all">All <span class="fc">{len(df)}</span></button>'
+    for label, pct in (("P75", 75), ("P90", 90), ("P95", 95)):
+        buttons += (
+            f'<button class="fbtn" data-ddzone="{label.lower()}" title="Current drawdown deeper than {pct}% '
+            f'of the asset\'s past weeks (and not deeper zones)">{label} <span class="fc">{counts[label]}</span></button>'
+        )
+    return f'<div class="filter-group zone-filter"><label>Filter Zone</label>{buttons}</div>'
+
+
 def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
     """Filter CAGR row: single-choice minimums (nested, so picking one replaces the
     other), counted over the rendered rows with the same rounded CAGR the table shows."""
@@ -6036,6 +6077,7 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
     fng_card = _build_fng_card(onchain.get("FNG") if onchain else None)
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data)
+    zone_filter_html = _build_zone_filter(df, dd_data)
     cagr_filter_html = _build_cagr_filter(df, dd_data)
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
@@ -6377,6 +6419,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
       <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
       <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
     </div>
+    {zone_filter_html}
     {cagr_filter_html}
     <div class="filter-group market-filter">
       <label>Filter Market</label>
