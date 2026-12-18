@@ -13,7 +13,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -556,10 +556,11 @@ body.research-v2{
 }
 .research-v2 .col-name{color:var(--rm-muted)}
 .research-v2 .th-r,
-.research-v2 .t-assets th:nth-child(10),
+.research-v2 .t-assets th:nth-child(11),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
+.research-v2 .col-zone,
 .research-v2 .col-cagr,
 .research-v2 .col-sig{
   text-align:center;
@@ -568,9 +569,9 @@ body.research-v2{
 .research-v2 .t-assets th:nth-child(4),
 .research-v2 .t-assets th:nth-child(5),
 .research-v2 .t-assets th:nth-child(6),
-.research-v2 .t-assets th:nth-child(8),
 .research-v2 .t-assets th:nth-child(9),
 .research-v2 .t-assets th:nth-child(10),
+.research-v2 .t-assets th:nth-child(11),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -578,6 +579,28 @@ body.research-v2{
 .research-v2 .col-sig{
   width:12%;
 }
+.research-v2 .col-zone{white-space:nowrap}
+.research-v2 .zone-pill{
+  display:inline-block;
+  min-width:52px;
+  padding:3px 10px;
+  border-radius:5px;
+  border:1px solid color-mix(in srgb,var(--zc) 42%,transparent);
+  background:color-mix(in srgb,var(--zc) 12%,transparent);
+  color:var(--zc);
+  font-family:var(--mono);
+  font-size:.76rem;
+  font-weight:800;
+  text-align:center;
+}
+.research-v2 .zone-p75{--zc:var(--rm-blue)}
+.research-v2 .zone-p90,
+.research-v2 .zone-p95{--zc:var(--rm-red)}
+.research-v2 .zone-p95{
+  background:color-mix(in srgb,var(--zc) 26%,transparent);
+  border-color:var(--zc);
+}
+.research-v2 .zone-none{color:var(--rm-dim)}
 .research-v2 .col-price{
   color:var(--rm-text);
   font-variant-numeric:tabular-nums;
@@ -1046,6 +1069,8 @@ RESEARCH_V2_SCRIPT = r"""
   const marketBtns = document.querySelectorAll('.fbtn[data-market]');
   const signalGroup = document.querySelector('.signal-filter');
   const marketGroup = document.querySelector('.market-filter');
+  const cagrGroup = document.querySelector('.cagr-filter');
+  const cagrBtns = document.querySelectorAll('.fbtn[data-cagr]');
   const sectorGroup = document.querySelector('.sector-filter');
   const sectorChips = document.querySelectorAll('.sec-chip');
   const sectorCards = document.querySelectorAll('.sec-card');
@@ -1056,6 +1081,7 @@ RESEARCH_V2_SCRIPT = r"""
     signals: new Set(),
     markets: new Set(),
     sectors: new Set(),
+    cagr: new Set(),  // at most one minimum: the thresholds are nested
     query: ''
   };
 
@@ -1100,10 +1126,13 @@ RESEARCH_V2_SCRIPT = r"""
     const signalMatch = selectedMatches(state.signals, row.dataset.signal);
     const marketMatch = selectedMatches(state.markets, row.dataset.market);
     const sectorMatch = selectedMatches(state.sectors, row.dataset.sector);
+    const cagrMin = state.cagr.size ? parseFloat([...state.cagr][0]) : null;
+    const cagrMatch = cagrMin === null ||
+      (row.dataset.cagr !== '' && parseFloat(row.dataset.cagr) > cagrMin);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
-    return signalMatch && marketMatch && sectorMatch && textMatch;
+    return signalMatch && marketMatch && sectorMatch && cagrMatch && textMatch;
   }
 
   function syncSectorUI() {
@@ -1164,6 +1193,7 @@ RESEARCH_V2_SCRIPT = r"""
   function syncFilterButtons() {
     syncButtonGroup(signalGroup, signalBtns, state.signals, 'filter');
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
+    syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
     syncButtonGroup(sectorGroup, sectorChips, state.sectors, 'sector');
   }
 
@@ -1183,6 +1213,17 @@ RESEARCH_V2_SCRIPT = r"""
   marketBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       toggleSelection(state.markets, btn.dataset.market);
+      applyViewState();
+    });
+  });
+
+  // Single choice: a new minimum replaces the old one; clicking the active one clears it.
+  cagrBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const value = btn.dataset.cagr;
+      const wasActive = state.cagr.has(value);
+      state.cagr.clear();
+      if(value !== 'all' && !wasActive) state.cagr.add(value);
       applyViewState();
     });
   });
@@ -1403,6 +1444,8 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .fbtn[data-filter="Neutral"]{background:rgba(29,78,216,.07)}
 .research-v2.theme-light .fbtn[data-filter="Sell"]{background:rgba(201,42,42,.07)}
 .research-v2.theme-light .fbtn[data-filter="all"],.research-v2.theme-light .fbtn[data-market]{background:rgba(14,116,144,.07)}
+.research-v2.theme-light .fbtn[data-cagr]{background:rgba(8,127,91,.08)}
+.research-v2.theme-light .fbtn[data-cagr="all"]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .highlight-chip{background:#f2f5f8;border-color:var(--rm-line);color:var(--rm-muted)}
 .research-v2.theme-light .mix-bar{background:rgba(22,32,42,.1)}
 .research-v2.theme-light .rsi-track{background:rgba(22,32,42,.1)}
@@ -1592,7 +1635,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .desk-highlights,
 .research-v2.profile-field-v3 .main,
 .research-v2.profile-field-v3 .footer{
-  max-width:1500px;
+  max-width:1600px;
 }
 .research-v2.profile-field-v3 .executive-board{
   grid-template-columns:minmax(0,1.62fr) minmax(340px,420px);
@@ -1803,7 +1846,7 @@ body.research-v2.profile-field-v3::after{
 }
 .research-v2.profile-field-v3 .t-assets{
   width:100%;
-  min-width:1248px;
+  min-width:1332px;
   table-layout:fixed;
 }
 .research-v2.profile-field-v3 .t-assets th,
@@ -1825,15 +1868,17 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(7),
 .research-v2.profile-field-v3 .t-assets td:nth-child(7){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
-.research-v2.profile-field-v3 .t-assets td:nth-child(8){width:76px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(8){width:84px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(9),
-.research-v2.profile-field-v3 .t-assets td:nth-child(9){width:88px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(9){width:76px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .t-assets td:nth-child(10){width:92px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(10){width:88px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:105px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
 .research-v2.profile-field-v3 .t-assets td:nth-child(12){width:105px}
+.research-v2.profile-field-v3 .t-assets th:nth-child(13),
+.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:105px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(4),
 .research-v2.profile-field-v3 .col-price{
   text-align:right;
@@ -1841,7 +1886,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(5),
 .research-v2.profile-field-v3 .t-assets th:nth-child(6),
 .research-v2.profile-field-v3 .t-assets th:nth-child(7),
-.research-v2.profile-field-v3 .t-assets th:nth-child(10),
+.research-v2.profile-field-v3 .t-assets th:nth-child(11),
 .research-v2.profile-field-v3 .col-rsi,
 .research-v2.profile-field-v3 .col-dd,
 .research-v2.profile-field-v3 .col-cagr{
@@ -1849,8 +1894,10 @@ body.research-v2.profile-field-v3::after{
 }
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .t-assets th:nth-child(9),
-.research-v2.profile-field-v3 .t-assets th:nth-child(11),
+.research-v2.profile-field-v3 .t-assets th:nth-child(10),
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
+.research-v2.profile-field-v3 .t-assets th:nth-child(13),
+.research-v2.profile-field-v3 .col-zone,
 .research-v2.profile-field-v3 .col-backtest,
 .research-v2.profile-field-v3 .col-chart,
 .research-v2.profile-field-v3 .col-sig,
@@ -1880,7 +1927,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .col-sector{
   color:var(--rm-muted);
 }
-.research-v2.profile-field-v3 .t-assets th:nth-child(9),
+.research-v2.profile-field-v3 .t-assets th:nth-child(10),
 .research-v2.profile-field-v3 .col-backtest{
   padding-left:8px;
   padding-right:8px;
@@ -1931,6 +1978,8 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-filter="Buy"]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-filter="Neutral"]{--btn-accent:var(--rm-blue)}
 .research-v2.profile-field-v3 .fbtn[data-filter="Sell"]{--btn-accent:var(--rm-red)}
+.research-v2.profile-field-v3 .fbtn[data-cagr]{--btn-accent:var(--rm-green)}
+.research-v2.profile-field-v3 .fbtn[data-cagr="all"]{--btn-accent:var(--rm-cyan)}
 .research-v2.profile-field-v3 .fbtn[data-market="indices"]{--btn-accent:#7aa2ff}
 .research-v2.profile-field-v3 .fbtn[data-market="cripto"]{--btn-accent:#f5c34b}
 .research-v2.profile-field-v3 .fbtn[data-market="eua"]{--btn-accent:#26d0e8}
@@ -4662,6 +4711,24 @@ def _drawdown_class(value: float) -> str:
     return "dd-stress"
 
 
+def _dd_zone(st: dict) -> Tuple[str, int]:
+    """Percentile zone of the current historical drawdown: ("P95"|"P90"|"P75"|"", rank).
+
+    Compares ``cd`` (current drawdown from the all-time high) with the P75/P90/P95
+    lines of the same history, as drawn in the drawdown modal; mixing in the
+    table's five-year DD would compare against a different peak. Rank sorts the
+    deepest zone first, like the DD 5A column: P95=-3, P90=-2, P75=-1, none=0.
+    """
+    cd = st.get("cd")
+    if cd is None:
+        return "", 0
+    for label, key, rank in (("P95", "p95", -3), ("P90", "p90", -2), ("P75", "p75", -1)):
+        threshold = st.get(key)
+        if threshold is not None and threshold < 0 and cd <= threshold:
+            return label, rank
+    return "", 0
+
+
 # Monotonic id so each gauge's <linearGradient> gets a unique document id.
 _gauge_gid = 0
 
@@ -5242,7 +5309,10 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             tkey = str(r["Ticker"])
             dd_entry = dd_data.get(tkey)
             cagr_sort = ""
+            cagr_attr = ""  # no DD history: excluded whenever a CAGR filter is active
             cagr_cell = '<span class="dd-na">-</span>'
+            zone_sort = "1"  # no drawdown history: below "no zone" (0) when sorted deepest-first
+            zone_cell = '<span class="dd-na">—</span>'
             if dd_entry:
                 cagr = float(dd_entry["st"]["cagr"])
                 cagr_class = "cagr-pos" if cagr > 0 else "cagr-neg" if cagr < 0 else "cagr-flat"
@@ -5255,6 +5325,20 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
                     f'{"+" if cagr > 0 else ""}{_format_percent(cagr)}</span>'
                 )
                 cagr_sort = f"{cagr:.6f}"
+                cagr_attr = f"{cagr:.1f}"
+                st = dd_entry["st"]
+                zone_label, zone_rank = _dd_zone(st)
+                zone_sort = str(zone_rank)
+                zone_title = (
+                    f'Historical DD {_format_percent(st["cd"])} vs its {float(dd_entry["years"]):.1f}-year '
+                    f'history: P75 {_format_percent(st["p75"])} · P90 {_format_percent(st["p90"])} · '
+                    f'P95 {_format_percent(st["p95"])}'
+                )
+                zone_cell = (
+                    f'<span class="zone-pill zone-{zone_label.lower()}" title="{escape(zone_title, quote=True)}">{zone_label}</span>'
+                    if zone_label
+                    else f'<span class="zone-none" title="{escape(zone_title, quote=True)}">—</span>'
+                )
                 chart_cell = (
                     f'<button class="dd-ico" type="button" data-dd="{escape(tkey, quote=True)}" '
                     f'title="Historical drawdown" aria-label="Historical drawdown of {escape(str(r["Name"]), quote=True)}">'
@@ -5278,7 +5362,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             rows_html += f'''
-            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name"><div class="name-cell">{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -5286,6 +5370,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
               <td class="col-rsi">{_rsi_meter(rsi_w)}</td>
               <td class="col-rsi">{_rsi_meter(rsi_m)}</td>
               <td class="col-dd"><span class="dd-pill {dd_cls}" title="{escape(peak_meta, quote=True)}">{_format_percent(drawdown)}</span></td>
+              <td class="col-zone" data-sort="{zone_sort}">{zone_cell}</td>
               <td class="col-chart">{chart_cell}</td>
               <td class="col-backtest">{backtest_cell}</td>
               <td class="col-cagr" data-sort="{cagr_sort}">{cagr_cell}</td>
@@ -5909,6 +5994,23 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
 </section>'''
 
 
+CAGR_FILTER_STEPS = (0, 5, 10, 15, 20)
+
+
+def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
+    """Filter CAGR row: single-choice minimums (nested, so picking one replaces the
+    other), counted over the rendered rows with the same rounded CAGR the table shows."""
+    cagrs = [float(dd_data[str(t)]["st"]["cagr"]) for t in df["Ticker"] if str(t) in dd_data]
+    buttons = f'<button class="fbtn active" data-cagr="all">All <span class="fc">{len(df)}</span></button>'
+    for step in CAGR_FILTER_STEPS:
+        count = sum(c > step for c in cagrs)
+        buttons += (
+            f'<button class="fbtn" data-cagr="{step}" title="CAGR above {step}% over the DD Chart history">'
+            f'&gt; {step}% <span class="fc">{count}</span></button>'
+        )
+    return f'<div class="filter-group cagr-filter"><label>Filter CAGR</label>{buttons}</div>'
+
+
 def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None) -> str:
@@ -5934,6 +6036,7 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
     fng_card = _build_fng_card(onchain.get("FNG") if onchain else None)
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data)
+    cagr_filter_html = _build_cagr_filter(df, dd_data)
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
     signal_history = signal_history or []
@@ -5977,11 +6080,12 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
                 <th class="th-sort th-r" data-col="4">RSI W</th>
                 <th class="th-sort th-r" data-col="5">RSI M</th>
                 <th class="th-sort th-r" data-col="6">DD 5A</th>
+                <th class="th-sort th-c" data-col="7" title="Current drawdown from the all-time high against the asset's own drawdown history: P75, P90 and P95 mean deeper than 75%, 90% and 95% of past weeks (the lines in the DD Chart)">Zona</th>
                 <th class="th-c">DD Chart</th>
                 <th class="th-c">Backtest</th>
-                <th class="th-sort th-r" data-col="9" title="Compound annual growth rate over the DD Chart history">CAGR</th>
+                <th class="th-sort th-r" data-col="10" title="Compound annual growth rate over the DD Chart history">CAGR</th>
                 <th>Signal</th>
-                <th class="th-sort th-c" data-col="11">Volume</th>
+                <th class="th-sort th-c" data-col="12">Volume</th>
               </tr>
             </thead>
             <tbody>{rows}
@@ -6273,6 +6377,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
       <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
       <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
     </div>
+    {cagr_filter_html}
     <div class="filter-group market-filter">
       <label>Filter Market</label>
       {market_buttons}
