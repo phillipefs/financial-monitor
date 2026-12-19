@@ -38,6 +38,7 @@
 - A disclosed fallback is traceability information, not automatically a data error or publication blocker.
 - Historical drawdown for non-crypto assets uses Yahoo Finance auto-adjusted close data.
 - Assets flagged `rebuild_adjusted` in `finance_stocks.py::assets` (XPML11 as of Dec 2026) skip Yahoo's auto-adjusted bars, which are broken for them, and use Yahoo raw daily close plus dividends rebuilt into weekly and monthly bars, for both RSI and drawdown. On clean series this matches Yahoo's adjusted close exactly. The Data Contract shows it as `Rebuilt adjusted close`.
+- Assets with `ratio_breaks` in `finance_stocks.py::assets` (JBSS32 and UGPA3 as of Dec 2026) have Yahoo series that change price scale on a day with no adjustment. `fix_price_history` multiplies the OHLC of every bar that ends on or before each break day by its factor and divides the volume by it. A bar that straddles the break keeps Yahoo's post-break close. The fix applies to RSI, `DD 5A`, historical drawdown and the backtest. `history_start` drops older bars whose prices are unreliable (UGPA3 before Sep/2011). Each factor is measured against an independent price, such as the NYSE listing times USD/BRL, not only the one-day jump. The Data Contract shows it as `Auto-adjusted close + ratio fix`.
 
 ## Historical Data Quality
 

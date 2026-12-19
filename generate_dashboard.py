@@ -27,7 +27,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 os.environ.setdefault("CURL_CA_BUNDLE", "")
 
 # Reuse the existing data collection logic.
-from finance_stocks import assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history
+from finance_stocks import assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history
 from onchain import (
     classify_mvrv_btc,
     classify_mvrv_eth,
@@ -4538,6 +4538,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     # Assets flagged rebuild_adjusted have broken Yahoo adjusted bars; their
     # weekly history is rebuilt from raw close + dividends instead.
     rebuilt = {str(a["ticker"]) for a in assets if a.get("rebuild_adjusted")}
+    # Assets with ratio_breaks / history_start get their Yahoo bars rescaled or
+    # cut before the drawdown (and the backtest built on it) is computed.
+    fixed = {str(a["ticker"]): a for a in assets if a.get("ratio_breaks") or a.get("history_start")}
     batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt], interval="1wk", period="max")
 
     data: Dict[str, dict] = {}
@@ -4599,6 +4602,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                     low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+            if sym in fixed:
+                bars = {"Close": close, "High": high, "Low": low}
+                frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym])
+                close, high, low = frame["Close"], frame.get("High"), frame.get("Low")
 
             entry = _build_dd_entry(
                 close, key, name, setor, anos, min_points, fonte, buy_threshold,
@@ -4611,6 +4618,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
             if sym in rebuilt:
                 entry["adjustment"] = entry["adjustment"].replace("Auto-adjusted", "Rebuilt adjusted")
+            if sym in fixed:
+                entry["adjustment"] += " + ratio fix"
             if live_src:
                 entry["live_src"] = live_src
             # The table's Drawdown_Pct is intentionally a rolling five-year

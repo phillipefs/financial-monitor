@@ -138,10 +138,40 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.Da
     }
 
 
-def calculate_rsi(ticker_symbol: str, interval: str, window: int, period: str) -> pd.Series:
+def fix_price_history(df: Optional[pd.DataFrame], asset: Optional[Dict[str, object]]) -> Optional[pd.DataFrame]:
+    """Apply an asset's manual fixes for Yahoo series that change scale without adjustment.
+
+    ``ratio_breaks`` maps a break day to a factor: every bar that ends on or
+    before that day has its OHLC multiplied by the factor and its volume divided
+    by it (a bar ends where the next one starts, so a monthly bar that straddles
+    the break keeps Yahoo's post-break close). ``history_start`` drops older bars
+    whose prices are unreliable. Works on daily, weekly and monthly bars alike.
+    """
+    if df is None or df.empty or not asset:
+        return df
+    breaks = asset.get("ratio_breaks") or {}
+    start = asset.get("history_start")
+    if not breaks and not start:
+        return df
+    df = df.copy()
+    idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) is not None else df.index
+    ends = pd.Series(idx, index=df.index).shift(-1)
+    prices = [c for c in ("Open", "High", "Low", "Close") if c in df.columns]
+    for day, factor in breaks.items():
+        before = (ends <= pd.Timestamp(day)).to_numpy()
+        df.loc[before, prices] = df.loc[before, prices] * float(factor)
+        if "Volume" in df.columns:
+            df.loc[before, "Volume"] = df.loc[before, "Volume"] / float(factor)
+    if start:
+        df = df[idx >= pd.Timestamp(start)]
+    return df
+
+
+def calculate_rsi(ticker_symbol: str, interval: str, window: int, period: str,
+                  asset: Optional[Dict[str, object]] = None) -> pd.Series:
     """Fetch one ticker's history (single HTTP request) and compute its snapshot."""
     df = yf.Ticker(ticker_symbol).history(interval=interval, period=period)
-    return _compute_rsi_row(df, window)
+    return _compute_rsi_row(fix_price_history(df, asset), window)
 
 
 def _download_batch(
@@ -504,6 +534,14 @@ assets = [
     {"ticker": "AZO", "name": "AutoZone", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "AME", "name": "Ametek", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "VRSN", "name": "VeriSign", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    # Bateram o S&P em 100% das janelas móveis de 10 anos (retorno total, estudo 19/12/2026)
+    {"ticker": "MPWR", "name": "Monolithic Power", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Semiconductors"},
+    {"ticker": "TPL", "name": "Texas Pacific Land", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Energy"},
+    {"ticker": "CPRT", "name": "Copart", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "WST", "name": "West Pharmaceutical", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare"},
+    {"ticker": "RBC", "name": "RBC Bearings", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "TDY", "name": "Teledyne", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "TXRH", "name": "Texas Roadhouse", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     # Posições da Berkshire (13F 30/09/2026) que bateram o S&P no longo prazo
     {"ticker": "NVR", "name": "NVR", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "CB", "name": "Chubb", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
@@ -529,6 +567,11 @@ assets = [
 
     # Brasil
     {"ticker": "ABEV3.SA", "name": "Ambev", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
+    {"ticker": "LREN3.SA", "name": "Lojas Renner", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
+    # JBSS32: a troca de JBSS3 por BDR (1 BDR = 1 ação da NYSE) em 09/06/2025 ficou
+    # sem ajuste no Yahoo; o preço dobra nesse dia. ratio_breaks reescala o que vem antes.
+    {"ticker": "JBSS32.SA", "name": "JBS", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
+     "ratio_breaks": {"2025-06-09": 2.0}},
     {"ticker": "ALUP11.SA", "name": "Alupar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CMIG4.SA", "name": "Cemig", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CPFE3.SA", "name": "CPFL Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
@@ -538,6 +581,14 @@ assets = [
     {"ticker": "ISAE3.SA", "name": "ISA Energia Brasil ON", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CPLE3.SA", "name": "Copel", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "EQTL3.SA", "name": "Equatorial", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "ENGI11.SA", "name": "Energisa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "ENGI4.SA", "name": "Energisa PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CLSC4.SA", "name": "Celesc", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CEBR3.SA", "name": "CEB", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CEEB3.SA", "name": "Coelba", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "EKTR4.SA", "name": "Elektro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "GEPA4.SA", "name": "Rio Paranapanema", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CGAS5.SA", "name": "Comgás", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "INBR32.SA", "name": "Banco Inter", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BBAS3.SA", "name": "Banco do Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BPAC11.SA", "name": "BTG Pactual", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
@@ -546,26 +597,51 @@ assets = [
     {"ticker": "ITUB4.SA", "name": "Itaú", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "SANB11.SA", "name": "Santander", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "ITSA4.SA", "name": "Itaúsa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "BMEB4.SA", "name": "Banco Mercantil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "BEES3.SA", "name": "Banestes", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "BGIP4.SA", "name": "Banese", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "VALE3.SA", "name": "Vale", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "PETR4.SA", "name": "Petrobras", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy"},
+    # UGPA3: antes de 28/06/2021 o Yahoo cota a ação ~2,16x abaixo do real (fator =
+    # mediana de ADR UGP x USD/BRL ÷ UGPA3, set/2011-jun/2021). Antes de set/2011 a
+    # ON era ilíquida (a líquida era a UGPA4) e a série tem preços parados, por isso history_start.
+    {"ticker": "UGPA3.SA", "name": "Ultrapar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy",
+     "ratio_breaks": {"2021-06-28": 2.164}, "history_start": "2011-09-01"},
+    {"ticker": "VBBR3.SA", "name": "Vibra", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy"},
     {"ticker": "RANI3.SA", "name": "Irani", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "SUZB3.SA", "name": "Suzano", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
+    {"ticker": "UNIP6.SA", "name": "Unipar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
+    {"ticker": "FESA4.SA", "name": "Ferbasa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
+    {"ticker": "BRAP4.SA", "name": "Bradespar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "PSSA3.SA", "name": "Porto Seguro", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BBSE3.SA", "name": "BB Seguridade", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "CXSE3.SA", "name": "Caixa Seguros", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "CSMG3.SA", "name": "Copasa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "SAPR11.SA", "name": "Sanepar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "SAPR4.SA", "name": "Sanepar PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "SBSP3.SA", "name": "Sabesp", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "VIVT3.SA", "name": "Vivo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media"},
+    {"ticker": "TIMS3.SA", "name": "TIM", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media"},
     {"ticker": "RADL3.SA", "name": "Droga Raia", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
     {"ticker": "WEGE3.SA", "name": "WEG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "POMO4.SA", "name": "Marcopolo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "SHUL4.SA", "name": "Schulz", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "LEVE3.SA", "name": "Mahle Metal Leve", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "RAPT4.SA", "name": "Randoncorp", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "ROMI3.SA", "name": "Romi", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "EMBJ3.SA", "name": "Embraer", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
+    {"ticker": "MOTV3.SA", "name": "Motiva", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "TOTS3.SA", "name": "Totvs", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Technology"},
     {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "KLBN4.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "GGBR4.SA", "name": "Gerdau", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
+    {"ticker": "GOAU3.SA", "name": "Metalúrgica Gerdau", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "MULT3.SA", "name": "Multiplan", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "CYRE3.SA", "name": "Cyrela", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "CURY3.SA", "name": "Cury", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "DIRR3.SA", "name": "Direcional", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
     # FIIs. XPML11: o ajustado do Yahoo tem um print quebrado em jan/2026 (cota a
     # R$1,07); rebuild_adjusted reconstrói a série a partir do close bruto + proventos.
     {"ticker": "BTLG11.SA", "name": "BTG Logística", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
@@ -575,6 +651,7 @@ assets = [
     {"ticker": "AGRO3.SA", "name": "BrasilAgro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "SLCE3.SA", "name": "SLC Agricola", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "FLRY3.SA", "name": "Fleury", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Healthcare"},
+    {"ticker": "SAUD3.SA", "name": "Bradsaúde", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Healthcare"},
 ]
 
 
@@ -672,11 +749,11 @@ def fetch_asset_rsi(asset: Dict[str, object], remove_crypto_suffix: bool = False
     ticker = str(asset["ticker"])
     if asset.get("rebuild_adjusted"):
         bars = rebuilt_adjusted_history(ticker, period="5y")
-        weekly = _compute_rsi_row(bars["1wk"], 14)
-        monthly = _compute_rsi_row(bars["1mo"], 14)
+        weekly = _compute_rsi_row(fix_price_history(bars["1wk"], asset), 14)
+        monthly = _compute_rsi_row(fix_price_history(bars["1mo"], asset), 14)
     else:
-        weekly = calculate_rsi(ticker, interval="1wk", window=14, period="5y")
-        monthly = calculate_rsi(ticker, interval="1mo", window=14, period="5y")
+        weekly = calculate_rsi(ticker, interval="1wk", window=14, period="5y", asset=asset)
+        monthly = calculate_rsi(ticker, interval="1mo", window=14, period="5y", asset=asset)
     return _build_asset_row(asset, weekly, monthly, remove_crypto_suffix=remove_crypto_suffix)
 
 
@@ -715,8 +792,8 @@ def collect_rsi_data(
         # Fast path: both series arrived in the bulk download.
         if wdf is not None and mdf is not None:
             try:
-                weekly = _compute_rsi_row(wdf, 14)
-                monthly = _compute_rsi_row(mdf, 14)
+                weekly = _compute_rsi_row(fix_price_history(wdf, asset), 14)
+                monthly = _compute_rsi_row(fix_price_history(mdf, asset), 14)
                 results.append(_build_asset_row(asset, weekly, monthly,
                                                  remove_crypto_suffix=remove_crypto_suffix))
                 continue
