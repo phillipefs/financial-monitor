@@ -503,6 +503,7 @@ assets = [
     {"ticker": "MNST", "name": "Monster Beverage", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "AZO", "name": "AutoZone", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "AME", "name": "Ametek", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "VRSN", "name": "VeriSign", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     # Posições da Berkshire (13F 30/09/2026) que bateram o S&P no longo prazo
     {"ticker": "NVR", "name": "NVR", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "CB", "name": "Chubb", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},

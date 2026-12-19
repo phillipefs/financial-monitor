@@ -1458,7 +1458,8 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .fbtn[data-filter="all"],.research-v2.theme-light .fbtn[data-market]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="all"]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="p75"]{background:rgba(29,78,216,.07)}
-.research-v2.theme-light .fbtn[data-ddzone="p90"],.research-v2.theme-light .fbtn[data-ddzone="p95"]{background:rgba(201,42,42,.07)}
+.research-v2.theme-light .fbtn[data-ddzone="p90"]{background:rgba(180,83,9,.07)}
+.research-v2.theme-light .fbtn[data-ddzone="p95"]{background:rgba(201,42,42,.07)}
 .research-v2.theme-light .fbtn[data-cagr]{background:rgba(8,127,91,.08)}
 .research-v2.theme-light .fbtn[data-cagr="all"]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .highlight-chip{background:#f2f5f8;border-color:var(--rm-line);color:var(--rm-muted)}
@@ -1995,7 +1996,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-filter="Sell"]{--btn-accent:var(--rm-red)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="all"]{--btn-accent:var(--rm-cyan)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p75"]{--btn-accent:var(--rm-blue)}
-.research-v2.profile-field-v3 .fbtn[data-ddzone="p90"],
+.research-v2.profile-field-v3 .fbtn[data-ddzone="p90"]{--btn-accent:var(--rm-yellow)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p95"]{--btn-accent:var(--rm-red)}
 .research-v2.profile-field-v3 .fbtn[data-cagr]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-cagr="all"]{--btn-accent:var(--rm-cyan)}
