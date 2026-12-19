@@ -519,7 +519,6 @@ assets = [
     {"ticker": "XE", "name": "X-Energy", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "PL", "name": "Planet Labs", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "SPCX", "name": "SpaceX", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
-    {"ticker": "IRDM", "name": "Iridium", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Telecom & Media"},
     {"ticker": "CRWD", "name": "CrowdStrike", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "ETN", "name": "Eaton", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     # Compositoras de longo prazo (CAGR 20a acima do S&P e pior janela de 10 anos positiva)
