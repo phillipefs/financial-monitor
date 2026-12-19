@@ -64,3 +64,4 @@
 - The drawdown modal intentionally shows both five-year current drawdown and historical current drawdown. These values are not expected to match.
 - Historical drawdown requests up to 30 years but displays the actual available history when an asset has less data.
 - Do not recommend unifying five-year and historical drawdown horizons unless the user explicitly requests it.
+- The matrix shows three CAGR columns, all computed from the drawdown history series (weekly, dividend-adjusted, after break trims and ratio fixes). `CAGR 5A` and `CAGR 10A` cover the last 5 and 10 years and show `—` when the history is shorter. They are never computed over a partial window. `CAGR Hist` covers the whole series, up to 30 years, and its tooltip gives the start date. Filter CAGR has two single-choice sets, Hist and 10A, that combine when both are active.

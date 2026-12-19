@@ -557,6 +557,8 @@ body.research-v2{
 .research-v2 .col-name{color:var(--rm-muted)}
 .research-v2 .th-r,
 .research-v2 .t-assets th:nth-child(11),
+.research-v2 .t-assets th:nth-child(12),
+.research-v2 .t-assets th:nth-child(13),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -572,6 +574,8 @@ body.research-v2{
 .research-v2 .t-assets th:nth-child(9),
 .research-v2 .t-assets th:nth-child(10),
 .research-v2 .t-assets th:nth-child(11),
+.research-v2 .t-assets th:nth-child(12),
+.research-v2 .t-assets th:nth-child(13),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -1071,8 +1075,10 @@ RESEARCH_V2_SCRIPT = r"""
   const marketGroup = document.querySelector('.market-filter');
   const zoneGroup = document.querySelector('.zone-filter');
   const zoneBtns = document.querySelectorAll('.fbtn[data-ddzone]');
-  const cagrGroup = document.querySelector('.cagr-filter');
+  const cagrGroup = document.querySelector('.cagr-set[data-cagr-set="hist"]');
   const cagrBtns = document.querySelectorAll('.fbtn[data-cagr]');
+  const cagr10Group = document.querySelector('.cagr-set[data-cagr-set="10"]');
+  const cagr10Btns = document.querySelectorAll('.fbtn[data-cagr10]');
   const sectorGroup = document.querySelector('.sector-filter');
   const sectorChips = document.querySelectorAll('.sec-chip');
   const sectorCards = document.querySelectorAll('.sec-card');
@@ -1085,6 +1091,7 @@ RESEARCH_V2_SCRIPT = r"""
     sectors: new Set(),
     zones: new Set(),  // drawdown zones (p75/p90/p95), any combination
     cagr: new Set(),  // at most one minimum: the thresholds are nested
+    cagr10: new Set(),  // same, for CAGR 10A; combines with cagr (both must hold)
     query: ''
   };
 
@@ -1133,10 +1140,13 @@ RESEARCH_V2_SCRIPT = r"""
     const cagrMin = state.cagr.size ? parseFloat([...state.cagr][0]) : null;
     const cagrMatch = cagrMin === null ||
       (row.dataset.cagr !== '' && parseFloat(row.dataset.cagr) > cagrMin);
+    const cagr10Min = state.cagr10.size ? parseFloat([...state.cagr10][0]) : null;
+    const cagr10Match = cagr10Min === null ||
+      (row.dataset.cagr10 !== '' && parseFloat(row.dataset.cagr10) > cagr10Min);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
-    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && textMatch;
+    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && textMatch;
   }
 
   function syncSectorUI() {
@@ -1199,6 +1209,7 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
     syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
     syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
+    syncButtonGroup(cagr10Group, cagr10Btns, state.cagr10, 'cagr10');
     syncButtonGroup(sectorGroup, sectorChips, state.sectors, 'sector');
   }
 
@@ -1229,16 +1240,20 @@ RESEARCH_V2_SCRIPT = r"""
     });
   });
 
-  // Single choice: a new minimum replaces the old one; clicking the active one clears it.
-  cagrBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const value = btn.dataset.cagr;
-      const wasActive = state.cagr.has(value);
-      state.cagr.clear();
-      if(value !== 'all' && !wasActive) state.cagr.add(value);
-      applyViewState();
+  // Single choice per set: a new minimum replaces the old one; clicking the active one clears it.
+  function bindMinimum(buttons, selected, dataKey) {
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const value = btn.dataset[dataKey];
+        const wasActive = selected.has(value);
+        selected.clear();
+        if(value !== 'all' && !wasActive) selected.add(value);
+        applyViewState();
+      });
     });
-  });
+  }
+  bindMinimum(cagrBtns, state.cagr, 'cagr');
+  bindMinimum(cagr10Btns, state.cagr10, 'cagr10');
 
   sectorChips.forEach(chip => {
     chip.addEventListener('click', () => {
@@ -1460,8 +1475,10 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .fbtn[data-ddzone="p75"]{background:rgba(29,78,216,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="p90"]{background:rgba(180,83,9,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="p95"]{background:rgba(201,42,42,.07)}
-.research-v2.theme-light .fbtn[data-cagr]{background:rgba(8,127,91,.08)}
-.research-v2.theme-light .fbtn[data-cagr="all"]{background:rgba(14,116,144,.07)}
+.research-v2.theme-light .fbtn[data-cagr],
+.research-v2.theme-light .fbtn[data-cagr10]{background:rgba(8,127,91,.08)}
+.research-v2.theme-light .fbtn[data-cagr="all"],
+.research-v2.theme-light .fbtn[data-cagr10="all"]{background:rgba(14,116,144,.07)}
 .research-v2.theme-light .highlight-chip{background:#f2f5f8;border-color:var(--rm-line);color:var(--rm-muted)}
 .research-v2.theme-light .mix-bar{background:rgba(22,32,42,.1)}
 .research-v2.theme-light .rsi-track{background:rgba(22,32,42,.1)}
@@ -1651,7 +1668,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .desk-highlights,
 .research-v2.profile-field-v3 .main,
 .research-v2.profile-field-v3 .footer{
-  max-width:1600px;
+  max-width:1920px;
 }
 .research-v2.profile-field-v3 .executive-board{
   grid-template-columns:minmax(0,1.62fr) minmax(340px,420px);
@@ -1862,7 +1879,7 @@ body.research-v2.profile-field-v3::after{
 }
 .research-v2.profile-field-v3 .t-assets{
   width:100%;
-  min-width:1332px;
+  min-width:1500px;
   table-layout:fixed;
 }
 .research-v2.profile-field-v3 .t-assets th,
@@ -1890,11 +1907,27 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(10),
 .research-v2.profile-field-v3 .t-assets td:nth-child(10){width:88px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:92px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(11),
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .t-assets td:nth-child(12){width:105px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(12){width:84px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(13),
-.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:105px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:92px}
+.research-v2.profile-field-v3 .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .t-assets td:nth-child(14),
+.research-v2.profile-field-v3 .t-assets th:nth-child(15),
+.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:105px}
+/* Ticker column stays in view while the matrix scrolls sideways. */
+.research-v2.profile-field-v3 .t-assets th:nth-child(1),
+.research-v2.profile-field-v3 .t-assets .asset-row > td:nth-child(1){
+  position:sticky;
+  left:0;
+  box-shadow:inset -1px 0 0 var(--rm-line-soft);
+}
+.research-v2.profile-field-v3 .t-assets th:nth-child(1){z-index:3}
+.research-v2.profile-field-v3 .t-assets .asset-row > td:nth-child(1){z-index:1;background:var(--rm-surface)}
+.research-v2.profile-field-v3 .t-assets tbody .asset-row:hover > td:nth-child(1){
+  background:linear-gradient(rgba(67,215,232,.055),rgba(67,215,232,.055)),var(--rm-surface);
+}
 .research-v2.profile-field-v3 .t-assets th:nth-child(4),
 .research-v2.profile-field-v3 .col-price{
   text-align:right;
@@ -1903,6 +1936,8 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(6),
 .research-v2.profile-field-v3 .t-assets th:nth-child(7),
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
+.research-v2.profile-field-v3 .t-assets th:nth-child(12),
+.research-v2.profile-field-v3 .t-assets th:nth-child(13),
 .research-v2.profile-field-v3 .col-rsi,
 .research-v2.profile-field-v3 .col-dd,
 .research-v2.profile-field-v3 .col-cagr{
@@ -1911,8 +1946,8 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .t-assets th:nth-child(9),
 .research-v2.profile-field-v3 .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .t-assets th:nth-child(13),
+.research-v2.profile-field-v3 .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .t-assets th:nth-child(15),
 .research-v2.profile-field-v3 .col-zone,
 .research-v2.profile-field-v3 .col-backtest,
 .research-v2.profile-field-v3 .col-chart,
@@ -1998,8 +2033,27 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p75"]{--btn-accent:var(--rm-blue)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p90"]{--btn-accent:var(--rm-yellow)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p95"]{--btn-accent:var(--rm-red)}
-.research-v2.profile-field-v3 .fbtn[data-cagr]{--btn-accent:var(--rm-green)}
-.research-v2.profile-field-v3 .fbtn[data-cagr="all"]{--btn-accent:var(--rm-cyan)}
+.research-v2.profile-field-v3 .fbtn[data-cagr],
+.research-v2.profile-field-v3 .fbtn[data-cagr10]{--btn-accent:var(--rm-green)}
+.research-v2.profile-field-v3 .fbtn[data-cagr="all"],
+.research-v2.profile-field-v3 .fbtn[data-cagr10="all"]{--btn-accent:var(--rm-cyan)}
+.research-v2 .cagr-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.research-v2 .cagr-sets{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;flex:1 1 0;min-width:0}
+.research-v2 .cagr-set-tag{
+  font-family:var(--mono);
+  font-size:.78rem;
+  font-weight:800;
+  color:var(--rm-muted);
+  letter-spacing:.02em;
+}
+.research-v2.profile-field-v3 .cagr-set.has-selection .fbtn.is-muted{
+  opacity:.34;
+  filter:saturate(.55);
+}
+.research-v2.profile-field-v3 .cagr-set.has-selection .fbtn.is-muted:hover{
+  opacity:.72;
+  filter:saturate(.9);
+}
 .research-v2.profile-field-v3 .fbtn[data-market="indices"]{--btn-accent:#7aa2ff}
 .research-v2.profile-field-v3 .fbtn[data-market="cripto"]{--btn-accent:#f5c34b}
 .research-v2.profile-field-v3 .fbtn[data-market="eua"]{--btn-accent:#26d0e8}
@@ -2580,7 +2634,9 @@ DRAWDOWN_SCRIPT = r"""
         chip("Worst drawdown", fmtPct(s.md)+'<small>'+s.mdd+'</small>', "neg")+
         chip("P95", fmtPct(s.p95), "")+
         chip("Underwater", Math.round(s.uw)+"%", "")+
-        chip("CAGR", fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
+        (s.c5!=null?chip("CAGR · 5Y", fmtPct(s.c5), s.c5>=0?"pos":"neg"):"")+
+        (s.c10!=null?chip("CAGR · 10Y", fmtPct(s.c10), s.c10>=0?"pos":"neg"):"")+
+        chip("CAGR · Historical", fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
       '</div>'+
       '<div class="dd-plot">'+
         '<h4>Price and all-time high (log scale)</h4><div id="ddSp"></div>'+
@@ -4412,6 +4468,30 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     }
 
 
+def _window_cagr(close: pd.Series, years_back: int) -> Optional[float]:
+    """CAGR over the last ``years_back`` years of a weekly close series, in percent.
+
+    ``None`` when the history does not reach back that far (two weeks of slack
+    absorb weekly bar alignment), so a short-lived asset never shows a window
+    CAGR computed over less time than its label says."""
+    cut = close.index[-1] - pd.DateOffset(years=years_back)
+    if close.index[0] > cut + pd.Timedelta(days=14):
+        return None
+    base = close[close.index <= cut]
+    start_ts, start_px = (base.index[-1], float(base.iloc[-1])) if len(base) else (close.index[0], float(close.iloc[0]))
+    span = (close.index[-1] - start_ts).days / 365.25
+    if span <= 0 or start_px <= 0:
+        return None
+    return round(((float(close.iloc[-1]) / start_px) ** (1.0 / span) - 1.0) * 100, 1)
+
+
+def _cagr_span(value: float, title: str) -> str:
+    """Signed, colored CAGR value for the matrix cells."""
+    cls = "cagr-pos" if value > 0 else "cagr-neg" if value < 0 else "cagr-flat"
+    return (f'<span class="cagr-value {cls}" title="{escape(title, quote=True)}">'
+            f'{"+" if value > 0 else ""}{_format_percent(value)}</span>')
+
+
 def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     anos: int, min_points: int, fonte: str = "Yahoo",
                     buy_threshold: int = 30,
@@ -4476,6 +4556,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
             "p95": round(float(dd.quantile(0.05)), 1),
             "uw": round(float((dd < -0.1).mean() * 100), 0),
             "cagr": round(cagr * 100, 1),
+            "c5": _window_cagr(close, 5),
+            "c10": _window_cagr(close, 10),
         },
     }
 
@@ -5337,25 +5419,32 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             )
             tkey = str(r["Ticker"])
             dd_entry = dd_data.get(tkey)
-            cagr_sort = ""
+            cagr_sort = "-999"  # no DD history: sinks to the bottom when sorted highest-first
             cagr_attr = ""  # no DD history: excluded whenever a CAGR filter is active
             cagr_cell = '<span class="dd-na">-</span>'
+            window_cells = {5: ("-999", '<span class="dd-na">—</span>'), 10: ("-999", '<span class="dd-na">—</span>')}
+            c10_attr = ""  # under 10 years of history: excluded whenever a CAGR 10A filter is active
             zone_sort = "1"  # no drawdown history: below "no zone" (0) when sorted deepest-first
             zone_attr = ""  # outside every zone: hidden whenever a Filter Zone choice is active
             zone_cell = '<span class="dd-na">—</span>'
             if dd_entry:
                 cagr = float(dd_entry["st"]["cagr"])
-                cagr_class = "cagr-pos" if cagr > 0 else "cagr-neg" if cagr < 0 else "cagr-flat"
+                since = pd.Timestamp(dd_entry["start"]).strftime("%b %Y")
                 cagr_title = (
-                    f'CAGR over the {float(dd_entry["years"]):.1f}-year drawdown history '
+                    f'CAGR since {since}: {float(dd_entry["years"]):.1f} years of history '
                     f'({dd_entry.get("fonte", "Yahoo")})'
                 )
-                cagr_cell = (
-                    f'<span class="cagr-value {cagr_class}" title="{escape(cagr_title, quote=True)}">'
-                    f'{"+" if cagr > 0 else ""}{_format_percent(cagr)}</span>'
-                )
+                cagr_cell = _cagr_span(cagr, cagr_title)
                 cagr_sort = f"{cagr:.6f}"
                 cagr_attr = f"{cagr:.1f}"
+                for n in (5, 10):
+                    value = dd_entry["st"].get(f"c{n}")
+                    if value is None:
+                        window_cells[n] = ("-999", f'<span class="dd-na" title="Less than {n} years of history">—</span>')
+                    else:
+                        window_cells[n] = (f"{value:.6f}", _cagr_span(float(value), f"CAGR over the last {n} years"))
+                if dd_entry["st"].get("c10") is not None:
+                    c10_attr = f'{float(dd_entry["st"]["c10"]):.1f}'
                 st = dd_entry["st"]
                 zone_label, zone_rank = _dd_zone(st)
                 zone_sort = str(zone_rank)
@@ -5393,7 +5482,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             rows_html += f'''
-            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name"><div class="name-cell">{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -5404,6 +5493,8 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
               <td class="col-zone" data-sort="{zone_sort}">{zone_cell}</td>
               <td class="col-chart">{chart_cell}</td>
               <td class="col-backtest">{backtest_cell}</td>
+              <td class="col-cagr" data-sort="{window_cells[5][0]}">{window_cells[5][1]}</td>
+              <td class="col-cagr" data-sort="{window_cells[10][0]}">{window_cells[10][1]}</td>
               <td class="col-cagr" data-sort="{cagr_sort}">{cagr_cell}</td>
               <td class="col-sig"><span class="signal-badge {sig_cls}"{sig_title}>{sig_lbl}{gate_badge}</span></td>
               <td class="col-vol" data-sort="{vol_sort}">{_volume_badge(r.get("Vol_High"), vol_ratio)}</td>
@@ -6049,17 +6140,27 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
 
 
 def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """Filter CAGR row: single-choice minimums (nested, so picking one replaces the
-    other), counted over the rendered rows with the same rounded CAGR the table shows."""
-    cagrs = [float(dd_data[str(t)]["st"]["cagr"]) for t in df["Ticker"] if str(t) in dd_data]
-    buttons = f'<button class="fbtn active" data-cagr="all">All <span class="fc">{len(df)}</span></button>'
-    for step in CAGR_FILTER_STEPS:
-        count = sum(c > step for c in cagrs)
-        buttons += (
-            f'<button class="fbtn" data-cagr="{step}" title="CAGR above {step}% over the DD Chart history">'
-            f'&gt; {step}% <span class="fc">{count}</span></button>'
-        )
-    return f'<div class="filter-group cagr-filter"><label>Filter CAGR</label>{buttons}</div>'
+    """Filter CAGR row: two sets on one line, CAGR Hist (whole history) and CAGR 10A.
+
+    Each set is a single-choice minimum (nested, so picking one replaces the
+    other); the two sets combine, so both minimums must hold. Counted over the
+    rendered rows with the same rounded values the table shows."""
+    entries = [dd_data[str(t)]["st"] for t in df["Ticker"] if str(t) in dd_data]
+    sets = (
+        ("hist", "Hist", "cagr", [float(st["cagr"]) for st in entries], "over the whole DD Chart history"),
+        ("10", "10A", "cagr10", [float(st["c10"]) for st in entries if st.get("c10") is not None], "over the last 10 years"),
+    )
+    html_sets = ""
+    for key, tag, attr, values, span in sets:
+        buttons = f'<button class="fbtn active" data-{attr}="all">All <span class="fc">{len(df)}</span></button>'
+        for step in CAGR_FILTER_STEPS:
+            count = sum(v > step for v in values)
+            buttons += (
+                f'<button class="fbtn" data-{attr}="{step}" title="CAGR above {step}% {span}">'
+                f'&gt; {step}% <span class="fc">{count}</span></button>'
+            )
+        html_sets += f'<div class="cagr-set" data-cagr-set="{key}"><span class="cagr-set-tag">{tag}</span>{buttons}</div>'
+    return f'<div class="filter-group cagr-filter"><label>Filter CAGR</label><div class="cagr-sets">{html_sets}</div></div>'
 
 
 def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
@@ -6135,9 +6236,11 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
                 <th class="th-sort th-c" data-col="7" title="Current drawdown from the all-time high against the asset's own drawdown history: P75, P90 and P95 mean deeper than 75%, 90% and 95% of past weeks (the lines in the DD Chart)">Zona</th>
                 <th class="th-c">DD Chart</th>
                 <th class="th-c">Backtest</th>
-                <th class="th-sort th-r" data-col="10" title="Compound annual growth rate over the DD Chart history">CAGR</th>
+                <th class="th-sort th-r" data-col="10" title="Compound annual growth rate over the last 5 years (— when the history is shorter)">CAGR 5A</th>
+                <th class="th-sort th-r" data-col="11" title="Compound annual growth rate over the last 10 years (— when the history is shorter)">CAGR 10A</th>
+                <th class="th-sort th-r" data-col="12" title="Compound annual growth rate over the whole DD Chart history (up to 30 years; hover a value for its start)">CAGR Hist</th>
                 <th>Signal</th>
-                <th class="th-sort th-c" data-col="12">Volume</th>
+                <th class="th-sort th-c" data-col="14">Volume</th>
               </tr>
             </thead>
             <tbody>{rows}
