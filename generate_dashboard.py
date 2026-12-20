@@ -28,13 +28,7 @@ os.environ.setdefault("CURL_CA_BUNDLE", "")
 
 # Reuse the existing data collection logic.
 from finance_stocks import assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history
-from onchain import (
-    classify_mvrv_btc,
-    classify_mvrv_eth,
-    coinmetrics_price_realized_mvrv,
-    coinmetrics_weekly_price_series,
-    fear_greed_index,
-)
+from onchain import coinmetrics_weekly_price_series
 
 OUTPUT_FILE = Path(__file__).parent / "dashboard.html"
 SAO_PAULO_TZ = "America/Sao_Paulo"
@@ -48,7 +42,7 @@ GROUP_TITLES = {
     "ETF": "ETFs",
     "Commodities": "Commodities",
     "Brasil": "Brazilian Market",
-    "Moeda": "Currency",
+    "Moeda": "Currencies",
 }
 SIGNAL_ORDER = ["UltraBuy", "Buy", "Neutral", "Sell"]
 
@@ -337,52 +331,13 @@ body.research-v2{
   background:var(--rm-cyan);
 }
 
-.research-v2 .oc-grid{
-  grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
-  gap:16px;
-  margin-bottom:34px;
-}
 
-.research-v2 .oc-card{
-  padding:22px;
-  border-color:var(--rm-line);
-  border-radius:8px;
-  background:
-    linear-gradient(120deg,rgba(67,215,232,.09),transparent 44%),
-    var(--rm-surface);
-  box-shadow:0 20px 45px rgba(0,0,0,.24);
-}
 
-.research-v2 .oc-card:hover{
-  border-color:rgba(67,215,232,.48);
-  box-shadow:0 24px 70px rgba(0,0,0,.36);
-}
 
-.research-v2 .oc-card-head{margin-bottom:18px}
-.research-v2 .oc-icon{
-  width:42px;
-  height:42px;
-  display:grid;
-  place-items:center;
-  border:1px solid var(--rm-line);
-  border-radius:8px;
-  background:rgba(7,9,11,.36);
-  font-size:1.28rem;
-}
 
-.research-v2 .oc-title{font-size:1.24rem}
-.research-v2 .badge-zone,
 .research-v2 .signal-badge,
-.research-v2 .oc-risk-pill,
 .research-v2 .ps-item{border-radius:999px}
 
-.research-v2 .oc-body{gap:24px}
-.research-v2 .oc-gauge{flex-basis:150px}
-.research-v2 .gauge-svg{filter:drop-shadow(0 16px 24px rgba(0,0,0,.26))}
-.research-v2 .oc-row{padding:7px 0;border-color:var(--rm-line-soft)}
-.research-v2 .oc-k{color:var(--rm-muted);font-size:.74rem;text-transform:none}
-.research-v2 .oc-v{color:var(--rm-text)}
-.research-v2 .oc-highlight{color:var(--rm-yellow)}
 .research-v2 .pos{color:var(--rm-green)}
 .research-v2 .neg{color:var(--rm-red)}
 
@@ -604,7 +559,7 @@ body.research-v2{
   background:color-mix(in srgb,var(--zc) 26%,transparent);
   border-color:var(--zc);
 }
-.research-v2 .zone-none{color:var(--rm-dim)}
+.research-v2 .zone-none{--zc:var(--rm-muted)}
 .research-v2 .col-price{
   color:var(--rm-text);
   font-variant-numeric:tabular-nums;
@@ -866,7 +821,6 @@ body.research-v2{
 @media(max-width:980px){
   .research-v2 .executive-board{grid-template-columns:1fr}
   .research-v2 .desk-highlights{grid-template-columns:1fr}
-  .research-v2 .oc-grid{grid-template-columns:1fr}
   .research-v2 .topbar-brand{min-width:auto}
 }
 
@@ -905,11 +859,6 @@ body.research-v2{
     padding-right:12px;
   }
   .research-v2 .kpi-strip{grid-template-columns:1fr}
-  .research-v2 .oc-body{flex-direction:column}
-  .research-v2 .oc-gauge{
-    width:150px;
-    flex-basis:auto;
-  }
 }
 
 /* ===== PROFILE-INSPIRED BACKGROUND ===== */
@@ -990,7 +939,6 @@ body.research-v2.profile-field-v2::after{
 .research-v2.profile-field-v2 .market-read,
 .research-v2.profile-field-v2 .highlight-card,
 .research-v2.profile-field-v2 .kpi-cell,
-.research-v2.profile-field-v2 .oc-card,
 .research-v2.profile-field-v2 .filter-strip,
 .research-v2.profile-field-v2 .table-wrap,
 .research-v2.profile-field-v2 .global-empty-state{
@@ -1086,9 +1034,7 @@ RESEARCH_V2_SCRIPT = r"""
   document.querySelectorAll('.t-assets tbody').forEach(tb => {
     tb.querySelectorAll('tr.asset-row').forEach((r, i) => { r.dataset.ord = i; });
   });
-  const sectorGroup = document.querySelector('.sector-filter');
-  const sectorChips = document.querySelectorAll('.sec-chip');
-  const sectorCards = document.querySelectorAll('.sec-card');
+  const sectorCards = document.querySelectorAll('.radar-sector-chip');
   const searchInput = document.getElementById('globalSearch');
   const globalEmpty = document.getElementById('globalEmpty');
 
@@ -1098,7 +1044,7 @@ RESEARCH_V2_SCRIPT = r"""
     sectors: new Set(),
     zones: new Set(),  // drawdown zones (p75/p90/p95), any combination
     cagr: new Set(),  // at most one minimum: the thresholds are nested
-    cagr10: new Set(),  // same, for CAGR 10A; combines with cagr (both must hold)
+    cagr10: new Set(),  // same, for CAGR 10Y; combines with cagr (both must hold)
     favoritesOnly: false,
     query: ''
   };
@@ -1158,14 +1104,54 @@ RESEARCH_V2_SCRIPT = r"""
     return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && textMatch;
   }
 
-  function syncSectorUI() {
-    sectorCards.forEach(c => {
-      const active = state.sectors.has(c.dataset.sectorCard);
-      c.classList.toggle('active', active);
-      c.classList.toggle('dimmed', state.sectors.size > 0 && !active);
-    });
-  }
 
+  const equityRows=[...rows].filter(r=>r.dataset.sector && ['eua','brasil'].includes(r.dataset.market));
+  const byId=id=>document.getElementById(id);
+  const val=(id,v)=>byId(id).textContent=v;
+  function syncSectorUI(){
+    let title='All sectors',color='#43d7e8';
+    sectorCards.forEach(c=>{
+      const k=c.dataset.sectorCard;
+      const on=k==='all'?!state.sectors.size:state.sectors.has(k);
+      c.classList.toggle('active',on);
+      c.setAttribute('aria-pressed',String(on));
+      if(on&&state.sectors.size===1){title=c.title;color=c.style.getPropertyValue('--sc');}
+    });
+    if(state.sectors.size>1)title=state.sectors.size+' sectors selected';
+    const group=equityRows.filter(r=>selectedMatches(state.sectors,r.dataset.sector));
+    const avg=col=>{
+      const vs=group.map(r=>parseFloat(r.children[col].querySelector('[data-rsi]')?.dataset.rsi)).filter(Number.isFinite);
+      return vs.length?Math.round(vs.reduce((a,v)=>a+v,0)/vs.length):'—';
+    };
+    const counts=['UltraBuy','Buy','Neutral','Sell'].map(k=>group.filter(r=>r.dataset.signal===k).length);
+    const br=group.filter(r=>r.dataset.market==='brasil').length;
+    const low=group.filter(r=>r.dataset.rsiw!=='').sort((a,b)=>+a.dataset.rsiw- +b.dataset.rsiw)[0];
+    const detail=br+' Brazil · '+(group.length-br)+' U.S.'+(low?' · Lowest weekly RSI · '+low.dataset.ticker.toUpperCase()+' ('+(+low.dataset.rsiw)+')':'');
+    val('radarSectorName',title); val('matrixSectorName',title);
+    val('radarSectorDescription',detail);
+    val('radarAssetCount',group.length+' assets');val('radarDistributionContext',group.length+' assets');
+    val('radarWeeklyAvg',avg(4));val('radarMonthlyAvg',avg(5));
+    val('radarLowerCount',counts[0]+counts[1]);val('radarUpperCount',counts[3]);
+    const bar=byId('radarZoneBar');bar.replaceChildren();
+    ['Ultra','Buy','Neutral','Sell'].forEach((k,i)=>{
+      val('radar'+k+'Count',counts[i]);
+      if(counts[i]){const seg=document.createElement('span');seg.style.flex=counts[i];seg.style.background=['#35d08f','#67d8b0','#7ba5ff','#ff707e'][i];bar.append(seg);}
+    });
+    byId('radarDetail').style.setProperty('--active-sector',color);
+    ['sectorRadarAmbient','matrixSectorContext'].forEach(id=>byId(id).style.setProperty('--context-color',color));
+  }
+  byId('mxFilterReset').addEventListener('click',()=>{
+    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10].forEach(v=>v.clear());
+    state.favoritesOnly=false;state.query='';searchInput.value='';
+    document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
+    panels.forEach(p=>restoreOrder(p.id.slice(6)));
+    applyViewState();
+  });
+  document.querySelectorAll('.th-sort').forEach(th=>{
+    th.tabIndex=0;
+    th.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();th.click();}});
+  });
+  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!document.body.matches('.backtest-open,.data-contract-open')){document.querySelector('a[href="#matrix"]').click();searchInput.blur();}});
   function setSummary(item, count, singular, plural) {
     if(!item) return;
     item.textContent = `${count} ${count === 1 ? singular : plural}`;
@@ -1175,7 +1161,7 @@ RESEARCH_V2_SCRIPT = r"""
   function updatePanelSummary(panel, counts) {
     setSummary(panel.querySelector('.ps-green'), counts.opportunities, 'opportunity', 'opportunities');
     setSummary(panel.querySelector('.ps-blue'), counts.neutral, 'neutral', 'neutral');
-    setSummary(panel.querySelector('.ps-red'), counts.overbought, 'Overbought', 'Overbought');
+    setSummary(panel.querySelector('.ps-red'), counts.overbought, 'overbought', 'overbought');
   }
 
   function syncPanels() {
@@ -1202,6 +1188,7 @@ RESEARCH_V2_SCRIPT = r"""
       });
 
       totalVisible += visibleRows;
+      panel.querySelector('.market-n').textContent=visibleRows;
       const shouldShowPanel = state.markets.size === 0 ? visibleRows > 0 : state.markets.has(panelName);
       panel.classList.toggle('active', shouldShowPanel);
       updatePanelSummary(panel, visibleCounts);
@@ -1210,6 +1197,9 @@ RESEARCH_V2_SCRIPT = r"""
       if(empty) empty.classList.toggle('is-visible', shouldShowPanel && visibleRows === 0);
     });
 
+    document.getElementById('mxFilterCount').textContent=totalVisible+' of '+rows.length+' assets';
+    document.getElementById('matrixResultCount').textContent=totalVisible+' assets found';
+    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.query||[state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10].some(v=>v.size));
     if(globalEmpty) globalEmpty.classList.toggle('is-visible', totalVisible === 0);
   }
 
@@ -1260,7 +1250,6 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
     syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
     syncButtonGroup(cagr10Group, cagr10Btns, state.cagr10, 'cagr10');
-    syncButtonGroup(sectorGroup, sectorChips, state.sectors, 'sector');
   }
 
   function applyViewState() {
@@ -1334,22 +1323,12 @@ RESEARCH_V2_SCRIPT = r"""
     });
   });
 
-  sectorChips.forEach(chip => {
-    chip.addEventListener('click', () => {
-      toggleSelection(state.sectors, chip.dataset.sector);
-      applyViewState();
-    });
-  });
-
   sectorCards.forEach(card => {
     const go = () => {
       toggleSelection(state.sectors, card.dataset.sectorCard);
       applyViewState();
     };
     card.addEventListener('click', go);
-    card.addEventListener('keydown', e => {
-      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); }
-    });
   });
 
   if(searchInput) {
@@ -1364,7 +1343,7 @@ RESEARCH_V2_SCRIPT = r"""
       const table = th.closest('table');
       const tbody = table.querySelector('tbody');
       const col = parseInt(th.dataset.col);
-      const tableRows = Array.from(tbody.querySelectorAll('tr'));
+      const tableRows = Array.from(tbody.querySelectorAll('tr.asset-row'));
       const descending = th.classList.contains('asc') ||
         (th.dataset.firstSort === 'desc' && !th.classList.contains('desc'));
 
@@ -1381,7 +1360,7 @@ RESEARCH_V2_SCRIPT = r"""
         const na = parseFloat(va.replace(/[^0-9.\-]/g, ''));
         const nb = parseFloat(vb.replace(/[^0-9.\-]/g, ''));
         if(!isNaN(na) && !isNaN(nb)) return (na - nb) * dir;
-        return va.localeCompare(vb, 'pt-BR') * dir;
+        return va.localeCompare(vb, 'en-US') * dir;
       });
 
       tableRows.forEach(r => tbody.appendChild(r));
@@ -1393,7 +1372,7 @@ RESEARCH_V2_SCRIPT = r"""
       e.preventDefault();
       searchInput.focus();
     }
-    if(e.key === 'Escape' && searchInput) {
+    if(e.key === 'Escape' && searchInput && !document.querySelector('dialog[open]')) {
       searchInput.value = '';
       state.query = '';
       applyViewState();
@@ -1416,7 +1395,7 @@ body.research-v2{font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSy
 .research-v2 .col-price,.research-v2 .col-dd,.research-v2 .highlight-chip{font-variant-numeric:tabular-nums}
 
 /* Radius unification */
-.research-v2 .brief-copy,.research-v2 .market-read,.research-v2 .kpi-cell,.research-v2 .oc-card,
+.research-v2 .brief-copy,.research-v2 .market-read,.research-v2 .kpi-cell,
 .research-v2 .highlight-card,.research-v2 .table-wrap,.research-v2 .filter-strip{border-radius:12px}
 
 /* KPI deltas */
@@ -1448,17 +1427,6 @@ body.research-v2{font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSy
 .research-v2 .rsi-meter[data-zone="na"] .rsi-pill{color:var(--rm-muted);font-style:italic;opacity:.7}
 .research-v2 .rsi-meter[data-zone="na"] .rsi-track{opacity:.4}
 
-/* Gauges */
-.research-v2 .gauge-svg{overflow:visible}
-.research-v2 .gauge-svg .g-tick{stroke:var(--rm-surface)}
-.research-v2 .gauge-svg .g-lab{fill:var(--rm-dim);font-weight:700;font-family:var(--mono)}
-.research-v2 .gauge-svg .g-val{font-family:var(--mono)}
-.research-v2 .g-arc{stroke-dasharray:var(--arc) 100}
-@media (prefers-reduced-motion:no-preference){
-  @keyframes gaugeGrow{from{stroke-dasharray:0 100}}
-  .research-v2 .g-arc{animation:gaugeGrow 1.1s cubic-bezier(.25,.75,.3,1)}
-}
-
 /* Expandable rows */
 .research-v2 .asset-row{cursor:pointer}
 .research-v2 .asset-row .col-tk{white-space:nowrap}
@@ -1480,14 +1448,12 @@ body.research-v2{font-family:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSy
 @media (prefers-reduced-motion:no-preference){
   @keyframes v3Up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
   .research-v2 .brief-copy,.research-v2 .market-read,.research-v2 .kpi-cell,
-  .research-v2 .oc-card,.research-v2 .highlight-card{animation:v3Up .6s cubic-bezier(.22,.7,.3,1) both}
+  .research-v2 .highlight-card{animation:v3Up .6s cubic-bezier(.22,.7,.3,1) both}
   .research-v2 .market-read{animation-delay:.08s}
   .research-v2 .kpi-cell:nth-child(2){animation-delay:.05s}
   .research-v2 .kpi-cell:nth-child(3){animation-delay:.1s}
   .research-v2 .kpi-cell:nth-child(4){animation-delay:.15s}
   .research-v2 .kpi-cell:nth-child(5){animation-delay:.2s}
-  .research-v2 .oc-card:nth-child(2){animation-delay:.08s}
-  .research-v2 .oc-card:nth-child(3){animation-delay:.16s}
   .research-v2 .highlight-card:nth-child(2){animation-delay:.1s}
 }
 
@@ -1523,22 +1489,18 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .market-read,
 .research-v2.theme-light .highlight-card,
 .research-v2.theme-light .kpi-cell,
-.research-v2.theme-light .oc-card,
 .research-v2.theme-light .filter-strip,
 .research-v2.theme-light .table-wrap,
 .research-v2.theme-light .global-empty-state{
   border-color:var(--rm-line);background:#fff;box-shadow:0 14px 34px rgba(15,30,45,.08);backdrop-filter:none;
 }
 .research-v2.theme-light .brief-copy{background:linear-gradient(135deg,rgba(14,116,144,.06),transparent 40%),#fff}
-.research-v2.theme-light .oc-card{background:linear-gradient(120deg,rgba(14,116,144,.04),transparent 44%),#fff}
-.research-v2.theme-light .oc-card:hover{border-color:rgba(14,116,144,.4);box-shadow:0 18px 44px rgba(15,30,45,.12)}
 .research-v2.theme-light .kpi-cell:hover{background:#f4f7fa;border-color:rgba(14,116,144,.4)}
 .research-v2.theme-light .search-input,
 .research-v2.theme-light .topbar-meta,
 .research-v2.theme-light .sector-tab,
 .research-v2.theme-light .ps-item,
 .research-v2.theme-light .empty-state{background:#fff;border-color:var(--rm-line)}
-.research-v2.theme-light .oc-icon{background:#f4f7fa;border-color:var(--rm-line)}
 .research-v2.theme-light .t-assets thead,
 .research-v2.theme-light .t-assets th{background:#f4f7fa;border-color:var(--rm-line)}
 .research-v2.theme-light .t-assets td{background:transparent}
@@ -1566,7 +1528,6 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .rsi-dot{box-shadow:0 0 0 2px #fff}
 .research-v2.theme-light .asset-detail td{background:rgba(14,116,144,.04)}
 .research-v2.theme-light .detail-link{background:rgba(14,116,144,.07);border-color:rgba(14,116,144,.3)}
-.research-v2.theme-light .gauge-svg{filter:none}
 .research-v2.theme-light .footer{background:none}
 .research-v2.theme-light .market-read h2,
 .research-v2.theme-light .eyebrow,
@@ -1739,7 +1700,6 @@ body.research-v2.profile-field-v3::after{
   box-shadow:0 0 18px rgba(38,208,232,.08);
 }
 .research-v2.profile-field-v3 #overview,
-.research-v2.profile-field-v3 #onchain,
 .research-v2.profile-field-v3 #sectors,
 .research-v2.profile-field-v3 #matrix{
   scroll-margin-top:calc(var(--chrome-h,120px) + 12px);
@@ -1749,7 +1709,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .desk-highlights,
 .research-v2.profile-field-v3 .main,
 .research-v2.profile-field-v3 .footer{
-  max-width:1920px;
+  max-width:none;
 }
 .research-v2.profile-field-v3 .executive-board{
   grid-template-columns:minmax(0,1.62fr) minmax(340px,420px);
@@ -1815,7 +1775,6 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .market-read,
 .research-v2.profile-field-v3 .kpi-cell,
 .research-v2.profile-field-v3 .highlight-card,
-.research-v2.profile-field-v3 .oc-card,
 .research-v2.profile-field-v3 .filter-strip,
 .research-v2.profile-field-v3 .table-wrap,
 .research-v2.profile-field-v3 .global-empty-state{
@@ -1927,29 +1886,6 @@ body.research-v2.profile-field-v3::after{
 }
 .research-v2.profile-field-v3 .highlight-card.risks::before{
   background:linear-gradient(90deg,var(--rm-red),transparent 80%);
-}
-.research-v2.profile-field-v3 .oc-card{
-  position:relative;
-  overflow:hidden;
-  background:linear-gradient(165deg,var(--rm-surface) 0%,var(--rm-surface-2) 100%);
-  box-shadow:none;
-  transition:transform .28s var(--ease),border-color .28s ease,box-shadow .28s ease;
-}
-.research-v2.profile-field-v3 .oc-card::before{
-  content:"";
-  position:absolute;
-  top:-60px;
-  right:-60px;
-  width:180px;
-  height:180px;
-  border-radius:50%;
-  background:radial-gradient(closest-side,rgba(38,208,232,.09),transparent);
-  pointer-events:none;
-}
-.research-v2.profile-field-v3 .oc-card:hover{
-  transform:translateY(-3px);
-  border-color:#243048;
-  box-shadow:0 18px 48px rgba(0,0,0,.45);
 }
 .research-v2.profile-field-v3 .filter-strip{
   position:relative;
@@ -2126,8 +2062,6 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p95"]{--btn-accent:var(--rm-red)}
 .research-v2.profile-field-v3 .fbtn[data-setup]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 #favoritesOnly{--btn-accent:var(--rm-yellow)}
-.research-v2.profile-field-v3 #favoritesOnly.active{color:var(--rm-surface);background:var(--rm-yellow)}
-.research-v2.profile-field-v3 #favoritesOnly.active .fc{color:inherit}
 .research-v2.profile-field-v3 .fbtn[data-cagr],
 .research-v2.profile-field-v3 .fbtn[data-cagr10]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-cagr="all"],
@@ -2160,9 +2094,6 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-market="commodities"]{--btn-accent:#ff8a5c}
 .research-v2.profile-field-v3 .fbtn[data-market="brasil"]{--btn-accent:#2ee6a6}
 .research-v2.profile-field-v3 .fbtn[data-market="moeda"]{--btn-accent:#e879a0}
-.research-v2.profile-field-v3 .fbtn.sec-chip{
-  --btn-accent:var(--sc,var(--rm-cyan));
-}
 .research-v2.profile-field-v3 .vol-high{
   color:var(--rm-green);
   background:rgba(46,230,166,.11);
@@ -2173,62 +2104,11 @@ body.research-v2.profile-field-v3::after{
   background:rgba(255,100,114,.10);
   border-color:rgba(255,100,114,.34);
 }
-.research-v2.profile-field-v3 .oc-grid{
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:18px;
-}
-.research-v2.profile-field-v3 .oc-card{min-width:0}
-.research-v2.profile-field-v3 .fg-card .oc-body{gap:18px}
-.research-v2.profile-field-v3 .fg-card .oc-gauge{flex:0 0 136px}
-.research-v2.profile-field-v3 .fg-card .oc-metrics{min-width:0;gap:4px}
-.research-v2.profile-field-v3 .fg-card .oc-row{gap:14px}
-.research-v2.profile-field-v3 .fg-card .oc-k{flex:0 0 auto}
-.research-v2.profile-field-v3 .fg-card .oc-v{
-  min-width:0;
-  text-align:right;
-  overflow-wrap:anywhere;
-}
-.research-v2.profile-field-v3 .fg-card .oc-footer{
-  justify-content:space-between;
-  gap:12px;
-}
-.research-v2.profile-field-v3 .fg-card .oc-action-val{
-  text-align:right;
-  overflow-wrap:anywhere;
-}
 .research-v2.profile-field-v3 .sig-neutral{
   color:#8eb6ff;
   background:rgba(111,168,255,.16);
   border-color:rgba(111,168,255,.46);
   box-shadow:0 0 12px rgba(111,168,255,.12);
-}
-.research-v2.profile-field-v3 .oc-risk-pill{
-  font-family:var(--mono);
-  color:var(--rm-muted);
-  border:1px solid var(--rm-line-soft);
-  background:rgba(148,170,200,.07);
-}
-.research-v2.profile-field-v3 .oc-risk-pill.risk-low{
-  color:var(--rm-green);
-  border-color:color-mix(in srgb,var(--rm-green) 40%,transparent);
-  background:color-mix(in srgb,var(--rm-green) 10%,transparent);
-}
-.research-v2.profile-field-v3 .oc-risk-pill.risk-medium{
-  color:var(--rm-yellow);
-  border-color:color-mix(in srgb,var(--rm-yellow) 44%,transparent);
-  background:color-mix(in srgb,var(--rm-yellow) 10%,transparent);
-  box-shadow:0 0 16px color-mix(in srgb,var(--rm-yellow) 13%,transparent);
-}
-.research-v2.profile-field-v3 .oc-risk-pill.risk-medium-high{
-  color:#ffb86c;
-  border-color:rgba(255,184,108,.44);
-  background:rgba(255,184,108,.10);
-  box-shadow:0 0 16px rgba(255,184,108,.12);
-}
-.research-v2.profile-field-v3 .oc-risk-pill.risk-high{
-  color:var(--rm-red);
-  border-color:color-mix(in srgb,var(--rm-red) 42%,transparent);
-  background:color-mix(in srgb,var(--rm-red) 10%,transparent);
 }
 .research-v2.profile-field-v3 .highlight-row{
   position:relative;
@@ -2296,11 +2176,6 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .highlight-chip.dd-mild{color:var(--rm-yellow);border-color:rgba(241,188,75,.32);background:rgba(241,188,75,.09)}
 .research-v2.profile-field-v3 .highlight-chip.dd-deep,
 .research-v2.profile-field-v3 .highlight-chip.dd-stress{color:var(--rm-red);border-color:rgba(240,111,104,.32);background:rgba(240,111,104,.09)}
-.research-v2.profile-field-v3 .sector-grid{
-  grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:16px;
-}
-.research-v2.profile-field-v3 .sec-card{padding:16px 18px}
 .research-v2.profile-field-v3 .sc-name{font-size:.96rem}
 .research-v2.profile-field-v3 .sc-n{font-size:.82rem}
 .research-v2.profile-field-v3 .sc-stats{
@@ -2370,16 +2245,8 @@ body.research-v2.profile-field-v3.theme-light::after{
   from{background-position:0 0,0 0,0 0;opacity:.42}
   to{background-position:130px -84px,-108px 96px,0 0;opacity:.58}
 }
-@media (max-width:1320px){
-  .research-v2.profile-field-v3 .sector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
 @media (max-width:1180px){
   .research-v2.profile-field-v3 .executive-board{grid-template-columns:1fr}
-  .research-v2.profile-field-v3 .oc-grid{grid-template-columns:1fr}
-  .research-v2.profile-field-v3 .fg-card .oc-gauge{flex-basis:150px}
-}
-@media (max-width:1000px){
-  .research-v2.profile-field-v3 .sector-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:760px){
   .research-v2.profile-field-v3 .executive-board,
@@ -2392,7 +2259,6 @@ body.research-v2.profile-field-v3.theme-light::after{
   }
   .research-v2.profile-field-v3 .v2nav{padding-left:16px;padding-right:16px}
   .research-v2.profile-field-v3 .executive-board{padding-top:30px}
-  .research-v2.profile-field-v3 .sector-grid{grid-template-columns:1fr}
   .research-v2.profile-field-v3 .sc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .research-v2.profile-field-v3 .highlight-rank{flex-basis:28px;width:28px}
 }
@@ -2415,8 +2281,8 @@ RESEARCH_V3_SCRIPT = r"""
   const themeBtn = document.createElement('button');
   themeBtn.className = 'theme-btn';
   themeBtn.type = 'button';
-  themeBtn.title = 'Toggle light/dark theme';
-  themeBtn.setAttribute('aria-label', 'Toggle light/dark theme');
+  themeBtn.title = 'Toggle light or dark theme';
+  themeBtn.setAttribute('aria-label', 'Toggle light or dark theme');
   function applyTheme(t){
     document.body.classList.toggle('theme-light', t === 'light');
     themeBtn.textContent = t === 'light' ? '☾' : '☀';
@@ -2500,7 +2366,7 @@ RESEARCH_V3_SCRIPT = r"""
     const tr = document.createElement('tr');
     tr.className = 'asset-detail';
     tr.innerHTML = '<td colspan="' + row.children.length + '"><div class="detail-inner">'
-      + '<span class="detail-item"><span class="k">Peak close</span><span class="v">' + (d.peakClose || '—') + '</span></span>'
+      + '<span class="detail-item"><span class="k">5Y peak close</span><span class="v">' + (d.peakClose || '—') + '</span></span>'
       + '<span class="detail-item"><span class="k">Peak date</span><span class="v">' + (d.peakDate || '—') + '</span></span>'
       + '<span class="detail-item"><span class="k">From peak</span><span class="v">' + (d.dd || '—') + '</span></span>'
       + '<span class="detail-links">' + yahoo + tv + '</span>'
@@ -2572,48 +2438,67 @@ DRAWDOWN_CSS = """
 .research-v2 .bt-ico:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:2px}
 .research-v2 .bt-ico svg{width:14px;height:14px}
 
-.dd-modal{border:none;padding:0;background:transparent;max-width:min(940px,94vw);width:100%;color:var(--rm-text)}
+.dd-modal{
+  --dd-border:rgba(155,187,216,.13);
+  --rm-text:#e8edf5;--rm-muted:#a1b1c6;--rm-dim:#8294ae;--rm-surface:#080e15;
+  --rm-red:#ff6472;--rm-green:#2ee6a6;--rm-cyan:#26d0e8;--rm-blue:#7aa2ff;--rm-yellow:#ffca46;
+  margin:auto;inset:0;position:fixed;width:min(1280px,96vw);max-width:none;max-height:95vh;max-height:95dvh;
+  padding:0;border:0;border-radius:17px;background:var(--rm-surface);color:var(--rm-text);
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#32414d transparent
+}
+body:has(.dd-modal[open]){overflow:hidden}
 .dd-modal::backdrop{background:rgba(4,7,11,.66);backdrop-filter:blur(4px)}
-.dd-card{position:relative;border-radius:16px;overflow:hidden;background:var(--rm-surface);
-  border:1px solid var(--rm-line);box-shadow:var(--rm-shadow);
-  font-family:"Segoe UI",Inter,system-ui,-apple-system,sans-serif}
-.dd-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;
-  background:linear-gradient(90deg,var(--rm-red),var(--rm-yellow))}
-.dd-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px 10px}
-.dd-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
-.dd-title .nm{font-size:1.15rem;font-weight:800;letter-spacing:-.01em;color:#fff}
-.dd-title .tk{font-size:.7rem;font-weight:700;color:var(--rm-muted);border:1px solid var(--rm-line);border-radius:6px;padding:3px 7px}
-.dd-title .src{font-size:.7rem;color:var(--rm-dim)}
-.research-v2.theme-light .dd-title .nm{color:var(--rm-text)}
-.dd-head{flex-wrap:wrap}
+.dd-card{
+  border-radius:16px;overflow:hidden;border:1px solid #94a3b82b;font-family:Inter,"Segoe UI",sans-serif;
+  background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--dq-accent) 5%,transparent),transparent 50%),#070d14
+}
+.dd-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:15px 19px;border-bottom:1px solid var(--dd-border);background:#080e16}
+.dd-title{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;min-width:0;flex:1}
+.dd-kicker,.map-top h5{font:800 .67rem/1.3 var(--mono);color:var(--dq-accent);text-transform:uppercase;letter-spacing:.13em}
+.dd-kicker{flex-basis:100%}
+.dd-title .nm{font-size:1.36rem;line-height:1.25;letter-spacing:-.04em;font-weight:800;color:#fff}
+.dd-title .tk{font:700 .7rem var(--mono);border-radius:6px;padding:4px 8px;color:var(--dq-accent);background:color-mix(in srgb,var(--dq-accent) 10%,transparent)}
+.dd-title .src{font-size:.79rem;color:var(--rm-muted);font-variant-numeric:tabular-nums}
 .dd-win{display:flex;gap:6px;margin-left:auto}
-.dd-wb{cursor:pointer;border:1px solid var(--rm-line);background:transparent;color:var(--rm-muted);
-  border-radius:8px;padding:6px 12px;font-size:.78rem;font-weight:700;line-height:1.2;transition:.15s;font-family:inherit}
+.dd-wb,.dd-x{cursor:pointer;min-height:34px;border:1px solid var(--dd-border);background:transparent;color:var(--rm-muted);border-radius:9px;font-family:inherit;transition:.15s}
+.dd-wb{padding:6px 12px;font-size:.78rem;font-weight:700;line-height:1.2}
 .dd-wb:hover:not(:disabled){color:var(--rm-text);border-color:var(--rm-cyan)}
 .dd-wb.active{color:var(--rm-cyan);border-color:var(--rm-cyan);background:color-mix(in srgb,var(--rm-cyan) 12%,transparent)}
 .dd-wb:disabled{opacity:.35;cursor:not-allowed}
-.dd-x{flex:none;cursor:pointer;width:32px;height:32px;border-radius:8px;border:1px solid var(--rm-line);
-  background:transparent;color:var(--rm-muted);font-size:1.2rem;line-height:1;display:grid;place-items:center;transition:.15s}
+.dd-x{flex:none;width:34px;font-size:1.2rem;line-height:1;display:grid;place-items:center}
 .dd-x:hover{color:var(--rm-text);border-color:var(--rm-red)}
-.dd-chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 22px 4px}
-.dd-chip{border:1px solid var(--rm-line);background:var(--rm-surface-2);border-radius:10px;padding:7px 11px;min-width:92px}
-.dd-chip .k{display:block;font-size:.6rem;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-dim);margin-bottom:2px}
-.dd-chip .v{font-size:.95rem;font-weight:800;font-variant-numeric:tabular-nums}
-.dd-chip .v small{font-size:.68rem;font-weight:600;color:var(--rm-muted);margin-left:3px}
-.dd-chip .meta{display:block;font-size:.65rem;color:var(--rm-muted);margin-top:4px;font-weight:500}
+.map-body{display:grid;gap:10px;padding:12px 18px 16px;grid-template-columns:minmax(0,1fr)}
+.map-top{display:grid;grid-template-columns:clamp(172px,15vw,206px) minmax(0,1fr);gap:10px}
+.map-position,.map-plot{border-radius:13px;border:1px solid var(--dd-border);min-width:0}
+.map-position{
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:6px;padding:12px 15px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--dq-accent) 7%,transparent),#ffffff03)
+}
+.map-top h5{color:#889ab0}
+.map-position strong{font:800 clamp(1.8rem,2.7vw,2.3rem)/1.15 var(--mono);letter-spacing:-.055em;color:var(--dq-accent)}
+.map-position span,.map-label p{font-size:.76rem;line-height:1.45;color:#afbed1}
+/* Four price and drawdown metrics above five risk and return metrics. */
+.dd-chips{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:6px}
+.dd-chip{grid-column:span 4;display:flex;flex-direction:column;gap:3px;border:1px solid var(--dd-border);background:#ffffff03;border-radius:9px;padding:8px 11px;min-width:0}
+.dd-chip:nth-child(-n+4){grid-column:span 5}
+.dd-chip .k{font-size:11px;color:#b0bdd0;font-weight:600}
+.dd-chip .meta{font-size:.64rem;line-height:1.23;color:#90a0b7;font-weight:500}
+.dd-chip .v{font-family:var(--mono);font-size:.94rem;font-weight:800;letter-spacing:-.04em;overflow-wrap:anywhere}
 .dd-chip .v.neg{color:var(--rm-red)} .dd-chip .v.pos{color:var(--rm-green)} .dd-chip .v.warn{color:var(--rm-yellow)}
-.dd-plot{padding:4px 12px 6px}
-.dd-plot h4{margin:12px 10px 0;font-size:.66rem;font-weight:700;color:var(--rm-muted);text-transform:uppercase;letter-spacing:.06em}
-svg.dd-chart{display:block;width:100%;height:auto;overflow:visible}
-.dd-gl{stroke:var(--rm-line-soft);stroke-width:1}
+.map-plot{background:#ffffff02;padding:12px 15px 10px}
+.map-label{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:5px 14px;margin-bottom:5px}
+.map-label h4{font-size:.94rem;letter-spacing:-.015em}
+.map-label p{font-size:.72rem}
+.map-note{border-radius:9px;padding:8px 11px;font-size:.715rem;line-height:1.5;color:#bac5d3;border:1px solid #fbc55233;background:#fbc55208}
+.map-note b{color:#ffcd62}
+svg.dd-chart{display:block;width:100%;overflow:visible}
+.dd-gl{stroke:rgba(148,163,184,.10);stroke-width:1}
 .dd-ax{fill:var(--rm-dim);font-size:11px}
 .dd-ln{fill:none;stroke:var(--rm-red);stroke-width:2;stroke-linejoin:round}
 .dd-zero{stroke:var(--rm-muted);stroke-width:1;opacity:.5}
-.dd-pct{stroke-width:1;stroke-dasharray:5 4;opacity:.85}
-.dd-pctx{font-size:10.5px;font-weight:700}
-.dd-pl{fill:none;stroke:var(--rm-cyan);stroke-width:1.7}
-.dd-al{fill:none;stroke:var(--rm-dim);stroke-width:1;stroke-dasharray:4 3;opacity:.7}
-.dd-dot{stroke:#fff;stroke-width:1.4}
+.dd-pct{stroke-width:1;stroke-dasharray:5 4;opacity:.72}
+.dd-pctx{font-family:var(--mono);font-size:11px;font-weight:700}
+.dd-dot{stroke:#fff;stroke-width:1}
 .dd-mklbl{font-size:10.5px;font-weight:800}
 .dd-today{font-size:10.5px;font-weight:800;fill:var(--rm-green);
   paint-order:stroke;stroke:var(--rm-surface);stroke-width:3px;stroke-linejoin:round}
@@ -2621,61 +2506,62 @@ svg.dd-chart{display:block;width:100%;height:auto;overflow:visible}
 .dd-hov{fill:var(--rm-red);stroke:#fff;stroke-width:1.5}
 .dd-hov-date{fill:var(--rm-dim);font-family:var(--mono);font-size:10.5px;font-weight:800;
   paint-order:stroke;stroke:var(--rm-surface);stroke-width:4px;stroke-linejoin:round}
-.dd-tip{position:fixed;pointer-events:none;z-index:99999;background:var(--rm-surface-3);color:var(--rm-text);
-  border:1px solid var(--rm-line);border-radius:8px;padding:6px 10px;font-size:.74rem;
+.dd-tip{position:fixed;pointer-events:none;z-index:99999;background:#111b29;color:var(--rm-text);
+  border:1px solid var(--dd-border);border-radius:8px;padding:6px 10px;font-size:.74rem;
   box-shadow:var(--rm-shadow);opacity:0;transition:opacity .1s;white-space:nowrap;
   font-family:"Segoe UI",Inter,system-ui,sans-serif}
 .dd-tip .td{display:block;color:var(--rm-dim);font-size:.66rem;margin-bottom:3px}
 .dd-tip .tr{display:flex;justify-content:space-between;gap:14px;line-height:1.45}
 .dd-tip .tr span{color:var(--rm-muted)}
 .dd-tip b{font-variant-numeric:tabular-nums} .dd-tip b.neg{color:var(--rm-red)}
-.dd-tip .tr-sep{border-top:1px solid var(--rm-line);margin-top:5px;padding-top:5px}
-.dd-leg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:0 10px 8px;
+.dd-tip .tr-sep{border-top:1px solid var(--dd-border);margin-top:5px;padding-top:5px}
+.dd-leg{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 0;
   font-size:.72rem;font-variant-numeric:tabular-nums;color:var(--rm-muted)}
-.dd-leg-it{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.dd-leg-it{border:1px solid var(--dd-border);border-radius:24px;padding:6px 10px;font-size:11px;display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
 .dd-leg-it .sw{align-self:center;width:12px;border-top:2px dashed var(--lc);opacity:.85}
 .dd-leg-it .lb{font-weight:700;color:var(--lc)}
 .dd-leg-it .px{font-weight:700;color:var(--rm-text)}
 .dd-leg-it .ds{color:var(--rm-dim)}
-@keyframes ddDraw{to{stroke-dashoffset:0}}
+@media(max-height:840px) and (min-width:701px){
+  .dd-chip{padding:5px 9px;gap:2px}
+  .map-body{padding:9px 13px;gap:7px}
+  .map-plot{padding:9px 12px}
+  .dd-head{padding:10px 16px}
+}
+@media(max-width:960px){
+  .map-top{grid-template-columns:minmax(0,1fr);gap:6px}
+  .map-position{flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:9px 12px}
+  .map-position strong{font-size:1.65rem}
+}
+@media(max-width:700px){
+  .dd-head{padding:12px;gap:9px}
+  .dd-win{order:3;flex:1 0 100%;margin:0}
+  .dd-wb{flex:1;padding:6px 2px;min-height:38px}
+  .dd-title{gap:4px 8px}
+  .dd-title .nm{font-size:1.05rem}
+  .dd-title .src{font-size:.69rem}
+  .map-body{padding:8px;gap:7px}
+  .map-position{justify-content:space-between;gap:6px}
+  .map-plot{padding:10px}
+  .map-top h5{font-size:9px;letter-spacing:.07em;max-width:10ch}
+  .map-position span,.map-label p{font-size:11px}
+  .map-position span{max-width:15ch;text-align:right}
+  .dd-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dd-chips .dd-chip{grid-column:auto;padding:7px 6px}
+  .dd-chip .k,.dd-leg .dd-leg-it{font-size:10px}
+  .dd-chip .v{font-size:12px}
+  .dd-chip .meta{font-size:9px}
+  .dd-pctx{display:none}
+  .dd-chart text{font-size:12px}
+  #ddHit{touch-action:pan-y}
+  .dd-leg{gap:4px}
+}
 
-/* ===== SECTOR PULSE + SECTOR FILTER ===== */
-.research-v2 .section-title .sp-hint{font-size:.68rem;font-weight:600;color:var(--rm-dim);
-  text-transform:none;letter-spacing:0;margin-left:2px}
-.research-v2 .sector-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));
-  gap:13px;margin-bottom:34px}
-.research-v2 .sec-card{position:relative;overflow:hidden;cursor:pointer;padding:13px 15px;
-  border:1px solid var(--rm-line);border-radius:11px;background:var(--rm-surface);transition:.16s}
-.research-v2 .sec-card::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--sc)}
-.research-v2 .sec-card:hover{transform:translateY(-2px);border-color:var(--sc);box-shadow:var(--rm-shadow)}
-.research-v2 .sec-card.active{border-color:var(--sc);
-  background:color-mix(in srgb,var(--sc) 10%,var(--rm-surface))}
-.research-v2 .sec-card.dimmed{opacity:.38}
-.research-v2 .sc-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
-.research-v2 .sc-ico{font-size:1.02rem}
-.research-v2 .sc-name{font-weight:800;font-size:.88rem}
-.research-v2 .sc-n{margin-left:auto;font-family:var(--mono);font-size:.76rem;font-weight:800;
-  color:var(--sc);border:1px solid var(--rm-line);border-radius:6px;padding:1px 8px}
-.research-v2 .sc-bar{display:flex;height:6px;gap:2px;border-radius:4px;overflow:hidden;
-  margin-bottom:9px;background:rgba(148,171,182,.08)}
-.research-v2 .seg-g{background:var(--rm-green)}
-.research-v2 .seg-b{background:#3f5b82}
-.research-v2 .seg-r{background:var(--rm-red)}
-.research-v2 .sc-stats{display:flex;justify-content:space-between;font-size:.7rem;
-  color:var(--rm-muted);margin-bottom:8px}
-.research-v2 .sc-stats b{font-family:var(--mono);font-size:.82rem}
-.research-v2 .sc-foot{display:flex;justify-content:space-between;font-size:.68rem;color:var(--rm-dim);
-  border-top:1px solid var(--rm-line);padding-top:8px}
-.research-v2 .sc-best b{color:var(--rm-text);font-family:var(--mono)}
-.research-v2 .sc-best i{font-style:normal;font-family:var(--mono);font-weight:800}
+/* ===== RSI ZONE TEXT COLORS (overview highlight chips) ===== */
 .research-v2 .rz-green{color:var(--rm-green)} .research-v2 .rz-teal{color:var(--rm-cyan)}
 .research-v2 .rz-blue{color:var(--rm-blue)} .research-v2 .rz-yellow{color:var(--rm-yellow)}
 .research-v2 .rz-red{color:var(--rm-red)}
-/* sector filter chips (extend .fbtn accent) */
-.research-v2 .sec-chip.active{color:var(--rm-text);border-color:var(--sc);
-  background:color-mix(in srgb,var(--sc) 14%,transparent)}
-.research-v2 .sec-chip.active .fc{color:var(--sc)}
-/* inline sector tag in the Name cell */
+/* inline sector tag in the Sector cell */
 .research-v2 .sec-tag{display:inline-flex;align-items:center;gap:4px;margin-left:8px;
   font-size:.62rem;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;
   color:var(--sc);border:1px solid color-mix(in srgb,var(--sc) 34%,transparent);
@@ -2688,8 +2574,8 @@ DRAWDOWN_SCRIPT = r"""
   "use strict";
   const DATA = window.DD_DATA || {};
   const fmtPct = (v,d)=> (d===undefined?(d=1):0, (v>0?"+":"")+Number(v).toFixed(d)+"%");
-  const fmtNum = v => Number(v).toLocaleString("en-US",{maximumFractionDigits:2});
-  const W=1000, PADL=52, PADR=58;
+  const fmtNum = v => Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  let W=1000, PADR=82; const PADL=52;
   const xOf=(i,n)=> PADL + (n<2?0:i/(n-1))*(W-PADL-PADR);
 
   function cummax(a){ let m=-Infinity, o=new Array(a.length); for(let i=0;i<a.length;i++){ if(a[i]>m)m=a[i]; o[i]=m; } return o; }
@@ -2698,15 +2584,15 @@ DRAWDOWN_SCRIPT = r"""
   function yearTicks(baseMs,n){
     const out=[]; let last=null;
     for(let i=0;i<n;i++){ const y=dateAt(baseMs,i).getFullYear(); if(y!==last){ out.push({i,y}); last=y; } }
-    const step=Math.ceil(out.length/9);
+    const step=Math.ceil(out.length/(W<750?6:9));
     return out.filter((_,k)=>k%step===0);
   }
 
-  /* ---- analysis window: Histórico (whole series) or the last 20 / 15 years ----
+  /* ---- analysis window: Historical (whole series) or the last 20 / 15 years ----
      Inside a window the drawdown restarts from the window's own running high (like the
-     table's DD 5A), so its worst drawdown, P75/P90/P95, underwater share and CAGR describe
+     table's DD 5Y), so its worst drawdown, P75/P90/P95, underwater share and CAGR describe
      only those years. Historical keeps the generator's precomputed stats untouched. */
-  const WK=7*86400000, WINDOWS=[[0,"Histórico"],[20,"20 anos"],[15,"15 anos"]];
+  const WK=7*86400000, WINDOWS=[[0,"Historical"],[20,"20 years"],[15,"15 years"]];
   let ddWin=0, ddKey=null;
   function pad2(v){ return (v<10?"0":"")+v; }
   function isoDay(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
@@ -2742,19 +2628,27 @@ DRAWDOWN_SCRIPT = r"""
   function ensureUI(){
     if(modal) return;
     modal=document.createElement("dialog"); modal.className="dd-modal";
-    card=document.createElement("div"); card.className="dd-card"; modal.appendChild(card);
+    card=document.createElement("div"); card.className="dd-card"; modal.appendChild(card); modal.setAttribute("aria-label","Drawdown map");
     document.body.appendChild(modal);
     /* inside the dialog so it renders in the top layer, above the modal */
     tip=document.createElement("div"); tip.className="dd-tip"; modal.appendChild(tip);
     modal.addEventListener("click",e=>{ if(e.target===modal) modal.close(); });
-    modal.addEventListener("close",()=>{ tip.style.opacity=0; });
+    modal.addEventListener("scroll",()=>{tip.style.opacity=0;}); modal.addEventListener("close",()=>{ tip.style.opacity=0; });
   }
 
+  let resizeTimer;
+  window.addEventListener("resize",()=>{
+    if(!modal?.open) return;
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(()=>{
+      if(modal.open){ tip.style.opacity=0; render(); }
+    },120);
+  });
   function open(key){
     if(!DATA[key]) return;
     ensureUI();
     ddKey=key;
-    if(!modal.open) modal.showModal();  /* open first: label layout measures rendered text */
+    if(!modal.open) modal.showModal(); modal.scrollTop=0;  /* open first: label layout measures rendered text */
     render();
   }
   function render(){
@@ -2776,38 +2670,49 @@ DRAWDOWN_SCRIPT = r"""
     const athMeta="Weekly close · week of "+dateAt(baseMs,athIdx).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
     const winBtns=avail.map(w=>'<button type="button" class="dd-wb'+(w[0]===win?' active':'')+'" data-win="'+w[0]+'"'+
         (w[2]?'':' disabled title="Less than '+w[0]+' years of history"')+'>'+w[1]+'</button>').join("");
+
+    const at=s.cd<=s.p95?3:s.cd<=s.p90?2:s.cd<=s.p75?1:0;
+    const focus=win?'the '+win+'-year high':'the all-time high';
+    const pos=s.cd<0?'below '+focus:'at '+focus;
+    const accent=['var(--rm-cyan)','var(--rm-blue)','var(--rm-yellow)','var(--rm-red)'][at];
+    card.style.setProperty('--dq-accent',accent);
     card.innerHTML =
-      '<div class="dd-head"><div class="dd-title">'+
+      '<header class="dd-head"><div class="dd-title"><div class="dd-kicker">Drawdown map</div>'+
         '<span class="nm">'+a.name+'</span><span class="tk">'+a.tk+'</span>'+
-        '<span class="src">'+(win?win+'y window':a.years+'y')+' · source '+(a.fonte||"Yahoo")+'</span>'+
-      '</div><div class="dd-win" role="group" aria-label="Analysis window">'+winBtns+'</div>'+
-      '<button class="dd-x" aria-label="Close">&times;</button></div>'+
+        '<span class="src">'+String(win||a.years)+' years · '+(a.fonte||'Yahoo')+'</span></div>'+
+      '<div class="dd-win" role="group" aria-label="Analysis window">'+winBtns+'</div>'+
+      '<button class="dd-x" aria-label="Close">&times;</button></header>'+
+      '<div class="map-body"><div class="map-top">'+
+      '<section class="map-position"><h5>Current position</h5><strong>'+fmtPct(s.cd)+'</strong><span>'+pos+'</span></section>'+
       '<div class="dd-chips">'+
         chip("Last price", moeda+" "+fmtNum(s.pn), "pos", priceMeta)+
         chip(win?"High · "+tag:"All-time high", moeda+" "+fmtNum(athNow), "warn", athMeta)+
         chip("Current DD · 5Y", fmtPct(s.cd5), s.cd5<-15?"neg":"warn")+
-        chip("Current DD · "+tag, fmtPct(s.cd), s.cd<-15?"neg":"warn")+
-        chip("Worst drawdown", fmtPct(s.md)+'<small>'+s.mdd+'</small>', "neg")+
+        chip("Worst drawdown", fmtPct(s.md),"neg",s.mdd)+
         chip("P95", fmtPct(s.p95), "")+
-        chip("Underwater", Math.round(s.uw)+"%", "")+
-        (s.c5!=null?chip("CAGR · 5Y", fmtPct(s.c5), s.c5>=0?"pos":"neg"):"")+
-        (s.c10!=null?chip("CAGR · 10Y", fmtPct(s.c10), s.c10>=0?"pos":"neg"):"")+
+        chip("Time underwater", Math.round(s.uw)+"%", "")+
+        chip("CAGR · 5Y", s.c5!=null?fmtPct(s.c5):"—", s.c5==null?"":s.c5>=0?"pos":"neg")+
+        chip("CAGR · 10Y", s.c10!=null?fmtPct(s.c10):"—", s.c10==null?"":s.c10>=0?"pos":"neg")+
         chip("CAGR · "+tag, fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
-      '</div>'+
-      '<div class="dd-plot">'+
-        '<h4>Price and '+(win?win+'-year':'all-time')+' high (log scale)</h4><div id="ddSp"></div>'+
-        '<h4>Drawdown — decline from '+(win?'the '+win+'-year':'all-time')+' high</h4><div id="ddMain"></div>'+
-      '</div>';
+      '</div></div>'+
+      '<section class="map-plot"><div class="map-label"><h4>Drawdown from the peak</h4><p>Tap or hover to see weekly prices and drawdowns.</p></div>'+
+      '<div id="ddMain"></div>'+ddLegend(a,s)+
+      '<div class="map-note"><b>Reading the chart</b> · Green labels show the price implied by each past trough if the same drawdown occurred today. Percentages in parentheses show the change from the current price to each reference level.</div></section></div>';
     card.querySelector(".dd-x").onclick=()=>modal.close();
     card.querySelectorAll(".dd-wb").forEach(b=>{ b.onclick=()=>{ ddWin=+b.dataset.win; tip.style.opacity=0; render(); }; });
-    drawSpark(card.querySelector("#ddSp"), p, ath, baseMs, n);
-    drawDD(card.querySelector("#ddMain"), a, dd, baseMs, n);
+    PADR=innerWidth<=700?24:82;
+    const host=card.querySelector("#ddMain");
+    W=Math.max(410,host.clientWidth);
+    // Measure the header, metrics, legend and note with the chart still empty.
+    const available=parseFloat(getComputedStyle(modal).maxHeight)-card.offsetHeight-2;
+    const height=Math.max(innerWidth<=700?240:260, Math.min(500, Math.floor(available)));
+    drawDD(host, a, dd, baseMs, n, height);
   }
   function chip(k,v,cls,meta){ return '<div class="dd-chip"><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
 
   /* ---- main underwater chart ---- */
-  function drawDD(host,a,dd,baseMs,n){
-    const s=a.st, H=330, PADT=14, PADB=40;
+  function drawDD(host,a,dd,baseMs,n,H){
+    const s=a.st, PADT=14, PADB=40;
     const minv=Math.min.apply(null,dd), dHi=Math.max(Math.max.apply(null,dd),0);
     const domHi=dHi>0?dHi*1.15:0.6, domLo=minv*1.06;
     const yOf=v=> PADT + (domHi-v)/(domHi-domLo)*(H-PADT-PADB);
@@ -2824,9 +2729,9 @@ DRAWDOWN_SCRIPT = r"""
     [["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].forEach(x=>{
       const val=x[2]; if(val<domLo||val>domHi) return; const y=yOf(val).toFixed(1);
       pct+='<line class="dd-pct" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'" stroke="var('+x[1]+')"/>'+
-           '<text class="dd-pctx" x="'+(W-PADR+4)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
+           '<text class="dd-pctx" x="'+(W-PADR+9)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
     const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1);
-    const cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1), L=2800;
+    const cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1);
     /* Past P95 episodes: from the week the drawdown reaches P95 until it climbs back above P75.
        When P90 sits less than 5 points above P95 the two lines are nearly the same level, so
        episodes that reached P90 count too (a near miss of P95 still gets its label).
@@ -2839,7 +2744,7 @@ DRAWDOWN_SCRIPT = r"""
       if(!inEp){ if(dd[i]<=epThr&&dd[i]<0){ inEp=true; tMin=i; } }
       else { if(dd[i]<dd[tMin]) tMin=i; if(dd[i]>s.p75){ troughs.push(tMin); inEp=false; } }
     }
-    const worstAnchor=worst>n*0.7?"end":"middle";
+    const worstAnchor=worst>n*0.75?"end":worst<n*0.2?"start":"middle";
     const fmtPx=v=>Number(v).toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
     let todayMarks="";
     troughs.forEach(t=>{
@@ -2849,14 +2754,14 @@ DRAWDOWN_SCRIPT = r"""
       todayMarks+='<text class="dd-today" x="'+x+'" y="'+(ty+(isWorst?29:16)).toFixed(1)+'" data-ty="'+ty.toFixed(1)+'" text-anchor="'+anchor+'">'+txt+'</text>';
     });
     host.innerHTML=
-      '<svg class="dd-chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
+      '<svg class="dd-chart" height="'+H+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
       '<defs><linearGradient id="ddg" x1="0" y1="'+yZero+'" x2="0" y2="'+yOf(domLo)+'" gradientUnits="userSpaceOnUse">'+
-        '<stop offset="0" stop-color="var(--rm-red)" stop-opacity="0.05"/>'+
-        '<stop offset="1" stop-color="var(--rm-red)" stop-opacity="0.45"/></linearGradient></defs>'+
+        '<stop offset="0" stop-color="var(--rm-red)" stop-opacity="0.08"/>'+
+        '<stop offset="1" stop-color="var(--rm-red)" stop-opacity="0.56"/></linearGradient></defs>'+
       grid+xl+
       '<path d="'+area+'" fill="url(#ddg)"/>'+
       '<line class="dd-zero" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+yZero+'" y2="'+yZero+'"/>'+pct+
-      '<path class="dd-ln" d="'+line+'" style="stroke-dasharray:'+L+';stroke-dashoffset:'+L+';animation:ddDraw 1s ease-out forwards"/>'+
+      '<path class="dd-ln" d="'+line+'"/>'+
       '<circle class="dd-dot" cx="'+wx+'" cy="'+wy+'" r="4.5" fill="var(--rm-red)"/>'+
       '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+worstAnchor+'">Worst '+fmtPct(minv)+' · '+s.mdd+'</text>'+
       todayMarks+
@@ -2865,13 +2770,13 @@ DRAWDOWN_SCRIPT = r"""
       '<circle class="dd-hov" id="ddH" r="4.5" style="opacity:0"/>'+
       '<text class="dd-hov-date" id="ddD" y="'+(H-21)+'" text-anchor="middle" style="opacity:0"></text>'+
       '<rect id="ddHit" x="'+PADL+'" y="0" width="'+(W-PADL-PADR)+'" height="'+H+'" fill="transparent" style="cursor:crosshair"/>'+
-      '</svg>'+ddLegend(a,s);
+      '</svg>';
     layoutLabels(host, PADT+12, H-PADB+12);
     const svg=host.querySelector("svg"), hit=host.querySelector("#ddHit");
     const cross=host.querySelector("#ddC"), hov=host.querySelector("#ddH"), dateLabel=host.querySelector("#ddD");
     /* "same DD today": the hovered drawdown applied to the current ATH (as in the percentile legend) */
     const athNow=Math.max.apply(null,a.p), moeda=a.moeda||"";
-    hit.addEventListener("pointermove",ev=>{
+    const inspectPoint=ev=>{
       const r=svg.getBoundingClientRect(); const vx=(ev.clientX-r.left)/r.width*W;
       let i=Math.round((vx-PADL)/(W-PADL-PADR)*(n-1)); i=Math.max(0,Math.min(n-1,i));
       const px=xOf(i,n), py=yOf(dd[i]);
@@ -2883,7 +2788,7 @@ DRAWDOWN_SCRIPT = r"""
       dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle");
       dateLabel.style.opacity=1;
       const eq=athNow*(1+dd[i]/100);
-      tip.innerHTML='<span class="td">'+d.toLocaleDateString("en-GB")+'</span>'+
+      tip.innerHTML='<span class="td">'+d.toLocaleDateString("en-US")+'</span>'+
         '<div class="tr"><span>Price</span><b>'+moeda+' '+fmtNum(a.p[i])+'</b></div>'+
         '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>'+
         (athNow>0
@@ -2895,12 +2800,13 @@ DRAWDOWN_SCRIPT = r"""
       let tx=sx+12, ty=sy-th-10;
       if(tx+tw>window.innerWidth-8) tx=sx-tw-12;
       tx=Math.max(8,Math.min(tx,window.innerWidth-tw-8)); /* narrow screens: keep it fully visible */
-      if(ty<8) ty=sy+12;
+      if(ty<8) ty=sy+12; ty=Math.min(ty,innerHeight-th-8);
       tip.style.opacity=1; tip.style.left=tx+"px"; tip.style.top=ty+"px";
-      if(window._ddSync) window._ddSync(i);
+    };
+    hit.addEventListener("pointermove",inspectPoint);
+    hit.addEventListener("pointerdown",inspectPoint);
+    hit.addEventListener("pointerleave",e=>{if(e.pointerType==="touch")return; cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0; tip.style.opacity=0;
     });
-    hit.addEventListener("pointerleave",()=>{ cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0; tip.style.opacity=0;
-      if(window._ddSync) window._ddSync(-1); });
   }
 
   /* Worst + today's-price labels, in drawing order: each label takes the first spot where its real
@@ -2940,33 +2846,6 @@ DRAWDOWN_SCRIPT = r"""
           '<span class="ds">('+fmtPct(dist)+')</span></div>';
       }).join("");
     return items?'<div class="dd-leg">'+items+'</div>':"";
-  }
-
-  /* ---- price + ATH sparkline (log) ---- */
-  function drawSpark(host,p,ath,baseMs,n){
-    const H=124, PADT=10, PADB=18;
-    const lp=p.map(Math.log), la=ath.map(Math.log);
-    const lo=Math.min.apply(null,lp), hi=Math.max.apply(null,la), pad=(hi-lo)*0.06||0.1;
-    const yOf=v=> PADT + (hi+pad-Math.log(v))/((hi+pad)-(lo-pad))*(H-PADT-PADB);
-    const mk=arr=>arr.map((v,i)=>(i?"L":"M")+xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).join(" ");
-    let xl=""; yearTicks(baseMs,n).forEach(t=>{ const x=xOf(t.i,n).toFixed(1);
-      xl+='<text class="dd-ax" x="'+x+'" y="'+(H-4)+'" text-anchor="middle">'+t.y+'</text>'; });
-    const fill="M"+ath.map((v,i)=>xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).join(" L")+
-               " L"+p.map((v,i)=>xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).reverse().join(" L")+" Z";
-    host.innerHTML=
-      '<svg class="dd-chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
-      '<defs><linearGradient id="ddsp" x1="0" y1="0" x2="0" y2="1">'+
-        '<stop offset="0" stop-color="var(--rm-cyan)" stop-opacity=".14"/>'+
-        '<stop offset="1" stop-color="var(--rm-cyan)" stop-opacity="0"/></linearGradient></defs>'+
-      xl+'<path d="'+fill+'" fill="url(#ddsp)"/>'+
-      '<path class="dd-al" d="'+mk(ath)+'"/><path class="dd-pl" d="'+mk(p)+'"/>'+
-      '<line class="dd-cross" id="spC" y1="'+PADT+'" y2="'+(H-PADB)+'" style="opacity:0"/>'+
-      '<circle class="dd-hov" id="spH" r="3.6" fill="var(--rm-cyan)" style="opacity:0"/>'+
-      '</svg>';
-    const cross=host.querySelector("#spC"), hov=host.querySelector("#spH");
-    window._ddSync=i=>{ if(i<0){cross.style.opacity=0;hov.style.opacity=0;return;}
-      const px=xOf(i,n); cross.setAttribute("x1",px);cross.setAttribute("x2",px);cross.style.opacity=1;
-      hov.setAttribute("cx",px);hov.setAttribute("cy",yOf(p[i]));hov.style.opacity=1; };
   }
 
   /* ---- delegated icon click (capture: beat the row-expand handler) ---- */
@@ -3105,7 +2984,7 @@ SIGNAL_CHANGES_SCRIPT = r"""
       if(!fallback) fallback = row;
       if(!target && !row.hidden) target = row;
     });
-    target = target || fallback;
+    if(!target && fallback) document.getElementById('mxFilterReset').click(); target=target||fallback;
     if(!target) return;
     target.scrollIntoView({behavior:'smooth', block:'center'});
     target.classList.add('wc-flash');
@@ -3321,7 +3200,7 @@ DATA_CONTRACT_SCRIPT = r"""
         return (item.getAttribute('data-ticker') || '').toLowerCase() === ticker;
       });
       if(!row) return;
-      closeContract();
+      closeContract(); if(row.hidden)document.getElementById('mxFilterReset').click();
       var matrixLink = document.querySelector('.v2nav-link[href="#matrix"]');
       if(matrixLink) setActive(matrixLink);
       window.setTimeout(function(){
@@ -3568,11 +3447,11 @@ BACKTEST_RESULTS_SCRIPT = r"""
     }
     var confTitle='95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed entries. A 100% win rate on 2 trades has a floor of ~34%; a large sample keeps the floor close to the observed rate.';
     var medSub=r.med1==null?'':'<span class="btb-sub" title="Median 1-year return of this asset&#39;s entries — robust to one lucky or unlucky entry">med '+fmtPct(r.med1)+'</span>';
-    var searchText=(r.tk+' '+r.name+' '+r.grupo).toLowerCase();
+    var searchText=(r.tk+' '+r.name+' '+marketName(r.grupo)+' '+r.grupo).toLowerCase();
     var rk=rankOf(r);
     return '<tr class="btb-row'+(rk!=null&&rk<=3?' is-top':'')+'" data-key="'+esc(r.key)+'" data-grupo="'+esc(r.grupo)+'" data-closed="'+r.hitD+'" data-search="'+esc(searchText)+'">'+
       '<td class="btb-rank">'+(rk==null?'&mdash;':rk)+'</td>'+
-      '<td class="btb-asset"><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+(r.grupo?' &middot; '+esc(r.grupo):'')+'</span></td>'+
+      '<td class="btb-asset"><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+(r.grupo?' &middot; '+esc(marketName(r.grupo)):'')+'</span></td>'+
       '<td><span class="btb-num">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
       '<td><span class="btb-num">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+' (buy_mensal filter)"':'')+'>RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
       '<td><span class="btb-num '+hitCls+'">'+(r.hit==null?'&mdash;':r.hit.toFixed(0)+'%')+'</span><span class="btb-sub">'+hitSub+'</span></td>'+
@@ -3587,6 +3466,9 @@ BACKTEST_RESULTS_SCRIPT = r"""
       '</tr>';
   }
 
+  function marketName(k){
+    return ({EUA:'U.S.',Brasil:'Brazil',Cripto:'Crypto',Moeda:'Currency',ETF:'ETFs'})[k]||k;
+  }
   var HEADERS=[
     ['rank','#','Rank inside the active filters: 1Y win rate, then average 1Y/2Y/3Y returns'],
     ['name','Asset',''],
@@ -3610,7 +3492,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   /* KPIs describe the visible universe: market filter AND evidence filter. */
   function statsChips(){
     var subset=universe();
-    var scope=(activeGroup||'all markets')+(minClosed?(' &middot; '+minClosed+'+ closed'):'');
+    var scope=(marketName(activeGroup)||'all markets')+(minClosed?(' &middot; '+minClosed+'+ closed'):'');
     var totalEntries=subset.reduce(function(acc,r){return acc+r.count;},0);
     var recent=subset.reduce(function(acc,r){return acc+r.recent12;},0);
     var rates=subset.map(function(r){return r.rate;}).filter(function(v){return v!=null;});
@@ -3698,7 +3580,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var groupNames=Object.keys(groups).sort(function(a,b){return groups[b]-groups[a]||a.localeCompare(b);});
     var filterHtml='<button class="btb-fbtn active" type="button" data-group="">All <span class="fc">'+records.length+'</span></button>'+
       groupNames.map(function(g){
-        return '<button class="btb-fbtn" type="button" data-group="'+esc(g)+'">'+esc(g)+' <span class="fc">'+groups[g]+'</span></button>';
+        return '<button class="btb-fbtn" type="button" data-group="'+esc(g)+'">'+esc(marketName(g))+' <span class="fc">'+groups[g]+'</span></button>';
       }).join('')+
       '<div class="btb-evidence-wrap"><label for="btb-evidence">Evidence</label>'+
       '<select id="btb-evidence" class="btb-evidence" title="Keep only assets with at least this many completed 1Y entries. KPIs and rank recalculate.">'+
@@ -3925,7 +3807,7 @@ BACKTEST_SCRIPT = r"""
   const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const pct=(v,d)=>(v==null||isNaN(v))?"&mdash;":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
   const pctT=(v,d)=>(v==null||isNaN(v))?"—":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
-  const money=(v,cur)=>(cur?cur+" ":"")+Number(v).toLocaleString("pt-BR",{maximumFractionDigits:4});
+  const money=(v,cur)=>(cur?cur+" ":"")+Number(v).toLocaleString("en-US",{maximumFractionDigits:4});
   const tone=v=>v==null?"":(v>=0?"pos":"neg");
   const giveBack=(close,peak)=>((1+close/100)/(1+peak/100)-1)*100;
   const fmtPx=v=>{
@@ -4202,6 +4084,2560 @@ BACKTEST_SCRIPT = r"""
 # ==============================================================
 # DATA FETCHING
 # ==============================================================
+# Approved "field v3 / fm" visual layer (overview, Sector Radar, matrix, KPIs).
+# Copied verbatim from the approved prototype and loaded after every other stylesheet;
+# its selectors are scoped to body.research-v2.profile-field-v3.fm. Some layers target
+# elements this generator does not render (zone guide, "Queda" column); they are inert.
+FM_PROTOTYPE_CSS = r"""
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-section-heading{
+  display:flex;
+  width:var(--content-width);
+  max-width:none;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:20px;
+  margin:31px auto 0;
+  padding:0 2px 12px;
+  border-bottom:1px solid rgba(148,163,184,.11);
+}
+.research-v2.profile-field-v3 .overview-section-heading > div:first-child > span{
+  color:var(--rm-cyan);
+  font-family:var(--mono);
+  font-size:.58rem;
+  font-weight:850;
+  letter-spacing:.19em;
+}
+.research-v2.profile-field-v3 .overview-section-heading h2{
+  margin:5px 0 0;
+  color:#eaf2f8;
+  font-size:1.05rem;
+  font-weight:880;
+  letter-spacing:-.025em;
+}
+.research-v2.profile-field-v3 .overview-section-heading p{
+  margin:4px 0 0;
+  color:#67798c;
+  font-size:.65rem;
+  font-weight:650;
+}
+.research-v2.profile-field-v3 .overview-heading-meta{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 9px;
+  border:1px solid rgba(148,163,184,.12);
+  border-radius:999px;
+  color:#718396;
+  background:rgba(5,10,16,.42);
+  font-family:var(--mono);
+  font-size:.56rem;
+  font-weight:800;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .overview-rank-heading{margin-top:34px!important}
+
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-section-heading + .wc-section{
+  padding-top:12px;
+}
+@media(min-width:1301px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .wc-section{
+    grid-template-columns:minmax(0,.85fr) minmax(0,.85fr) minmax(0,1.3fr);
+  }
+}
+.research-v2.profile-field-v3 .overview-section-heading + .desk-highlights .highlight-card,
+.research-v2.profile-field-v3 .overview-rankings .highlight-card{
+  border-radius:13px;
+  border-color:rgba(148,163,184,.14);
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.018),transparent 34%),
+    rgba(8,14,21,.78);
+  box-shadow:0 16px 42px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.02);
+}
+.research-v2.profile-field-v3 .overview-section-heading + .desk-highlights .highlight-card:hover,
+.research-v2.profile-field-v3 .overview-rankings .highlight-card:hover{
+  border-color:rgba(125,177,255,.22);
+  box-shadow:0 20px 48px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.03);
+}
+.research-v2.profile-field-v3 .overview-section-heading + .desk-highlights .highlight-head,
+.research-v2.profile-field-v3 .overview-rankings .highlight-head{
+  padding-bottom:12px;
+  border-bottom:1px solid rgba(148,163,184,.09);
+}
+.research-v2.profile-field-v3 .overview-rankings{padding-top:12px!important}
+
+@media(max-width:1180px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-v3.executive-board{
+    grid-template-columns:1fr;
+  }
+  .research-v2.profile-field-v3 .overview-pulse{max-width:none}
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-kpis.kpi-strip{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+@media(max-width:760px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-v3.executive-board{
+    margin-top:14px;
+    padding:22px 19px;
+  }
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-copy h1{font-size:1.75rem}
+  .research-v2.profile-field-v3 .overview-quickfacts{gap:7px}
+  .research-v2.profile-field-v3 .overview-quickfact{padding-right:10px}
+  .research-v2.profile-field-v3 .overview-pulse-main{grid-template-columns:1fr;gap:10px}
+  .research-v2.profile-field-v3 .overview-neutral-score{padding:0 0 10px;border-right:0;border-bottom:1px solid rgba(148,163,184,.13)}
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-kpis.kpi-strip{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-section-heading{
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .research-v2.profile-field-v3 .overview-spectrum-legend{flex-wrap:wrap}
+}
+@media(max-width:480px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-kpis.kpi-strip{grid-template-columns:1fr}
+  .research-v2.profile-field-v3 .overview-quickfacts{align-items:stretch;flex-direction:column}
+  .research-v2.profile-field-v3 .overview-quickfact{width:100%}
+}
+
+
+
+/* ===== VISÃO GERAL V4 · CONTEXTUAL MARKET MAP ===== */
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-v4.executive-board{
+  min-height:270px;
+  border-color:rgba(125,177,255,.2);
+  background:
+    radial-gradient(circle at 8% 4%,rgba(67,215,232,.14),transparent 34%),
+    radial-gradient(circle at 90% 110%,rgba(111,168,255,.1),transparent 38%),
+    linear-gradient(118deg,rgba(255,255,255,.022),transparent 45%),
+    rgba(7,13,20,.94);
+  box-shadow:0 28px 74px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.028);
+}
+.research-v2.profile-field-v3 .overview-principle{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:9px;
+  margin-top:17px;
+  color:#71869a;
+  font-family:var(--mono);
+  font-size:.58rem;
+  font-weight:800;
+  letter-spacing:.055em;
+  text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .overview-principle i{
+  width:3px;
+  height:3px;
+  border-radius:50%;
+  background:rgba(67,215,232,.75);
+  box-shadow:0 0 8px rgba(67,215,232,.55);
+}
+.research-v2.profile-field-v3 .overview-v4 .overview-quickfacts{margin-top:18px}
+.research-v2.profile-field-v3 .overview-v4 .overview-quickfact{
+  border-color:rgba(125,177,255,.13);
+  background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.008)),rgba(3,8,14,.36);
+}
+.research-v2.profile-field-v3 .overview-v4 .overview-pulse{
+  border-color:rgba(67,215,232,.2)!important;
+  background:
+    linear-gradient(145deg,rgba(67,215,232,.075),transparent 46%),
+    linear-gradient(180deg,rgba(255,255,255,.018),transparent),
+    rgba(4,10,16,.78)!important;
+}
+
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-zone-guide{
+  position:relative;
+  z-index:2;
+  width:var(--content-width);
+  max-width:none;
+  margin:14px auto 12px;
+  overflow:hidden;
+  border:1px solid rgba(125,177,255,.16);
+  border-radius:14px;
+  background:
+    linear-gradient(125deg,rgba(67,215,232,.045),transparent 34%,rgba(111,168,255,.025)),
+    rgba(7,13,20,.82);
+  box-shadow:0 20px 56px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.022);
+  backdrop-filter:blur(16px);
+}
+body.research-v2.profile-field-v3.fundamental-open .overview-zone-guide,
+body.research-v2.profile-field-v3.backtest-open .overview-zone-guide{display:none!important}
+.research-v2.profile-field-v3 .zone-guide-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:24px;
+  padding:17px 20px 14px;
+  border-bottom:1px solid rgba(148,163,184,.1);
+}
+.research-v2.profile-field-v3 .zone-guide-head > div:first-child > span{
+  color:var(--rm-cyan);
+  font-family:var(--mono);
+  font-size:.58rem;
+  font-weight:850;
+  letter-spacing:.19em;
+}
+.research-v2.profile-field-v3 .zone-guide-head h2{
+  margin:5px 0 0;
+  color:#edf4f8;
+  font-size:1.08rem;
+  font-weight:880;
+  letter-spacing:-.025em;
+}
+.research-v2.profile-field-v3 .zone-guide-head p{
+  margin:5px 0 0;
+  color:#708296;
+  font-size:.66rem;
+  font-weight:650;
+}
+.research-v2.profile-field-v3 .zone-guide-note{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 10px;
+  border:1px solid rgba(67,215,232,.15);
+  border-radius:999px;
+  color:#7893a2;
+  background:rgba(67,215,232,.035);
+  font-family:var(--mono);
+  font-size:.56rem;
+  font-weight:800;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .zone-guide-note i{
+  width:5px;height:5px;border-radius:50%;background:var(--rm-cyan);box-shadow:0 0 8px rgba(67,215,232,.62)
+}
+.research-v2.profile-field-v3 .zone-guide-grid{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.research-v2.profile-field-v3 .zone-guide-card{
+  position:relative;
+  min-height:126px;
+  padding:17px 19px 18px;
+  border-left:1px solid rgba(148,163,184,.085);
+  background:
+    radial-gradient(circle at 100% 0,rgba(var(--zone-rgb),.075),transparent 44%),
+    linear-gradient(180deg,rgba(255,255,255,.014),transparent);
+  transition:background .18s ease,border-color .18s ease,transform .18s ease;
+}
+.research-v2.profile-field-v3 .zone-guide-card:first-child{border-left:0}
+.research-v2.profile-field-v3 .zone-guide-card:hover{
+  z-index:2;
+  background:
+    radial-gradient(circle at 100% 0,rgba(var(--zone-rgb),.125),transparent 48%),
+    linear-gradient(180deg,rgba(255,255,255,.025),transparent);
+}
+.research-v2.profile-field-v3 .zone-guide-top{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.research-v2.profile-field-v3 .zone-guide-marker{
+  width:7px;
+  height:7px;
+  flex:0 0 7px;
+  border-radius:50%;
+  background:var(--zone);
+  box-shadow:0 0 11px rgba(var(--zone-rgb),.55),0 0 0 4px rgba(var(--zone-rgb),.07);
+}
+.research-v2.profile-field-v3 .zone-guide-top b{
+  color:#dce7ef;
+  font-size:.72rem;
+  font-weight:850;
+}
+.research-v2.profile-field-v3 .zone-guide-top small{
+  margin-left:auto;
+  color:rgba(var(--zone-rgb),.34);
+  font-family:var(--mono);
+  font-size:.86rem;
+  font-weight:900;
+}
+.research-v2.profile-field-v3 .zone-guide-card p{
+  margin:12px 0 0;
+  color:#718396;
+  font-size:.63rem;
+  font-weight:650;
+  line-height:1.55;
+}
+
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-kpis.kpi-strip{
+  margin-top:13px;
+}
+.research-v2.profile-field-v3 .overview-kpi.kpi-cell{
+  min-height:105px;
+  padding:16px 17px 14px;
+  border-color:rgba(125,177,255,.13);
+  background:
+    radial-gradient(circle at 100% 0,rgba(var(--ka-rgb),.075),transparent 44%),
+    linear-gradient(180deg,rgba(255,255,255,.022),rgba(255,255,255,.006)),
+    rgba(7,13,20,.8);
+}
+.research-v2.profile-field-v3 .overview-kpi .kpi-num{font-size:1.72rem}
+.research-v2.profile-field-v3 .overview-kpi .kpi-label{font-size:.7rem;color:#a1afbd}
+.research-v2.profile-field-v3 .overview-kpi .kpi-delta{font-size:.59rem;color:#6d8295}
+
+.research-v2.profile-field-v3 .overview-section-heading h2{font-size:1.12rem}
+.research-v2.profile-field-v3 .overview-section-heading p{font-size:.67rem}
+.research-v2.profile-field-v3 .overview-heading-meta{
+  border-color:rgba(125,177,255,.14);
+  background:rgba(7,13,20,.58);
+}
+.research-v2.profile-field-v3 .overview-section-heading + .desk-highlights .highlight-card,
+.research-v2.profile-field-v3 .overview-rankings .highlight-card{
+  border-color:rgba(125,177,255,.14);
+  background:
+    radial-gradient(circle at 100% 0,rgba(67,215,232,.035),transparent 40%),
+    linear-gradient(180deg,rgba(255,255,255,.018),transparent 34%),
+    rgba(7,13,20,.82);
+  box-shadow:0 18px 48px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.022);
+}
+.research-v2.profile-field-v3 .wc-neartrigger{
+  background:
+    radial-gradient(circle at 100% 0,rgba(241,188,75,.055),transparent 42%),
+    linear-gradient(180deg,rgba(255,255,255,.018),transparent 34%),
+    rgba(7,13,20,.82)!important;
+}
+.research-v2.profile-field-v3 .nt-watch{
+  display:inline-flex;
+  align-items:center;
+  min-height:25px;
+  padding:5px 9px;
+  border:1px solid rgba(241,188,75,.2);
+  border-radius:999px;
+  color:#d9b866;
+  background:rgba(241,188,75,.055);
+  font-size:.6rem;
+  font-weight:820;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .nt-dist.nt-buy,
+.research-v2.profile-field-v3 .nt-dist.nt-sell{
+  display:inline-flex;
+  align-items:center;
+  min-height:25px;
+  padding:5px 9px;
+  border-radius:999px;
+  font-size:.6rem;
+  font-weight:820;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .nt-dist.nt-buy{
+  border:1px solid rgba(53,208,143,.24);
+  color:#58dba2;
+  background:rgba(53,208,143,.075);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.018);
+}
+.research-v2.profile-field-v3 .nt-dist.nt-sell{
+  border:1px solid rgba(240,111,104,.24);
+  color:#f1847d;
+  background:rgba(240,111,104,.075);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.018);
+}
+.research-v2.profile-field-v3 .wc-foot{
+  color:#667a8e;
+  line-height:1.55;
+}
+
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .zone-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .research-v2.profile-field-v3 .zone-guide-card:nth-child(3){border-left:0;border-top:1px solid rgba(148,163,184,.085)}
+  .research-v2.profile-field-v3 .zone-guide-card:nth-child(4){border-top:1px solid rgba(148,163,184,.085)}
+}
+@media(max-width:760px){
+  .research-v2.profile-field-v3 .zone-guide-head{align-items:flex-start;flex-direction:column;gap:12px;padding:16px}
+  .research-v2.profile-field-v3 .zone-guide-grid{grid-template-columns:1fr}
+  .research-v2.profile-field-v3 .zone-guide-card{min-height:auto;border-left:0;border-top:1px solid rgba(148,163,184,.085)}
+  .research-v2.profile-field-v3 .zone-guide-card:first-child{border-top:0}
+  .research-v2.profile-field-v3 .overview-principle{font-size:.54rem}
+}
+
+
+/* ===== VISÃO GERAL V5 · FINAL REFINEMENTS ===== */
+/* Mapa quantitativo: mais compacto, sem o resumo redundante de cobertura. */
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-v4.executive-board{
+  min-height:194px;
+  padding:22px 28px;
+}
+.research-v2.profile-field-v3 .overview-copy{
+  padding-top:0!important;
+  padding-bottom:0!important;
+}
+.research-v2.profile-field-v3 .overview-v4 .overview-quickfacts{display:none!important}
+.research-v2.profile-field-v3 .overview-principle{margin-top:13px}
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-pulse.market-read{
+  min-height:154px;
+  padding:16px 19px 14px;
+}
+.research-v2.profile-field-v3 .overview-pulse-head > div > span{
+  font-size:.68rem;
+  letter-spacing:.17em;
+}
+.research-v2.profile-field-v3 .overview-pulse-head h2{
+  margin-top:6px;
+  font-size:1.1rem;
+}
+.research-v2.profile-field-v3 .overview-pulse-main{
+  margin:13px 0 11px;
+}
+.research-v2.profile-field-v3 .overview-neutral-score strong{
+  color:var(--rm-yellow);
+  text-shadow:0 0 18px rgba(241,188,75,.14);
+}
+.research-v2.profile-field-v3 .overview-neutral-score span{
+  color:#a9915f;
+}
+.research-v2.profile-field-v3 .spectrum-neutral{
+  background:linear-gradient(90deg,#b98b30,#f1bc4b 50%,#b98b30);
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend i.neutral{
+  background:var(--rm-yellow);
+  box-shadow:0 0 8px rgba(241,188,75,.45);
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend span:nth-child(2){color:#9c895f}
+.research-v2.profile-field-v3 .overview-spectrum-legend span:nth-child(2) b{color:#dfc074}
+
+/* Guia de leitura: menor altura, porém com tipografia realmente legível. */
+.research-v2.profile-field-v3 .zone-guide-head{
+  padding:11px 18px 9px;
+}
+.research-v2.profile-field-v3 .zone-guide-head > div:first-child > span{
+  font-size:.66rem;
+}
+.research-v2.profile-field-v3 .zone-guide-head h2{
+  margin-top:4px;
+  font-size:1.16rem;
+}
+.research-v2.profile-field-v3 .zone-guide-head p{
+  margin-top:4px;
+  font-size:.74rem;
+  line-height:1.4;
+}
+.research-v2.profile-field-v3 .zone-guide-note{
+  padding:5px 9px;
+  font-size:.62rem;
+}
+.research-v2.profile-field-v3 .zone-guide-card{
+  min-height:104px;
+  padding:13px 17px 14px;
+}
+.research-v2.profile-field-v3 .zone-guide-top b{
+  font-size:.81rem;
+}
+.research-v2.profile-field-v3 .zone-guide-top small{
+  font-size:.8rem;
+}
+.research-v2.profile-field-v3 .zone-guide-card p{
+  margin-top:9px;
+  color:#8799aa;
+  font-size:.71rem;
+  font-weight:660;
+  line-height:1.48;
+}
+
+/* Mudanças e acompanhamento: três cards com a mesma largura. */
+@media(min-width:1181px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .wc-section{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .wc-card.wc-neartrigger{
+    grid-column:auto;
+  }
+}
+
+@media(max-width:1180px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-v4.executive-board{
+    min-height:auto;
+    padding:22px 24px;
+  }
+}
+@media(max-width:760px){
+  .research-v2.profile-field-v3 .zone-guide-head{padding:14px 16px 11px}
+  .research-v2.profile-field-v3 .zone-guide-card{min-height:auto;padding:15px 16px}
+  .research-v2.profile-field-v3 .zone-guide-card p{font-size:.74rem}
+}
+
+
+
+/* ===== VISÃO GERAL V6 · READABILITY SYSTEM =====
+   Escala pensada para leitura confortável em 100% de zoom.
+   Escopo restrito à Visão Geral; Fundamentos, Ciclos, modais e matriz permanecem intactos. */
+
+/* Hero: corpo principal com tamanho editorial, sem perder densidade. */
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-copy p{
+  font-size:clamp(.94rem,.78vw,1.02rem);
+  line-height:1.68;
+}
+.research-v2.profile-field-v3 .overview-principle{
+  font-size:.67rem;
+  line-height:1.3;
+}
+
+/* Panorama atual: hierarquia maior e leitura confortável em zoom de 100%. */
+body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-pulse.market-read{
+  min-height:166px;
+  padding:18px 21px 16px;
+}
+.research-v2.profile-field-v3 .overview-pulse-head > div > span{
+  font-size:.76rem;
+  letter-spacing:.15em;
+}
+.research-v2.profile-field-v3 .overview-pulse-head h2{
+  margin-top:6px;
+  font-size:1.24rem;
+  line-height:1.2;
+}
+.research-v2.profile-field-v3 .overview-pulse-main{
+  grid-template-columns:142px minmax(0,1fr);
+  gap:20px;
+  margin:15px 0 13px;
+}
+.research-v2.profile-field-v3 .overview-neutral-score strong{
+  color:var(--rm-blue);
+  font-size:clamp(2.05rem,2.2vw,2.35rem);
+  text-shadow:0 0 20px rgba(111,168,255,.18);
+}
+.research-v2.profile-field-v3 .overview-neutral-score span{
+  margin-top:8px;
+  color:#8fa8cf;
+  font-size:.79rem;
+  font-weight:760;
+  line-height:1.42;
+}
+.research-v2.profile-field-v3 .overview-pulse-copy b{
+  font-size:.91rem;
+  line-height:1.35;
+}
+.research-v2.profile-field-v3 .overview-pulse-copy p{
+  margin-top:7px;
+  color:#8b9cae;
+  font-size:.8rem;
+  font-weight:640;
+  line-height:1.58;
+}
+.research-v2.profile-field-v3 .spectrum-neutral{
+  background:linear-gradient(90deg,#527cc1,#6fa8ff 50%,#527cc1);
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend{
+  margin-top:10px;
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend span{
+  gap:6px;
+  color:#788b9d;
+  font-size:.69rem;
+  font-weight:730;
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend b{
+  font-size:.72rem;
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend i.neutral{
+  background:var(--rm-blue);
+  box-shadow:0 0 8px rgba(111,168,255,.48);
+}
+.research-v2.profile-field-v3 .overview-spectrum-legend span:nth-child(2){color:#8098ba}
+.research-v2.profile-field-v3 .overview-spectrum-legend span:nth-child(2) b{color:#a9c5f3}
+
+/* Guia de leitura: texto explicativo com tamanho editorial mínimo. */
+.research-v2.profile-field-v3 .zone-guide-head{
+  padding:14px 20px 12px;
+}
+.research-v2.profile-field-v3 .zone-guide-head > div:first-child > span{
+  font-size:.72rem;
+  letter-spacing:.17em;
+}
+.research-v2.profile-field-v3 .zone-guide-head h2{
+  margin-top:5px;
+  font-size:1.28rem;
+  line-height:1.2;
+}
+.research-v2.profile-field-v3 .zone-guide-head p{
+  max-width:880px;
+  margin-top:6px;
+  color:#91a2b4;
+  font-size:.86rem;
+  font-weight:640;
+  line-height:1.5;
+}
+.research-v2.profile-field-v3 .zone-guide-note{
+  padding:7px 11px;
+  font-size:.68rem;
+}
+.research-v2.profile-field-v3 .zone-guide-card{
+  min-height:132px;
+  padding:16px 19px 18px;
+}
+.research-v2.profile-field-v3 .zone-guide-top{
+  gap:9px;
+}
+.research-v2.profile-field-v3 .zone-guide-top b{
+  font-size:.91rem;
+  line-height:1.3;
+}
+.research-v2.profile-field-v3 .zone-guide-top small{
+  font-size:.86rem;
+}
+.research-v2.profile-field-v3 .zone-guide-card p{
+  margin-top:11px;
+  color:#91a2b4;
+  font-size:.8rem;
+  font-weight:630;
+  line-height:1.58;
+}
+
+/* KPIs: números continuam protagonistas; labels deixam de parecer notas de rodapé. */
+.research-v2.profile-field-v3 .overview-kpi .kpi-num{
+  font-size:1.86rem;
+}
+.research-v2.profile-field-v3 .overview-kpi .kpi-label{
+  font-size:.78rem;
+  line-height:1.35;
+}
+.research-v2.profile-field-v3 .overview-kpi .kpi-delta{
+  font-size:.68rem;
+  line-height:1.4;
+}
+
+/* Títulos das seções e seus resumos. */
+.research-v2.profile-field-v3 .overview-section-heading > div:first-child > span{
+  font-size:.7rem;
+  letter-spacing:.17em;
+}
+.research-v2.profile-field-v3 .overview-section-heading h2{
+  font-size:1.22rem;
+  line-height:1.25;
+}
+.research-v2.profile-field-v3 .overview-section-heading p{
+  margin-top:6px;
+  color:#8496a8;
+  font-size:.82rem;
+  font-weight:640;
+  line-height:1.5;
+}
+.research-v2.profile-field-v3 .overview-heading-meta{
+  font-size:.65rem;
+}
+
+/* Responsividade: manter legibilidade, sem comprimir os textos novamente. */
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .zone-guide-card{min-height:142px}
+}
+@media(max-width:760px){
+  body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .overview-pulse.market-read{
+    padding:18px;
+  }
+  .research-v2.profile-field-v3 .overview-pulse-main{
+    grid-template-columns:1fr;
+  }
+  .research-v2.profile-field-v3 .overview-neutral-score span{font-size:.82rem}
+  .research-v2.profile-field-v3 .overview-pulse-copy p{font-size:.84rem}
+  .research-v2.profile-field-v3 .zone-guide-head{padding:16px 17px 14px}
+  .research-v2.profile-field-v3 .zone-guide-head p{font-size:.88rem}
+  .research-v2.profile-field-v3 .zone-guide-card{
+    min-height:auto;
+    padding:17px;
+  }
+  .research-v2.profile-field-v3 .zone-guide-card p{font-size:.84rem}
+  .research-v2.profile-field-v3 .overview-section-heading p{font-size:.84rem}
+}
+
+
+/* Prevent overview-only headings from leaking into other tabs. */
+body.research-v2.profile-field-v3.backtest-open .overview-section-heading,
+body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
+  display:none!important;
+}
+
+
+
+
+/* ===== V9 · RADAR SETORIAL + MATRIZ QUANTITATIVA ===== */
+.research-v2.profile-field-v3 .sector-radar{
+  position:relative;
+  margin:20px 0 22px;
+  border:1px solid rgba(125,177,255,.2);
+  border-radius:16px;
+  background:
+    radial-gradient(circle at 86% 4%,rgba(67,215,232,.075),transparent 28%),
+    linear-gradient(145deg,rgba(85,166,255,.045),transparent 38%),
+    rgba(7,12,18,.84);
+  box-shadow:0 24px 64px rgba(0,0,0,.25);
+  overflow:hidden;
+  isolation:isolate;
+}
+.research-v2.profile-field-v3 .sector-radar::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.22;
+  background:
+    linear-gradient(120deg,transparent 0 19%,rgba(67,215,232,.1) 19.1% 19.2%,transparent 19.3% 100%),
+    linear-gradient(60deg,transparent 0 72%,rgba(111,168,255,.08) 72.1% 72.2%,transparent 72.3% 100%);
+}
+.research-v2.profile-field-v3 .sector-radar-head{
+  display:flex;align-items:center;justify-content:space-between;gap:28px;
+  padding:24px 26px 20px;border-bottom:1px solid rgba(148,163,184,.12);
+}
+.research-v2.profile-field-v3 .sector-radar-copy{max-width:900px}
+.research-v2.profile-field-v3 .sector-radar-eyebrow,
+.research-v2.profile-field-v3 .matrix-intro-copy>span{
+  display:block;color:var(--rm-cyan);font-family:var(--mono);font-size:.72rem;font-weight:850;
+  letter-spacing:.16em;text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .sector-radar-copy h2{
+  margin:8px 0 0;color:var(--rm-text);font-size:clamp(1.35rem,1.8vw,1.72rem);
+  font-weight:880;letter-spacing:-.035em;line-height:1.12;
+}
+.research-v2.profile-field-v3 .sector-radar-copy p{
+  max-width:820px;margin:9px 0 0;color:#9fb0c1;font-size:.93rem;font-weight:560;line-height:1.58;
+}
+.research-v2.profile-field-v3 .sector-radar-coverage{
+  min-width:160px;padding:12px 16px;border:1px solid rgba(67,215,232,.18);border-radius:12px;
+  background:rgba(67,215,232,.045);text-align:right;
+}
+.research-v2.profile-field-v3 .sector-radar-coverage strong{
+  display:block;color:var(--rm-cyan);font-family:var(--mono);font-size:1.45rem;line-height:1;
+}
+.research-v2.profile-field-v3 .sector-radar-coverage span,
+.research-v2.profile-field-v3 .sector-radar-coverage small{display:block;margin-top:5px;color:#b7c5d2;font-size:.76rem;font-weight:750}
+.research-v2.profile-field-v3 .sector-radar-coverage small{color:var(--rm-dim);font-size:.69rem}
+
+.research-v2.profile-field-v3 .radar-sector-selector{
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;padding:16px 18px;
+  border-bottom:1px solid rgba(148,163,184,.11);background:rgba(3,8,13,.32);
+}
+.research-v2.profile-field-v3 .radar-sector-chip{
+  position:relative;display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:8px;
+  min-height:46px;padding:8px 10px;border:1px solid rgba(148,163,184,.13);border-radius:10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));
+  color:#9eacba;font-family:var(--font);font-size:.73rem;font-weight:730;text-align:left;cursor:pointer;
+  transition:transform .18s,border-color .18s,background .18s,color .18s,box-shadow .18s,opacity .18s;
+}
+.research-v2.profile-field-v3 .radar-sector-chip:hover{
+  transform:translateY(-1px);color:#e8f1f7;border-color:color-mix(in srgb,var(--sc) 35%,rgba(148,163,184,.15));
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+}
+.research-v2.profile-field-v3 .radar-sector-chip.active{
+  color:#f5fbff;border-color:color-mix(in srgb,var(--sc) 56%,rgba(255,255,255,.08));
+  background:linear-gradient(150deg,color-mix(in srgb,var(--sc) 12%,rgba(10,16,23,.96)),rgba(10,16,23,.9));
+  box-shadow:0 12px 28px color-mix(in srgb,var(--sc) 11%,transparent),inset 0 1px 0 rgba(255,255,255,.06);
+}
+.research-v2.profile-field-v3 .radar-sector-chip.dimmed{opacity:.58}
+.research-v2.profile-field-v3 .radar-chip-dot{
+  width:7px;height:7px;border-radius:50%;background:var(--sc);opacity:.68;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--sc) 8%,transparent);
+}
+.research-v2.profile-field-v3 .radar-sector-chip.active .radar-chip-dot{
+  opacity:1;box-shadow:0 0 12px color-mix(in srgb,var(--sc) 72%,transparent),0 0 0 3px color-mix(in srgb,var(--sc) 13%,transparent);
+}
+.research-v2.profile-field-v3 .radar-chip-label{overflow:hidden;text-overflow:ellipsis;line-height:1.18}
+.research-v2.profile-field-v3 .radar-chip-count{
+  min-width:23px;padding:3px 5px;border:1px solid rgba(148,163,184,.12);border-radius:999px;
+  background:rgba(2,6,12,.34);color:#8090a1;font-family:var(--mono);font-size:.62rem;font-weight:850;text-align:center;
+}
+.research-v2.profile-field-v3 .radar-sector-chip.active .radar-chip-count{color:color-mix(in srgb,var(--sc) 70%,white);border-color:color-mix(in srgb,var(--sc) 22%,transparent)}
+
+.research-v2.profile-field-v3 .radar-detail{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,340px);gap:0;min-height:292px;
+  border-top:1px solid color-mix(in srgb,var(--active-sector) 16%,transparent);
+}
+.research-v2.profile-field-v3 .radar-detail-main{padding:22px 24px 20px}
+.research-v2.profile-field-v3 .radar-detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.research-v2.profile-field-v3 .radar-detail-label{
+  color:color-mix(in srgb,var(--active-sector) 78%,white);font-family:var(--mono);font-size:.67rem;font-weight:850;letter-spacing:.13em;text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .radar-detail-heading h3{margin:6px 0 0;color:#edf5fa;font-size:1.34rem;font-weight:880;letter-spacing:-.03em}
+.research-v2.profile-field-v3 .radar-detail-heading p{margin:6px 0 0;color:#8797a8;font-size:.82rem;line-height:1.45}
+.research-v2.profile-field-v3 .radar-assets-badge{
+  flex:0 0 auto;padding:7px 10px;border:1px solid color-mix(in srgb,var(--active-sector) 22%,rgba(148,163,184,.1));
+  border-radius:999px;background:color-mix(in srgb,var(--active-sector) 6%,rgba(4,9,15,.7));
+  color:#c9d5df;font-family:var(--mono);font-size:.68rem;font-weight:800;
+}
+.research-v2.profile-field-v3 .radar-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.research-v2.profile-field-v3 .radar-metric{
+  min-height:92px;padding:14px 15px;border:1px solid rgba(148,163,184,.12);border-radius:11px;
+  background:linear-gradient(160deg,rgba(255,255,255,.026),rgba(255,255,255,.006));
+}
+.research-v2.profile-field-v3 .radar-metric span{display:block;color:#8ea0b1;font-size:.72rem;font-weight:780}
+.research-v2.profile-field-v3 .radar-metric strong{display:block;margin-top:8px;color:#ecf4f9;font-family:var(--mono);font-size:1.42rem;font-weight:900;letter-spacing:-.04em;line-height:1}
+.research-v2.profile-field-v3 .radar-metric small{display:block;margin-top:8px;color:#637487;font-size:.65rem;font-weight:670}
+.research-v2.profile-field-v3 .radar-metric-lower strong{color:var(--rm-green)}
+.research-v2.profile-field-v3 .radar-metric-upper strong{color:var(--rm-red)}
+.research-v2.profile-field-v3 .radar-distribution{margin-top:14px;padding:13px 15px;border:1px solid rgba(148,163,184,.11);border-radius:11px;background:rgba(2,7,12,.34)}
+.research-v2.profile-field-v3 .radar-distribution-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#aab8c5;font-size:.72rem;font-weight:780}
+.research-v2.profile-field-v3 .radar-distribution-head strong{color:#748596;font-family:var(--mono);font-size:.65rem}
+.research-v2.profile-field-v3 .radar-zone-bar{display:flex;height:9px;margin-top:10px;overflow:hidden;border-radius:999px;background:rgba(148,163,184,.08)}
+.research-v2.profile-field-v3 .radar-zone-bar span{display:block;min-width:0;height:100%;transition:flex-basis .28s ease}
+.research-v2.profile-field-v3 .radar-zone-bar .z-ultra{background:#34d399}.research-v2.profile-field-v3 .radar-zone-bar .z-buy{background:#65dca6}
+.research-v2.profile-field-v3 .radar-zone-bar .z-neutral{background:#6fa8ff}.research-v2.profile-field-v3 .radar-zone-bar .z-sell{background:#f06f68}
+.research-v2.profile-field-v3 .radar-zone-legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:11px}
+.research-v2.profile-field-v3 .radar-zone-legend span{display:flex;align-items:center;gap:6px;min-width:0;color:#8192a4;font-size:.67rem;font-weight:690;white-space:nowrap}
+.research-v2.profile-field-v3 .radar-zone-legend i{width:6px;height:6px;flex:0 0 6px;border-radius:50%}
+.research-v2.profile-field-v3 .radar-zone-legend .z-ultra{background:#34d399}.research-v2.profile-field-v3 .radar-zone-legend .z-buy{background:#65dca6}
+.research-v2.profile-field-v3 .radar-zone-legend .z-neutral{background:#6fa8ff}.research-v2.profile-field-v3 .radar-zone-legend .z-sell{background:#f06f68}
+.research-v2.profile-field-v3 .radar-zone-legend b{margin-left:auto;color:#c9d5df;font-family:var(--mono);font-size:.68rem}
+
+.research-v2.profile-field-v3 .radar-highlight{
+  position:relative;padding:22px 21px;border-left:1px solid color-mix(in srgb,var(--active-sector) 20%,rgba(148,163,184,.1));
+  background:radial-gradient(circle at 80% 8%,color-mix(in srgb,var(--active-sector) 12%,transparent),transparent 38%),rgba(5,11,17,.52);
+}
+.research-v2.profile-field-v3 .radar-highlight::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:linear-gradient(180deg,transparent,var(--active-sector),transparent);opacity:.62}
+.research-v2.profile-field-v3 .radar-highlight-eyebrow{color:color-mix(in srgb,var(--active-sector) 72%,white);font-family:var(--mono);font-size:.68rem;font-weight:850;letter-spacing:.13em;text-transform:uppercase}
+.research-v2.profile-field-v3 .radar-highlight-asset{display:flex;align-items:center;gap:12px;margin-top:18px}
+.research-v2.profile-field-v3 .radar-highlight-rank{display:grid;width:36px;height:36px;place-items:center;border:1px solid color-mix(in srgb,var(--active-sector) 28%,transparent);border-radius:10px;background:color-mix(in srgb,var(--active-sector) 7%,transparent);color:color-mix(in srgb,var(--active-sector) 76%,white);font-family:var(--mono);font-size:.72rem;font-weight:900}
+.research-v2.profile-field-v3 .radar-highlight-asset strong{display:block;color:#f1f7fb;font-family:var(--mono);font-size:1.25rem;font-weight:900;letter-spacing:-.025em}
+.research-v2.profile-field-v3 .radar-highlight-asset span{display:block;margin-top:4px;color:#7f91a3;font-size:.75rem;font-weight:720}
+.research-v2.profile-field-v3 .radar-highlight-readings{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.research-v2.profile-field-v3 .radar-highlight-readings span{padding:10px;border:1px solid rgba(148,163,184,.11);border-radius:9px;color:#77899a;font-size:.68rem;font-weight:720}
+.research-v2.profile-field-v3 .radar-highlight-readings b{display:block;margin-top:5px;color:#dce7ee;font-family:var(--mono);font-size:1rem}
+.research-v2.profile-field-v3 .radar-highlight p{margin:16px 0 0;color:#91a2b2;font-size:.76rem;line-height:1.55}
+.research-v2.profile-field-v3 .radar-view-assets{display:flex;width:100%;align-items:center;justify-content:space-between;margin-top:17px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--active-sector) 25%,rgba(148,163,184,.1));border-radius:9px;background:color-mix(in srgb,var(--active-sector) 6%,rgba(3,8,13,.7));color:#cdd9e2;font-size:.73rem;font-weight:800;cursor:pointer;transition:.18s}
+.research-v2.profile-field-v3 .radar-view-assets:hover{border-color:color-mix(in srgb,var(--active-sector) 52%,transparent);color:#fff;transform:translateY(-1px)}
+
+.research-v2.profile-field-v3 .matrix-intro{
+  display:flex;align-items:center;justify-content:space-between;gap:28px;margin:25px 0 12px;padding:20px 22px;
+  border:1px solid rgba(125,177,255,.18);border-radius:14px;background:linear-gradient(130deg,rgba(85,166,255,.055),transparent 42%),rgba(8,14,21,.76);
+}
+.research-v2.profile-field-v3 .matrix-intro-copy{max-width:840px}
+.research-v2.profile-field-v3 .matrix-intro-copy h2{margin:7px 0 0;color:#edf4f8;font-size:1.3rem;font-weight:880;letter-spacing:-.03em}
+.research-v2.profile-field-v3 .matrix-intro-copy p{margin:8px 0 0;color:#91a1b1;font-size:.84rem;line-height:1.52}
+.research-v2.profile-field-v3 .matrix-sector-context{display:flex;align-items:center;gap:10px;min-width:230px;padding:11px 12px;border:1px solid color-mix(in srgb,var(--context-color) 22%,rgba(148,163,184,.1));border-radius:11px;background:color-mix(in srgb,var(--context-color) 5%,rgba(3,8,13,.68))}
+.research-v2.profile-field-v3 .matrix-context-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--context-color);box-shadow:0 0 12px color-mix(in srgb,var(--context-color) 65%,transparent)}
+.research-v2.profile-field-v3 .matrix-sector-context>div{min-width:0;flex:1}
+.research-v2.profile-field-v3 .matrix-sector-context strong{display:block;overflow:hidden;color:#dce7ee;font-size:.78rem;font-weight:820;text-overflow:ellipsis;white-space:nowrap}
+.research-v2.profile-field-v3 .matrix-sector-context small{display:block;margin-top:4px;color:#718294;font-family:var(--mono);font-size:.64rem;font-weight:720}
+.research-v2.profile-field-v3 #matrixClearSector{padding:6px 8px;border:1px solid rgba(148,163,184,.13);border-radius:7px;background:rgba(255,255,255,.025);color:#91a2b2;font-size:.65rem;font-weight:760;cursor:pointer}
+.research-v2.profile-field-v3 #matrixClearSector:hover{color:#fff;border-color:rgba(67,215,232,.3)}
+.research-v2.profile-field-v3 .matrix-filter-strip{margin-bottom:14px}
+.research-v2.profile-field-v3 .matrix-filter-strip .filter-group+ .filter-group{display:none}
+
+@media(max-width:1240px){
+  .research-v2.profile-field-v3 .radar-sector-selector{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .research-v2.profile-field-v3 .radar-detail{grid-template-columns:1fr}
+  .research-v2.profile-field-v3 .radar-highlight{border-left:0;border-top:1px solid rgba(148,163,184,.12)}
+  .research-v2.profile-field-v3 .radar-highlight-readings{max-width:360px}
+}
+@media(max-width:820px){
+  .research-v2.profile-field-v3 .sector-radar-head,.research-v2.profile-field-v3 .matrix-intro{align-items:flex-start;flex-direction:column}
+  .research-v2.profile-field-v3 .sector-radar-coverage{width:100%;text-align:left}
+  .research-v2.profile-field-v3 .radar-sector-selector{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px}
+  .research-v2.profile-field-v3 .radar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .research-v2.profile-field-v3 .radar-zone-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .research-v2.profile-field-v3 .matrix-sector-context{width:100%}
+}
+@media(max-width:520px){
+  /* Antes esta faixa era `display:flex;overflow-x:auto` com chips de 178px fixos.
+     Com 16 setores isso gerava ~3000px de rolagem horizontal — cerca de 9
+     viewports de swipe em 320px só para alcançar o último setor. Em grade de 2
+     colunas todos ficam alcançáveis por rolagem vertical normal. */
+  .research-v2.profile-field-v3 .radar-sector-selector{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:12px}
+  .research-v2.profile-field-v3 .radar-detail-main,.research-v2.profile-field-v3 .radar-highlight{padding:18px 15px}
+  .research-v2.profile-field-v3 .radar-metrics{grid-template-columns:1fr 1fr}
+  .research-v2.profile-field-v3 .radar-detail-heading{flex-direction:column}
+}
+
+
+
+/* ===== V10 · MATRIZ PREMIUM REFINEMENT ===== */
+.research-v2.profile-field-v3 .matrix-intro{
+  margin-top:28px;
+  padding:22px 24px;
+  border:1px solid rgba(125,177,255,.18);
+  border-radius:15px;
+  background:
+    linear-gradient(118deg,rgba(67,215,232,.055),transparent 38%),
+    rgba(6,11,17,.78);
+  box-shadow:0 18px 52px rgba(0,0,0,.2);
+}
+.research-v2.profile-field-v3 .matrix-intro-copy>span{font-size:.74rem}
+.research-v2.profile-field-v3 .matrix-intro-copy h2{
+  margin-top:7px;
+  font-size:clamp(1.32rem,1.65vw,1.62rem);
+  letter-spacing:-.035em;
+}
+.research-v2.profile-field-v3 .matrix-intro-copy p{
+  max-width:780px;
+  margin-top:8px;
+  color:#9eafbf;
+  font-size:.91rem;
+  line-height:1.58;
+}
+.research-v2.profile-field-v3 .matrix-sector-context{
+  min-width:240px;
+  padding:10px 13px;
+  border-color:color-mix(in srgb,var(--context-color) 22%,rgba(148,163,184,.1));
+  border-radius:11px;
+  background:color-mix(in srgb,var(--context-color) 5%,rgba(3,8,13,.62));
+}
+.research-v2.profile-field-v3 .matrix-sector-context strong{font-size:.84rem}
+.research-v2.profile-field-v3 .matrix-sector-context small{font-size:.72rem}
+
+/* One institutional segmented control, without repeated summaries. */
+.research-v2.profile-field-v3 .matrix-filter-strip.filter-strip{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  margin:12px 0 14px;
+  padding:10px 12px;
+  border:1px solid rgba(125,177,255,.17);
+  border-radius:13px;
+  background:rgba(5,10,16,.82);
+  box-shadow:0 14px 34px rgba(0,0,0,.17),inset 0 1px 0 rgba(255,255,255,.025);
+  backdrop-filter:blur(14px);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter{
+  display:grid;
+  width:100%;
+  grid-template-columns:112px repeat(5,minmax(0,1fr));
+  gap:5px;
+  align-items:center;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter>label{
+  padding:0 10px;
+  color:#8394a5;
+  font-size:.73rem;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn{
+  min-height:39px;
+  padding:8px 10px;
+  border-color:transparent;
+  border-radius:8px;
+  background:transparent;
+  color:#8798a8;
+  font-size:.76rem;
+  font-weight:780;
+  box-shadow:none;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn:hover{
+  border-color:rgba(148,163,184,.14);
+  background:rgba(255,255,255,.03);
+  color:#dce8ef;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active{
+  color:#f5fbff;
+  border-color:rgba(67,215,232,.26);
+  background:linear-gradient(180deg,rgba(67,215,232,.13),rgba(67,215,232,.045));
+  box-shadow:0 8px 22px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.025);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="UltraBuy"].active,
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Buy"].active{
+  color:#d8fff0;border-color:rgba(53,208,143,.28);background:linear-gradient(180deg,rgba(53,208,143,.14),rgba(53,208,143,.045));
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Neutral"].active{
+  color:#e6efff;border-color:rgba(111,168,255,.3);background:linear-gradient(180deg,rgba(111,168,255,.15),rgba(111,168,255,.045));
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Sell"].active{
+  color:#ffe6e4;border-color:rgba(240,111,104,.3);background:linear-gradient(180deg,rgba(240,111,104,.15),rgba(240,111,104,.045));
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fc{
+  margin-left:5px;
+  padding:2px 6px;
+  border:1px solid rgba(148,163,184,.12);
+  border-radius:999px;
+  background:rgba(2,6,12,.28);
+  color:inherit;
+  font-size:.65rem;
+}
+
+/* Institutional table surface and category hierarchy. */
+.research-v2.profile-field-v3 .matrix-table-wrap{
+  position:relative;
+  border-color:rgba(125,177,255,.18);
+  border-radius:14px;
+  background:rgba(6,11,17,.84);
+  box-shadow:0 22px 58px rgba(0,0,0,.24);
+}
+.research-v2.profile-field-v3 .matrix-table-wrap::after{
+  content:"";
+  position:absolute;
+  z-index:20;
+  top:0;right:0;bottom:0;
+  width:22px;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(4,8,13,.7));
+  opacity:.7;
+}
+.research-v2.profile-field-v3 .matrix-group-head th{
+  height:31px;
+  padding:8px 12px 7px;
+  border-bottom:1px solid rgba(148,163,184,.1);
+  border-left:1px solid rgba(148,163,184,.075);
+  background:#080d13;
+  color:#66788a;
+  font-family:var(--mono);
+  font-size:.61rem;
+  font-weight:850;
+  letter-spacing:.12em;
+  text-align:center;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .matrix-group-head th:first-child{border-left:0;text-align:left;padding-left:16px}
+.research-v2.profile-field-v3 .matrix-column-head th{
+  top:31px;
+  height:46px;
+  padding-top:11px;
+  padding-bottom:11px;
+  background:#0b1118;
+  color:#93a4b4;
+  font-size:.72rem;
+  font-weight:800;
+  text-transform:none;
+}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(n+2),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(8),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(10),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(12){
+  border-left:1px solid rgba(148,163,184,.09);
+}
+.research-v2.profile-field-v3 .t-assets td{
+  padding-top:13px;
+  padding-bottom:13px;
+  border-bottom-color:rgba(148,163,184,.085);
+}
+.research-v2.profile-field-v3 .t-assets tbody tr:hover td{background:rgba(67,215,232,.034)}
+
+/* Sector identification: restrained institutional dot, no emoji. */
+.research-v2.profile-field-v3 .v10-sector-tag{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  max-width:100%;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:#9cabb9;
+  font-size:.76rem;
+  font-weight:690;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .v10-sector-tag i{
+  width:7px;
+  height:7px;
+  flex:0 0 7px;
+  border-radius:50%;
+  background:var(--sc);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--sc) 8%,transparent);
+  opacity:.78;
+}
+.research-v2.profile-field-v3 .v10-sector-tag span{overflow:hidden;text-overflow:ellipsis}
+
+/* Keep core signals vivid; make secondary controls quieter until interaction. */
+.research-v2.profile-field-v3 .dd-ico,
+.research-v2.profile-field-v3 .bt-ico{
+  color:#7f91a2;
+  border-color:rgba(148,163,184,.15);
+  background:rgba(255,255,255,.018);
+  box-shadow:none;
+}
+.research-v2.profile-field-v3 .dd-ico:hover,
+.research-v2.profile-field-v3 .bt-ico:hover{
+  color:var(--rm-cyan);
+  border-color:rgba(67,215,232,.34);
+  background:rgba(67,215,232,.08);
+  box-shadow:0 8px 20px rgba(0,0,0,.18);
+}
+.research-v2.profile-field-v3 .vol-badge{
+  border-color:rgba(148,163,184,.13)!important;
+  background:rgba(255,255,255,.018)!important;
+  box-shadow:none!important;
+  color:#93a4b4!important;
+}
+.research-v2.profile-field-v3 .vol-badge small{color:#738496!important}
+.research-v2.profile-field-v3 .cagr-value{font-weight:820}
+
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .matrix-filter-strip .signal-filter{grid-template-columns:96px repeat(5,minmax(125px,1fr));overflow-x:auto;padding-bottom:3px}
+}
+@media(max-width:760px){
+  .research-v2.profile-field-v3 .matrix-intro{align-items:flex-start;flex-direction:column}
+  .research-v2.profile-field-v3 .matrix-sector-context{width:100%}
+  .research-v2.profile-field-v3 .matrix-filter-strip{padding:8px}
+  .research-v2.profile-field-v3 .matrix-filter-strip .signal-filter{grid-template-columns:repeat(5,minmax(132px,1fr));}
+  .research-v2.profile-field-v3 .matrix-filter-strip .signal-filter>label{display:none}
+  .research-v2.profile-field-v3 .matrix-group-head{display:none}
+  .research-v2.profile-field-v3 .matrix-column-head th{top:0}
+}
+
+
+/* ===== V11 · MATRIX BREATHING ROOM + ANALYSIS/VOLUME COLOR ===== */
+/* Give the matrix more horizontal breathing room. On narrower screens it scrolls instead of compressing content. */
+.research-v2.profile-field-v3 .matrix-table-wrap{
+  overflow:auto;
+  scrollbar-gutter:stable;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap::after{
+  position:sticky;
+  float:right;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets{
+  width:100%;
+  min-width:1510px;
+  table-layout:fixed;
+  font-size:.86rem;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(1),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(1){width:92px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(2),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(2){width:178px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(3),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(3){width:188px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(4),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4){width:100px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(5),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(5),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(6),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(6){width:124px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(7),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7){width:108px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(8),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8){width:94px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(9),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9){width:102px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(10),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(11),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11){width:144px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(12),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){width:132px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td{
+  padding-top:14px;
+  padding-bottom:14px;
+  padding-left:14px;
+  padding-right:14px;
+}
+.research-v2.profile-field-v3 .matrix-column-head th{
+  padding-left:14px;
+  padding-right:14px;
+  font-size:.76rem;
+}
+.research-v2.profile-field-v3 .matrix-group-head th{
+  padding-left:14px;
+  padding-right:14px;
+  font-size:.63rem;
+}
+.research-v2.profile-field-v3 .v10-sector-tag{
+  gap:9px;
+  font-size:.79rem;
+}
+.research-v2.profile-field-v3 .v10-sector-tag i{
+  width:8px;
+  height:8px;
+  flex-basis:8px;
+}
+
+/* Restore meaningful volume color while keeping the badge controlled and premium. */
+.research-v2.profile-field-v3 .vol-badge{
+  min-width:92px;
+  justify-content:center;
+  padding:5px 9px!important;
+  border-radius:7px!important;
+  font-size:.73rem!important;
+  font-weight:800!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.025)!important;
+}
+.research-v2.profile-field-v3 .vol-badge.vol-high{
+  color:#55e6b1!important;
+  border-color:rgba(53,208,143,.30)!important;
+  background:linear-gradient(180deg,rgba(53,208,143,.12),rgba(53,208,143,.045))!important;
+}
+.research-v2.profile-field-v3 .vol-badge.vol-high small{color:#83d8bb!important}
+.research-v2.profile-field-v3 .vol-badge.vol-low{
+  color:#ff8b94!important;
+  border-color:rgba(240,111,104,.28)!important;
+  background:linear-gradient(180deg,rgba(240,111,104,.105),rgba(240,111,104,.038))!important;
+}
+.research-v2.profile-field-v3 .vol-badge.vol-low small{color:#d69a9e!important}
+.research-v2.profile-field-v3 .vol-badge.vol-na{
+  color:#8394a5!important;
+  border-color:rgba(148,163,184,.13)!important;
+  background:rgba(255,255,255,.018)!important;
+}
+
+/* Analysis actions: distinct identities, always visible, stronger on hover. */
+.research-v2.profile-field-v3 .dd-ico,
+.research-v2.profile-field-v3 .bt-ico{
+  width:31px;
+  height:31px;
+  border-radius:8px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 6px 16px rgba(0,0,0,.14);
+  transition:transform .18s ease,color .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease;
+}
+.research-v2.profile-field-v3 .dd-ico{
+  color:#54d9ec;
+  border-color:rgba(67,215,232,.28);
+  background:linear-gradient(180deg,rgba(67,215,232,.105),rgba(67,215,232,.035));
+}
+.research-v2.profile-field-v3 .bt-ico{
+  color:#b9a1ff;
+  border-color:rgba(167,139,250,.29);
+  background:linear-gradient(180deg,rgba(167,139,250,.11),rgba(167,139,250,.035));
+}
+.research-v2.profile-field-v3 .dd-ico:hover{
+  color:#e8fcff;
+  border-color:rgba(67,215,232,.58);
+  background:rgba(67,215,232,.18);
+  box-shadow:0 9px 24px rgba(20,155,178,.20),inset 0 1px 0 rgba(255,255,255,.09);
+  transform:translateY(-1px);
+}
+.research-v2.profile-field-v3 .bt-ico:hover{
+  color:#f4efff;
+  border-color:rgba(167,139,250,.60);
+  background:rgba(167,139,250,.18);
+  box-shadow:0 9px 24px rgba(111,78,196,.21),inset 0 1px 0 rgba(255,255,255,.09);
+  transform:translateY(-1px);
+}
+.research-v2.profile-field-v3 .dd-ico svg,
+.research-v2.profile-field-v3 .bt-ico svg{
+  width:16px;
+  height:16px;
+}
+
+/* Alvo de toque: 31px e confortavel com mouse e fica abaixo dos 44px de
+   referencia para toque. Só o alvo cresce; o icone quase nao muda, preservando a
+   densidade da tabela. Precisa da mesma especificidade composta das regras acima
+   (.research-v2.profile-field-v3) — uma versao em .research-v2 perde a cascata.
+
+   A condicao é `pointer:coarse`, nao largura: um celular em horizontal tem 844px
+   e uma media query por largura deixaria de valer justamente ali, embora o dedo
+   nao mude de tamanho ao girar. `max-width` fica no OR como degradacao para
+   navegador que nao entenda `pointer`. */
+@media (pointer:coarse), (max-width:760px){
+  .research-v2.profile-field-v3 .dd-ico,
+  .research-v2.profile-field-v3 .bt-ico{
+    width:44px;
+    height:44px;
+    border-radius:9px;
+  }
+  .research-v2.profile-field-v3 .dd-ico svg,
+  .research-v2.profile-field-v3 .bt-ico svg{
+    width:19px;
+    height:19px;
+  }
+}
+
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1510px}
+}
+
+
+
+/* ===== V12 · MATRIX COLUMN BALANCE + COLORED GROUP HIERARCHY ===== */
+/* The explicit colgroup keeps the single Risk KPI compact and gives identification enough room. */
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets{
+  width:100%;
+  min-width:1510px;
+  table-layout:fixed;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td{
+  width:auto!important;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(1){width:95px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(2){width:230px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(3){width:210px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(4){width:105px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(5){width:132px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:132px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:112px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:100px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(9){width:108px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:110px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:150px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:126px}
+
+/* Center every column label while preserving sensible body-cell alignment. */
+.research-v2.profile-field-v3 .matrix-column-head th,
+.research-v2.profile-field-v3 .matrix-column-head th.th-r,
+.research-v2.profile-field-v3 .matrix-column-head th.th-c{
+  text-align:center!important;
+  vertical-align:middle;
+}
+.research-v2.profile-field-v3 .matrix-group-head th,
+.research-v2.profile-field-v3 .matrix-group-head th:first-child{
+  position:relative;
+  padding-left:12px;
+  padding-right:12px;
+  text-align:center!important;
+}
+
+/* Category accents inspired by the Fundamental table hierarchy. */
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(1){
+  --matrix-group-rgb:67,215,232;
+  color:#63deec;
+  background:linear-gradient(180deg,rgba(var(--matrix-group-rgb),.09),rgba(8,13,19,.98) 78%);
+  box-shadow:inset 0 2px 0 rgba(var(--matrix-group-rgb),.72);
+}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(2){
+  --matrix-group-rgb:111,168,255;
+  color:#82b5ff;
+  background:linear-gradient(180deg,rgba(var(--matrix-group-rgb),.09),rgba(8,13,19,.98) 78%);
+  box-shadow:inset 0 2px 0 rgba(var(--matrix-group-rgb),.72);
+}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(3){
+  --matrix-group-rgb:240,111,104;
+  color:#f58a84;
+  background:linear-gradient(180deg,rgba(var(--matrix-group-rgb),.09),rgba(8,13,19,.98) 78%);
+  box-shadow:inset 0 2px 0 rgba(var(--matrix-group-rgb),.72);
+}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(-n+3)::after{
+  content:"";
+  position:absolute;
+  right:14px;
+  bottom:6px;
+  left:14px;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(var(--matrix-group-rgb),.28),transparent);
+}
+
+/* Keep identification readable rather than truncating it prematurely. */
+.research-v2.profile-field-v3 .matrix-table-wrap .col-name .cn-txt,
+.research-v2.profile-field-v3 .matrix-table-wrap .v10-sector-tag span{
+  max-width:100%;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-name,
+.research-v2.profile-field-v3 .matrix-table-wrap .col-sector{
+  padding-left:16px;
+  padding-right:16px;
+}
+
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1510px}
+}
+
+
+/* ===== V13 · MATRIX FINAL REFINEMENT ===== */
+/* Rebalance identification without increasing the overall matrix footprint. */
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(1){width:118px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(2){width:250px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(3){width:167px}
+
+/* Keep labels optically centered; sorting arrows no longer push the text sideways. */
+.research-v2.profile-field-v3 .matrix-column-head th{
+  position:relative;
+  text-align:center!important;
+}
+.research-v2.profile-field-v3 .matrix-column-head th.th-sort::after{
+  position:absolute;
+  top:50%;
+  right:10px;
+  margin:0;
+  transform:translateY(-50%);
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){
+  text-align:center!important;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4) .fs-num,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7) .dd-pill,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .vol-badge{
+  margin-inline:auto;
+}
+
+/* Complete the category palette using the same institutional language as Fundamentos. */
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(4){--matrix-group-rgb:167,139,250;color:#b8a2ff}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(5){--matrix-group-rgb:53,208,143;color:#59dfa6}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(6){--matrix-group-rgb:111,168,255;color:#86b7ff}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(7){--matrix-group-rgb:241,188,75;color:#f4c968}
+.research-v2.profile-field-v3 .matrix-group-head th:nth-child(n+4){
+  background:linear-gradient(180deg,rgba(var(--matrix-group-rgb),.09),rgba(8,13,19,.98) 78%);
+  box-shadow:inset 0 2px 0 rgba(var(--matrix-group-rgb),.72);
+}
+.research-v2.profile-field-v3 .matrix-group-head th::after{
+  content:"";
+  position:absolute;
+  right:14px;
+  bottom:6px;
+  left:14px;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(var(--matrix-group-rgb),.28),transparent);
+}
+
+/* Premium zone selector: stronger label and radar-like selected state. */
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter>label{
+  position:relative;
+  display:flex;
+  min-height:39px;
+  align-items:center;
+  gap:9px;
+  padding:0 12px;
+  border-right:1px solid rgba(67,215,232,.14);
+  color:#d9f8fc;
+  font-size:.82rem;
+  font-weight:880;
+  letter-spacing:.105em;
+  text-shadow:0 0 16px rgba(67,215,232,.18);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter>label::before{
+  content:"";
+  width:8px;
+  height:8px;
+  flex:0 0 8px;
+  border:1px solid rgba(67,215,232,.76);
+  border-radius:50%;
+  background:rgba(67,215,232,.18);
+  box-shadow:0 0 0 4px rgba(67,215,232,.055),0 0 14px rgba(67,215,232,.38);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn{
+  --zone-rgb:67,215,232;
+  position:relative;
+  overflow:hidden;
+  border:1px solid transparent;
+  transition:color .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease,opacity .18s ease,filter .18s ease;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="UltraBuy"]{--zone-rgb:53,208,143}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Buy"]{--zone-rgb:78,215,164}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Neutral"]{--zone-rgb:111,168,255}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="Sell"]{--zone-rgb:240,111,104}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn:hover{
+  border-color:rgba(var(--zone-rgb),.24);
+  background:rgba(var(--zone-rgb),.055);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active{
+  color:#f8fdff!important;
+  border-color:rgba(var(--zone-rgb),.5)!important;
+  background:
+    radial-gradient(circle at 12% 50%,rgba(var(--zone-rgb),.18),transparent 34%),
+    linear-gradient(180deg,rgba(var(--zone-rgb),.16),rgba(var(--zone-rgb),.045))!important;
+  box-shadow:0 10px 26px rgba(var(--zone-rgb),.11),inset 0 1px 0 rgba(255,255,255,.07),0 0 0 1px rgba(var(--zone-rgb),.08)!important;
+  transform:translateY(-1px);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active::before{
+  content:"";
+  position:absolute;
+  top:50%;
+  left:10px;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:rgb(var(--zone-rgb));
+  box-shadow:0 0 12px rgba(var(--zone-rgb),.9),0 0 0 4px rgba(var(--zone-rgb),.1);
+  transform:translateY(-50%);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(105deg,transparent 15%,rgba(var(--zone-rgb),.09) 50%,transparent 85%);
+  transform:translateX(-115%);
+  animation:matrixFilterScan 2.8s ease-in-out infinite;
+  pointer-events:none;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active{padding-left:22px}
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter.has-selection .fbtn.is-muted{
+  opacity:.48;
+  filter:saturate(.55);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .signal-filter.has-selection .fbtn.is-muted:hover{
+  opacity:.82;
+  filter:saturate(.9);
+}
+@keyframes matrixFilterScan{
+  0%,55%{transform:translateX(-115%);opacity:0}
+  70%{opacity:1}
+  100%{transform:translateX(115%);opacity:0}
+}
+
+/* Replace the redundant result card with a compact animated radar instrument. */
+.research-v2.profile-field-v3 .matrix-radar-visual{
+  position:relative;
+  width:174px;
+  height:112px;
+  flex:0 0 174px;
+  overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--context-color) 25%,rgba(148,163,184,.12));
+  border-radius:14px;
+  background:
+    radial-gradient(circle at 50% 52%,color-mix(in srgb,var(--context-color) 12%,transparent),transparent 55%),
+    linear-gradient(145deg,color-mix(in srgb,var(--context-color) 4%,rgba(4,9,15,.92)),rgba(4,9,15,.82));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 16px 38px rgba(0,0,0,.22);
+  isolation:isolate;
+}
+.research-v2.profile-field-v3 .matrix-radar-visual::before{
+  content:"RADAR";
+  position:absolute;
+  top:10px;
+  left:12px;
+  z-index:5;
+  color:color-mix(in srgb,var(--context-color) 72%,white);
+  font-family:var(--mono);
+  font-size:.56rem;
+  font-weight:900;
+  letter-spacing:.18em;
+  opacity:.82;
+}
+.research-v2.profile-field-v3 .matrix-radar-stage{
+  position:absolute;
+  right:17px;
+  bottom:-27px;
+  width:136px;
+  height:136px;
+  border-radius:50%;
+  filter:drop-shadow(0 0 16px color-mix(in srgb,var(--context-color) 12%,transparent));
+}
+.research-v2.profile-field-v3 .matrix-radar-grid,
+.research-v2.profile-field-v3 .matrix-radar-ring,
+.research-v2.profile-field-v3 .matrix-radar-cross,
+.research-v2.profile-field-v3 .matrix-radar-sweep,
+.research-v2.profile-field-v3 .matrix-radar-point,
+.research-v2.profile-field-v3 .matrix-radar-core{position:absolute;display:block}
+.research-v2.profile-field-v3 .matrix-radar-grid{
+  inset:0;
+  border:1px solid color-mix(in srgb,var(--context-color) 24%,transparent);
+  border-radius:50%;
+  background:repeating-radial-gradient(circle,transparent 0 21px,color-mix(in srgb,var(--context-color) 11%,transparent) 22px 23px);
+  opacity:.8;
+}
+.research-v2.profile-field-v3 .matrix-radar-ring{border:1px solid color-mix(in srgb,var(--context-color) 18%,transparent);border-radius:50%}
+.research-v2.profile-field-v3 .matrix-radar-ring-one{inset:22px}
+.research-v2.profile-field-v3 .matrix-radar-ring-two{inset:44px}
+.research-v2.profile-field-v3 .matrix-radar-cross{background:color-mix(in srgb,var(--context-color) 13%,transparent)}
+.research-v2.profile-field-v3 .matrix-radar-cross-h{top:50%;right:0;left:0;height:1px}
+.research-v2.profile-field-v3 .matrix-radar-cross-v{top:0;bottom:0;left:50%;width:1px}
+.research-v2.profile-field-v3 .matrix-radar-sweep{
+  inset:0;
+  border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 296deg,color-mix(in srgb,var(--context-color) 5%,transparent) 310deg,color-mix(in srgb,var(--context-color) 30%,transparent) 352deg,transparent 360deg);
+  animation:matrixRadarSpin 5.8s linear infinite;
+  transform-origin:center;
+}
+.research-v2.profile-field-v3 .matrix-radar-sweep::after{
+  content:"";
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:48%;
+  height:1px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--context-color) 86%,white),transparent);
+  box-shadow:0 0 9px color-mix(in srgb,var(--context-color) 58%,transparent);
+  transform-origin:left center;
+}
+.research-v2.profile-field-v3 .matrix-radar-point{
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:color-mix(in srgb,var(--context-color) 78%,white);
+  box-shadow:0 0 9px color-mix(in srgb,var(--context-color) 86%,transparent),0 0 0 3px color-mix(in srgb,var(--context-color) 9%,transparent);
+  animation:matrixRadarBlink 2.4s ease-in-out infinite;
+}
+.research-v2.profile-field-v3 .matrix-radar-point-one{top:33px;left:88px}
+.research-v2.profile-field-v3 .matrix-radar-point-two{top:73px;left:33px;animation-delay:.7s}
+.research-v2.profile-field-v3 .matrix-radar-point-three{top:92px;left:92px;animation-delay:1.35s}
+.research-v2.profile-field-v3 .matrix-radar-core{
+  top:50%;
+  left:50%;
+  width:8px;
+  height:8px;
+  border:1px solid color-mix(in srgb,var(--context-color) 64%,white);
+  border-radius:50%;
+  background:color-mix(in srgb,var(--context-color) 22%,rgba(3,8,13,.92));
+  box-shadow:0 0 16px color-mix(in srgb,var(--context-color) 45%,transparent);
+  transform:translate(-50%,-50%);
+}
+.research-v2.profile-field-v3 .matrix-radar-visual #matrixClearSector{
+  position:absolute;
+  top:8px;
+  right:8px;
+  z-index:8;
+  width:24px;
+  height:24px;
+  padding:0;
+  border:1px solid color-mix(in srgb,var(--context-color) 27%,rgba(148,163,184,.12));
+  border-radius:7px;
+  background:rgba(3,8,13,.58);
+  color:color-mix(in srgb,var(--context-color) 68%,white);
+  font-size:1rem;
+  line-height:1;
+  cursor:pointer;
+}
+.research-v2.profile-field-v3 .matrix-radar-visual #matrixClearSector:hover{
+  border-color:color-mix(in srgb,var(--context-color) 58%,transparent);
+  background:color-mix(in srgb,var(--context-color) 10%,rgba(3,8,13,.86));
+  color:#fff;
+}
+.research-v2.profile-field-v3 .matrix-visually-hidden{
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  padding:0!important;
+  margin:-1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;
+  border:0!important;
+}
+@keyframes matrixRadarSpin{to{transform:rotate(360deg)}}
+@keyframes matrixRadarBlink{0%,100%{opacity:.42;transform:scale(.82)}50%{opacity:1;transform:scale(1.16)}}
+
+@media(prefers-reduced-motion:reduce){
+  .research-v2.profile-field-v3 .matrix-radar-sweep,
+  .research-v2.profile-field-v3 .matrix-radar-point,
+  .research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active::after{animation:none!important}
+}
+@media(max-width:820px){
+  .research-v2.profile-field-v3 .matrix-radar-visual{width:100%;height:96px;flex-basis:96px}
+  .research-v2.profile-field-v3 .matrix-radar-stage{right:28px;bottom:-36px}
+}
+
+
+
+/* ===== V14 · MATRIX VISUAL CORRECTIONS ===== */
+/* 1. Radar becomes a subtle ambient background effect. */
+.research-v2.profile-field-v3 .matrix-intro{
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+}
+.research-v2.profile-field-v3 .matrix-intro::after{
+  content:"";
+  position:absolute;
+  z-index:0;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent 54%,rgba(67,215,232,.018) 78%,rgba(67,215,232,.04));
+}
+.research-v2.profile-field-v3 .matrix-intro-copy{
+  position:relative;
+  z-index:2;
+  max-width:min(980px,78%);
+}
+.research-v2.profile-field-v3 .matrix-radar-visual{
+  position:absolute;
+  z-index:1;
+  top:0;
+  right:0;
+  bottom:0;
+  width:min(420px,32vw);
+  height:auto;
+  flex:none;
+  overflow:hidden;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  opacity:.20;
+  pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.42) 24%,#000 62%);
+  mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.42) 24%,#000 62%);
+}
+.research-v2.profile-field-v3 .matrix-radar-visual::before{display:none}
+.research-v2.profile-field-v3 .matrix-radar-stage{
+  right:26px;
+  bottom:-88px;
+  width:245px;
+  height:245px;
+  filter:drop-shadow(0 0 20px color-mix(in srgb,var(--context-color) 8%,transparent));
+}
+.research-v2.profile-field-v3 .matrix-radar-grid{opacity:.46}
+.research-v2.profile-field-v3 .matrix-radar-ring,
+.research-v2.profile-field-v3 .matrix-radar-cross{opacity:.58}
+.research-v2.profile-field-v3 .matrix-radar-sweep{opacity:.52;animation-duration:9s}
+.research-v2.profile-field-v3 .matrix-radar-point{opacity:.55}
+.research-v2.profile-field-v3 .matrix-radar-core{opacity:.68}
+.research-v2.profile-field-v3 .matrix-radar-visual #matrixClearSector{
+  pointer-events:auto;
+  top:12px;
+  right:14px;
+  opacity:1;
+}
+
+/* 2. Remove sticky-header overlap that hid the first asset row. */
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-group-head th,
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-column-head th{
+  position:static!important;
+  top:auto!important;
+}
+.research-v2.profile-field-v3 .matrix-group-head th{height:32px}
+.research-v2.profile-field-v3 .matrix-column-head th{
+  height:48px;
+  padding-top:12px;
+  padding-bottom:12px;
+  vertical-align:middle;
+}
+.research-v2.profile-field-v3 .matrix-column-head th.th-sort::after{
+  top:50%;
+  transform:translateY(-50%);
+}
+
+/* 3. Rebalance Identification: wider ticker, tighter and centered name. */
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(1){width:138px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(2){width:210px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(3){width:165px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(5){width:143px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:143px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(1),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(2),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(3){
+  overflow:hidden;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-name{
+  padding-left:10px;
+  padding-right:10px;
+  text-align:center!important;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-name .name-cell{
+  display:flex;
+  width:100%;
+  align-items:center;
+  justify-content:center;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-name .cn-txt{
+  display:block;
+  width:100%;
+  overflow:hidden;
+  text-align:center;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-tk{
+  padding-left:14px;
+  padding-right:14px;
+  text-align:center!important;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-tk .tk-badge{margin-inline:auto}
+
+/* 4. Precisely center weekly/monthly indicators under their labels. */
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(5),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(6),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(5),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(6){
+  padding-left:10px;
+  padding-right:10px;
+  text-align:center!important;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-rsi .rsi-meter{
+  display:flex!important;
+  width:92px;
+  min-width:92px;
+  margin:0 auto!important;
+  align-items:center;
+  justify-content:center;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-rsi .rsi-pill{
+  align-self:center;
+  text-align:center;
+}
+.research-v2.profile-field-v3 .matrix-table-wrap .col-rsi .rsi-track{
+  width:64px;
+  margin-inline:auto;
+}
+
+@media(max-width:900px){
+  .research-v2.profile-field-v3 .matrix-intro-copy{max-width:100%}
+  .research-v2.profile-field-v3 .matrix-radar-visual{width:46%;opacity:.13}
+  .research-v2.profile-field-v3 .matrix-radar-stage{right:-18px;bottom:-104px}
+}
+
+
+
+/* ===== V15 · AMBIENT RADAR REFINEMENT ===== */
+/* Matrix radar: slightly more visible, still behaving as a background effect. */
+.research-v2.profile-field-v3 .matrix-radar-visual{
+  opacity:.27;
+}
+.research-v2.profile-field-v3 .matrix-radar-grid{opacity:.56}
+.research-v2.profile-field-v3 .matrix-radar-ring,
+.research-v2.profile-field-v3 .matrix-radar-cross{opacity:.68}
+.research-v2.profile-field-v3 .matrix-radar-sweep{opacity:.62}
+.research-v2.profile-field-v3 .matrix-radar-point{opacity:.66}
+.research-v2.profile-field-v3 .matrix-radar-core{opacity:.78}
+
+/* Sector radar: replaces the numeric coverage card with the same subtle visual language. */
+.research-v2.profile-field-v3 .sector-radar-head{
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+  min-height:142px;
+}
+.research-v2.profile-field-v3 .sector-radar-copy{
+  position:relative;
+  z-index:2;
+  max-width:min(900px,76%);
+}
+.research-v2.profile-field-v3 .sector-radar-ambient{
+  position:absolute;
+  z-index:1;
+  top:0;
+  right:0;
+  bottom:0;
+  width:min(390px,31vw);
+  overflow:hidden;
+  opacity:.25;
+  pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.4) 24%,#000 66%);
+  mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.4) 24%,#000 66%);
+}
+.research-v2.profile-field-v3 .sector-radar-ambient::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,transparent 5%,rgba(67,215,232,.025) 58%,rgba(67,215,232,.055));
+}
+.research-v2.profile-field-v3 .sector-radar-ambient-stage{
+  position:absolute;
+  right:28px;
+  bottom:-92px;
+  width:250px;
+  height:250px;
+  border-radius:50%;
+  filter:drop-shadow(0 0 22px color-mix(in srgb,var(--context-color) 10%,transparent));
+}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-grid{opacity:.58}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-ring,
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-cross{opacity:.68}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-sweep{opacity:.58;animation-duration:10.5s}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-point{opacity:.62}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-core{opacity:.76}
+
+@media(max-width:980px){
+  .research-v2.profile-field-v3 .sector-radar-copy{max-width:82%}
+  .research-v2.profile-field-v3 .sector-radar-ambient{width:42%;opacity:.20}
+  .research-v2.profile-field-v3 .sector-radar-ambient-stage{right:-8px;bottom:-104px}
+}
+@media(max-width:720px){
+  .research-v2.profile-field-v3 .sector-radar-head{min-height:128px}
+  .research-v2.profile-field-v3 .sector-radar-copy{max-width:100%;padding-right:52px}
+  .research-v2.profile-field-v3 .sector-radar-ambient{width:48%;opacity:.14}
+  .research-v2.profile-field-v3 .sector-radar-ambient-stage{right:-56px;bottom:-120px}
+  .research-v2.profile-field-v3 .matrix-radar-visual{opacity:.20}
+}
+
+
+/* ===== V16 · RADARES +2 NÍVEIS DE VISIBILIDADE ===== */
+/* Mantém o efeito ambiente, apenas com presença visual um pouco maior. */
+.research-v2.profile-field-v3 .matrix-radar-visual{opacity:.35}
+.research-v2.profile-field-v3 .matrix-radar-grid{opacity:.66}
+.research-v2.profile-field-v3 .matrix-radar-ring,
+.research-v2.profile-field-v3 .matrix-radar-cross{opacity:.78}
+.research-v2.profile-field-v3 .matrix-radar-sweep{opacity:.72}
+.research-v2.profile-field-v3 .matrix-radar-point{opacity:.76}
+.research-v2.profile-field-v3 .matrix-radar-core{opacity:.88}
+.research-v2.profile-field-v3 .matrix-radar-stage{filter:drop-shadow(0 0 24px color-mix(in srgb,var(--context-color) 13%,transparent))}
+
+.research-v2.profile-field-v3 .sector-radar-ambient{opacity:.33}
+.research-v2.profile-field-v3 .sector-radar-ambient::before{
+  background:linear-gradient(90deg,transparent 5%,rgba(67,215,232,.038) 58%,rgba(67,215,232,.078));
+}
+.research-v2.profile-field-v3 .sector-radar-ambient-stage{
+  filter:drop-shadow(0 0 26px color-mix(in srgb,var(--context-color) 14%,transparent));
+}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-grid{opacity:.68}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-ring,
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-cross{opacity:.78}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-sweep{opacity:.70}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-point{opacity:.74}
+.research-v2.profile-field-v3 .sector-radar-ambient .matrix-radar-core{opacity:.86}
+
+@media(max-width:980px){
+  .research-v2.profile-field-v3 .sector-radar-ambient{opacity:.27}
+}
+@media(max-width:720px){
+  .research-v2.profile-field-v3 .sector-radar-ambient{opacity:.20}
+  .research-v2.profile-field-v3 .matrix-radar-visual{opacity:.27}
+}
+
+
+
+/* ===== V17 · CORES NOS NOMES DOS FILTROS DE ZONA ===== */
+.research-v2.profile-field-v3 .matrix-filter-strip .zone-filter-name{
+  color:rgb(var(--zone-rgb));
+  font-weight:820;
+  text-shadow:0 0 14px rgba(var(--zone-rgb),.16);
+  transition:color .18s ease,text-shadow .18s ease,opacity .18s ease;
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn[data-filter="all"] .zone-filter-name{
+  color:var(--rm-cyan);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn:hover .zone-filter-name{
+  color:color-mix(in srgb,rgb(var(--zone-rgb)) 82%,white);
+  text-shadow:0 0 18px rgba(var(--zone-rgb),.28);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active .zone-filter-name{
+  color:#f8fdff;
+  text-shadow:0 0 18px rgba(var(--zone-rgb),.48);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn .fc{
+  color:rgba(173,190,204,.84);
+}
+.research-v2.profile-field-v3 .matrix-filter-strip .fbtn.active .fc{
+  color:#f8fdff;
+}
+
+
+
+/* ===== V18 · COLUNA QUEDA: REBALANCEAMENTO DE 12 PARA 13 COLUNAS ===== */
+/* A matriz ganhou "Queda" ao lado de "DD 5A" dentro do grupo Risco. Nome cedeu
+   largura (250px -> 175px) para pagar a coluna nova sem apertar as demais. */
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(1){width:138px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(2){width:175px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(3){width:160px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(4){width:100px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(5){width:140px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:140px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:100px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:112px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(9){width:96px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:146px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:122px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
+
+/* Reseta as divisorias das camadas anteriores (indexadas em 12 colunas) e
+   redesenha apenas nos inicios de grupo do novo layout: Posicionamento(4),
+   Risco(7), Analises(9), Retorno(11), Zona(12), Liquidez(13). */
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(n){border-left:0}
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(9),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(12),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13){border-left:1px solid rgba(148,163,184,.09)}
+
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){text-align:center!important}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-pill,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-na,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .vol-badge{margin-inline:auto}
+
+@media(max-width:1180px){
+  .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
+}
+
+
+/* ===== V18a · PILULAS DA COLUNA QUEDA ===== */
+/* A paleta espelha a legenda do grafico de drawdown (drawdown.js::ddContext), nao
+   a escala do DD 5A: atencao=azul(--rm-blue), rara=amarelo(--rm-yellow),
+   severa=vermelho(--rm-red). Coluna e modal contam a mesma historia com as mesmas
+   cores. "Normal" fica neutro de proposito: e a maioria das linhas e nao deve
+   competir com os tres estados que pedem leitura. Fonte sans, nao mono: aqui o
+   conteudo e palavra, nao numero. */
+.research-v2.profile-field-v3 .col-queda .qd-pill{
+  min-width:80px;
+  padding:4px 11px;
+  font-family:var(--font);
+  font-size:.725rem;
+  font-weight:800;
+  letter-spacing:.005em;
+}
+.research-v2.profile-field-v3 .qd-atencao{
+  color:#93bfff;
+  background:linear-gradient(180deg,rgba(111,168,255,.15),rgba(111,168,255,.055));
+  border:1px solid rgba(111,168,255,.34);
+}
+.research-v2.profile-field-v3 .qd-rara{
+  color:#f5c96f;
+  background:linear-gradient(180deg,rgba(241,188,75,.15),rgba(241,188,75,.055));
+  border:1px solid rgba(241,188,75,.34);
+}
+.research-v2.profile-field-v3 .qd-severa{
+  color:#fa9089;
+  background:linear-gradient(180deg,rgba(240,111,104,.16),rgba(240,111,104,.06));
+  border:1px solid rgba(240,111,104,.37);
+}
+.research-v2.profile-field-v3 .qd-normal{
+  color:#8999a8;
+  background:rgba(148,163,184,.06);
+  border:1px solid rgba(148,163,184,.17);
+}
+
+
+/* ===== V18b · FILTROS DENTRO DO CARTAO DA MATRIZ ===== */
+/* Zona, CAGR e Queda dividem uma bandeja no rodape do proprio cartao "Matriz
+   quantitativa por ativo". Antes eram faixas soltas abaixo dele, o que lia como
+   um segundo cartao flutuando. O cartao deixa de ser uma linha flex (copy|radar)
+   e passa a empilhar cabecalho + bandeja; o radar segue absoluto, como fundo. */
+.research-v2.profile-field-v3 .matrix-intro{
+  display:block;
+  margin-bottom:16px;
+  padding:22px 24px 18px;
+}
+.research-v2.profile-field-v3 .matrix-intro-copy{
+  max-width:min(920px,70%);
+}
+/* Limita o radar a faixa do cabecalho: sem isso ele se estica sobre os botoes. */
+.research-v2.profile-field-v3 .matrix-intro .matrix-radar-visual{
+  bottom:auto;
+  height:158px;
+}
+
+.research-v2.profile-field-v3 .mx-filters{
+  position:relative;
+  z-index:2;
+  margin-top:19px;
+  border-top:1px solid rgba(148,163,184,.13);
+}
+
+/* Cabecalho reusa o idioma de "eyebrow" do produto: mono, caixa alta, ciano. */
+.research-v2.profile-field-v3 .mx-filters-head{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:13px 0 10px;
+}
+.research-v2.profile-field-v3 .mx-filters-title{
+  color:var(--rm-cyan);
+  font-family:var(--mono);
+  font-size:.7rem;
+  font-weight:850;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .mx-filters-sep{
+  color:rgba(148,163,184,.3);
+  font-family:var(--mono);
+  font-size:.7rem;
+}
+.research-v2.profile-field-v3 .mx-filters-count{
+  color:#66788a;
+  font-family:var(--mono);
+  font-size:.685rem;
+  font-weight:750;
+  letter-spacing:.01em;
+}
+.research-v2.profile-field-v3 .mx-filters-reset{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  margin-left:auto;
+  padding:5px 11px;
+  border:1px solid rgba(148,163,184,.16);
+  border-radius:999px;
+  background:rgba(255,255,255,.022);
+  color:#8fa1b1;
+  font-family:var(--font);
+  font-size:.69rem;
+  font-weight:790;
+  cursor:pointer;
+  transition:color .18s ease,border-color .18s ease,background .18s ease;
+}
+.research-v2.profile-field-v3 .mx-filters-reset:hover{
+  color:#eaf6fb;
+  border-color:rgba(67,215,232,.36);
+  background:rgba(67,215,232,.08);
+}
+.research-v2.profile-field-v3 .mx-reset-x{
+  font-size:.95rem;
+  line-height:1;
+  opacity:.8;
+}
+
+/* Bandeja embutida, mais escura que o cartao: agrupa os controles sem criar
+   outra superficie elevada. */
+.research-v2.profile-field-v3 .mx-filters-tray{
+  padding:3px 15px;
+  border:1px solid rgba(148,163,184,.1);
+  border-radius:12px;
+  background:linear-gradient(180deg,rgba(2,7,12,.52),rgba(2,7,12,.26));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.022);
+}
+
+/* Rotulo de largura fixa: alinha os botoes das tres dimensoes em colunas. */
+.research-v2.profile-field-v3 .mx-frow{
+  display:grid;
+  grid-template-columns:86px minmax(0,1fr);
+  align-items:center;
+  gap:16px;
+  padding:8px 0;
+}
+.research-v2.profile-field-v3 .mx-frow + .mx-frow{
+  border-top:1px solid rgba(148,163,184,.06);
+}
+
+/* A etiqueta usa o mesmo inset-top colorido dos cabecalhos de grupo da tabela, e
+   no mesmo tom do grupo que ela filtra: Zona=azul (grupo Zona), CAGR=verde
+   (grupo Retorno), Queda=vermelho (grupo Risco). O olho liga o controle a coluna
+   sem precisar de legenda. */
+.research-v2.profile-field-v3 .mx-flabel{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:26px;
+  padding:5px 8px;
+  border-radius:7px;
+  background:linear-gradient(180deg,rgba(var(--mx-accent),.13),rgba(var(--mx-accent),.035));
+  box-shadow:inset 0 2px 0 rgba(var(--mx-accent),.8);
+  color:rgb(var(--mx-accent));
+  font-family:var(--mono);
+  font-size:.63rem;
+  font-weight:850;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  white-space:nowrap;
+  cursor:default;
+}
+.research-v2.profile-field-v3 .mx-fopts{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+}
+
+/* --mx-accent = cor do grupo (etiqueta); --mx-rgb = cor do botao. */
+.research-v2.profile-field-v3 .mx-frow-zona{--mx-accent:111,168,255;--mx-rgb:67,215,232}
+.research-v2.profile-field-v3 .mx-frow-cagr{--mx-accent:53,208,143;--mx-rgb:53,208,143}
+.research-v2.profile-field-v3 .mx-frow-queda{--mx-accent:240,111,104;--mx-rgb:67,215,232}
+
+/* Cada botao carrega a cor do que ele seleciona na tabela: o chip de Zona usa a
+   cor do selo de sinal, o de Queda usa a cor da pilula da coluna Queda. */
+.research-v2.profile-field-v3 .mx-frow-zona .fbtn[data-filter="UltraBuy"]{--mx-rgb:53,208,143}
+.research-v2.profile-field-v3 .mx-frow-zona .fbtn[data-filter="Buy"]{--mx-rgb:78,215,164}
+.research-v2.profile-field-v3 .mx-frow-zona .fbtn[data-filter="Neutral"]{--mx-rgb:111,168,255}
+.research-v2.profile-field-v3 .mx-frow-zona .fbtn[data-filter="Sell"]{--mx-rgb:240,111,104}
+.research-v2.profile-field-v3 .mx-frow-queda .fbtn[data-queda-filter="atencao"]{--mx-rgb:111,168,255}
+.research-v2.profile-field-v3 .mx-frow-queda .fbtn[data-queda-filter="rara"]{--mx-rgb:241,188,75}
+.research-v2.profile-field-v3 .mx-frow-queda .fbtn[data-queda-filter="severa"]{--mx-rgb:240,111,104}
+.research-v2.profile-field-v3 .mx-frow-queda .fbtn[data-queda-filter="normal"]{--mx-rgb:148,163,184}
+
+/* Botoes proprios: a bandeja nao carrega .matrix-filter-strip, logo as regras de
+   grade/scan/dot das camadas V10-V17 nao alcancam aqui. Estilo declarado por
+   inteiro, sem !important e sem depender da cascata antiga. As duas declaracoes
+   de `color` sao progressive enhancement: a primeira e o fallback caso
+   color-mix() nao resolva. */
+.research-v2.profile-field-v3 .mx-filters .fbtn{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:29px;
+  padding:5px 11px;
+  border:1px solid rgba(148,163,184,.1);
+  border-radius:8px;
+  background:rgba(255,255,255,.012);
+  color:#9fb0c0;
+  color:color-mix(in srgb,rgb(var(--mx-rgb)) 74%,#a9b8c6);
+  font-family:var(--font);
+  font-size:.745rem;
+  font-weight:780;
+  cursor:pointer;
+  box-shadow:none;
+  transition:color .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease,opacity .18s ease;
+}
+.research-v2.profile-field-v3 .mx-filters .fbtn:hover{
+  color:#e6f2f8;
+  color:color-mix(in srgb,rgb(var(--mx-rgb)) 86%,white);
+  border-color:rgba(var(--mx-rgb),.34);
+  background:rgba(var(--mx-rgb),.07);
+}
+.research-v2.profile-field-v3 .mx-filters .fbtn.active{
+  color:#f7fcff;
+  border-color:rgba(var(--mx-rgb),.5);
+  background:linear-gradient(180deg,rgba(var(--mx-rgb),.17),rgba(var(--mx-rgb),.05));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 7px 18px rgba(var(--mx-rgb),.11);
+}
+/* Ponto de estado: mesma gramatica do chip setorial ativo, em escala menor. */
+.research-v2.profile-field-v3 .mx-filters .fbtn.active::before{
+  content:"";
+  width:5px;
+  height:5px;
+  flex:0 0 5px;
+  border-radius:50%;
+  background:rgb(var(--mx-rgb));
+  box-shadow:0 0 9px rgba(var(--mx-rgb),.85);
+}
+.research-v2.profile-field-v3 .mx-filters .fbtn.is-muted{opacity:.46}
+.research-v2.profile-field-v3 .mx-filters .fbtn.is-muted:hover{opacity:.95}
+.research-v2.profile-field-v3 .mx-filters .fbtn .zone-filter-name{
+  color:inherit;
+  font-weight:inherit;
+  text-shadow:none;
+}
+.research-v2.profile-field-v3 .mx-filters .fbtn .fc{
+  margin:0;
+  padding:1px 6px;
+  border:1px solid rgba(148,163,184,.1);
+  border-radius:999px;
+  background:rgba(2,7,12,.45);
+  color:#7d8f9f;
+  font-family:var(--mono);
+  font-size:.635rem;
+  font-weight:800;
+  opacity:1;
+}
+.research-v2.profile-field-v3 .mx-filters .fbtn.active .fc{
+  border-color:rgba(var(--mx-rgb),.24);
+  background:rgba(var(--mx-rgb),.18);
+  color:#eaf7fc;
+}
+
+@media(max-width:900px){
+  .research-v2.profile-field-v3 .matrix-intro-copy{max-width:100%}
+  .research-v2.profile-field-v3 .matrix-intro .matrix-radar-visual{height:132px}
+  .research-v2.profile-field-v3 .mx-filters-tray{padding:3px 11px}
+  .research-v2.profile-field-v3 .mx-frow{
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    padding:10px 0;
+  }
+  .research-v2.profile-field-v3 .mx-flabel{justify-content:flex-start;width:fit-content}
+}
+/* ===== V26 · RADAR SETORIAL EM LEITURA ÚNICA ===== */
+.research-v2.profile-field-v3 .radar-unified-layout{
+  display:grid;
+  grid-template-columns:minmax(520px,.92fr) minmax(620px,1.08fr);
+  min-height:338px;
+  border-top:1px solid rgba(148,163,184,.11);
+  background:rgba(3,8,13,.24);
+}
+.research-v2.profile-field-v3 .radar-filter-column{
+  min-width:0;
+  padding:20px 20px 22px;
+  border-right:1px solid color-mix(in srgb,var(--active-sector,#43d7e8) 16%,rgba(148,163,184,.10));
+  background:linear-gradient(145deg,rgba(67,215,232,.025),transparent 44%);
+}
+.research-v2.profile-field-v3 .radar-column-heading{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:18px;
+  margin-bottom:14px;
+  padding:0 4px;
+}
+.research-v2.profile-field-v3 .radar-column-eyebrow{
+  display:block;
+  color:var(--rm-cyan);
+  font:850 .65rem/1 var(--mono);
+  letter-spacing:.14em;
+  text-transform:uppercase;
+}
+.research-v2.profile-field-v3 .radar-column-heading h3{
+  margin:7px 0 0;
+  color:var(--rm-text);
+  font-size:1.08rem;
+  font-weight:860;
+  letter-spacing:-.025em;
+}
+.research-v2.profile-field-v3 .radar-column-heading p{
+  max-width:310px;
+  margin:0;
+  color:#8293a5;
+  font-size:.76rem;
+  font-weight:620;
+  line-height:1.42;
+  text-align:right;
+}
+.research-v2.profile-field-v3 .radar-filter-column .radar-sector-selector{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  align-content:start;
+  gap:8px;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.research-v2.profile-field-v3 .radar-filter-column .radar-sector-chip{
+  min-height:44px;
+  padding:8px 10px;
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-detail{
+  display:block;
+  min-width:0;
+  min-height:0;
+  border:0;
+  background:
+    radial-gradient(circle at 94% 4%,color-mix(in srgb,var(--active-sector) 8%,transparent),transparent 30%),
+    rgba(5,11,17,.34);
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-detail-main{
+  height:100%;
+  padding:20px 22px 22px;
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-detail-heading{
+  align-items:center;
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-metrics{
+  margin-top:16px;
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-metric{
+  min-height:86px;
+  padding:13px 14px;
+}
+.research-v2.profile-field-v3 .radar-unified-layout .radar-distribution{
+  margin-top:12px;
+}
+/* Destaque relativo foi removido desta composição. */
+.research-v2.profile-field-v3 .radar-highlight{display:none!important}
+
+@media(max-width:1500px){
+  .research-v2.profile-field-v3 .radar-unified-layout{
+    grid-template-columns:minmax(470px,.88fr) minmax(560px,1.12fr);
+  }
+  .research-v2.profile-field-v3 .radar-filter-column .radar-sector-selector{
+    grid-template-columns:repeat(auto-fit,minmax(132px,1fr));
+  }
+  .research-v2.profile-field-v3 .radar-column-heading p{display:none}
+}
+@media(max-width:1120px){
+  .research-v2.profile-field-v3 .radar-unified-layout{grid-template-columns:1fr}
+  .research-v2.profile-field-v3 .radar-filter-column{
+    border-right:0;
+    border-bottom:1px solid rgba(148,163,184,.11);
+  }
+  .research-v2.profile-field-v3 .radar-filter-column .radar-sector-selector{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
+@media(max-width:760px){
+  .research-v2.profile-field-v3 .radar-filter-column{padding:16px 14px 18px}
+  .research-v2.profile-field-v3 .radar-column-heading{align-items:flex-start}
+  /* Regua de setores no telefone: era flex + overflow-x com chip de 180px fixos,
+     o que dava ~3000px de rolagem horizontal para os 16 setores (auditoria de
+     2026-07-25). Vira grade de 2 colunas: todos os setores ficam alcancaveis sem
+     swipe. Esta regra vive aqui, e nao no matrix_radar.css, porque o seletor com
+     .radar-filter-column tem especificidade maior e este arquivo carrega depois. */
+  .research-v2.profile-field-v3 .radar-filter-column .radar-sector-selector{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    overflow-x:visible;
+    gap:7px;
+    padding:1px 0 7px;
+  }
+  .research-v2.profile-field-v3 .radar-filter-column .radar-sector-selector::-webkit-scrollbar{display:none}
+  .research-v2.profile-field-v3 .radar-filter-column .radar-sector-chip{flex:initial;min-width:0}
+  .research-v2.profile-field-v3 .radar-unified-layout .radar-detail-main{padding:17px 14px 18px}
+  .research-v2.profile-field-v3 .radar-unified-layout .radar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .research-v2.profile-field-v3 .radar-zone-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+
+
+
+/* Financial Monitor — visualização independente */
+body.fm{
+  --edge:clamp(16px,3vw,40px);
+  --content-width:min(calc(100% - clamp(36px,5.3vw,88px)),1920px);
+  --obs:#091119;
+  --thin:rgba(155,187,216,.13)
+}
+@media(max-width:640px){
+  body.fm{--content-width:calc(100% - 28px)}
+}
+body.fm .brand-chart{color:var(--rm-cyan);flex:none}
+body.fm.research-v2 .topbar{padding:12px var(--edge);min-height:64px;gap:22px}
+body.fm .search-icon{color:var(--rm-cyan)}
+body.fm #overview{width:var(--content-width);margin:0 auto;padding-inline:0}
+
+
+body.fm:is(.data-contract-open,.backtest-open) .overview-section-heading{display:none!important}
+body.fm .radar-sector-chip .radar-chip-label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3;overflow-wrap:anywhere;display:block}
+body.fm .radar-zone-bar{display:flex}
+body.fm .radar-zone-bar>span{display:block;min-width:2px;height:100%}
+body.fm .filter-strip.mx-filters-tray{padding:4px 14px;margin:0;gap:0;position:relative;top:auto}
+body.fm .filter-strip .filter-group{padding:9px 0;gap:7px;align-items:center;display:flex;flex-wrap:wrap;border-bottom:1px solid var(--thin)}
+body.fm .filter-strip .filter-group:last-child{border:0}
+body.fm .filter-strip .filter-group>label{padding:8px 5px;flex:0 0 84px;min-width:0;text-align:center;color:var(--mark);font:800 11px/1.1 var(--mono);letter-spacing:.07em;text-transform:uppercase;background:linear-gradient(color-mix(in srgb,var(--mark) 12%,transparent),transparent);box-shadow:inset 0 1px var(--mark);border-radius:6px;margin:0 8px 0 0}
+body.fm .signal-filter{--mark:#8ab5ff}
+body.fm .zone-filter{--mark:#fc8786}
+body.fm .cagr-filter{--mark:#56dfa9}
+body.fm .market-filter{--mark:#5ed6e8}
+/* A paleta da matriz alimenta o texto, o ponto, o fundo e o contador do seletor. */
+body.fm .filter-strip{--mx-rgb:67,215,232}
+body.fm .filter-strip .fbtn{white-space:nowrap}
+body.fm .filter-strip :is(.cagr-filter,[data-filter="UltraBuy"],[data-setup]){--mx-rgb:53,208,143}
+body.fm .filter-strip [data-filter="Buy"]{--mx-rgb:78,215,164}
+body.fm .filter-strip :is([data-filter="Sell"],[data-ddzone="p95"]){--mx-rgb:240,111,104}
+body.fm .filter-strip :is([data-filter="Neutral"],[data-ddzone="p75"]){--mx-rgb:111,168,255}
+body.fm .filter-strip :is([data-ddzone="p90"],#favoritesOnly){--mx-rgb:241,188,75}
+body.fm .filter-strip .market-filter .fbtn:not(.active):not(:hover){color:#a9b8c6}
+body.fm .mx-filters .filter-strip .has-selection .fbtn.is-muted{opacity:.68;filter:none}
+body.fm .mx-filters .filter-strip .has-selection .fbtn.is-muted:is(:hover,:focus-visible){opacity:1}
+body.fm #mxFilterReset[hidden]{display:none!important}
+body.fm .filter-strip .setup-set{padding-left:14px;margin:0 2px 0 8px;border-left:1px solid var(--thin)}
+body.fm .panel-summary{gap:16px;display:flex;flex-wrap:wrap;align-items:center;margin:22px 0 12px}
+body.fm .panel-summary h3{display:flex;align-items:center;gap:10px;font-size:1.03rem;letter-spacing:-.025em;color:var(--rm-text)}
+body.fm .market-n{font:700 11px var(--mono);padding:4px 8px;background:#43d7e811;border:1px solid #43d7e82b;border-radius:7px;color:var(--rm-cyan)}
+body.fm .t-assets{min-width:1280px!important;table-layout:fixed;border-collapse:separate;border-spacing:0}
+body.fm .table-wrap{background:linear-gradient(115deg,#0d1821ae,#0a1018b0);border:1px solid var(--thin);overflow:auto;scrollbar-color:#274756 #0a1118}
+body.fm .t-assets tr.fm-group th{position:static;width:auto!important;padding:10px 0!important;text-align:center!important;text-transform:uppercase;letter-spacing:.095em;font:800 .65rem/1.1 var(--mono);color:var(--band);background:linear-gradient(color-mix(in srgb,var(--band) 12%,var(--obs)),var(--obs));border-top:2px solid var(--band);border-right:1px solid var(--thin);box-shadow:none}
+body.fm .t-assets .fm-col th,body.fm .t-assets .asset-row td{padding-inline:5px!important;width:auto!important;min-width:0!important;text-align:center!important;box-sizing:border-box}
+body.fm .t-assets .fm-col th{font-size:11px;height:43px;letter-spacing:0;color:#b9c8dc;background:#0b131e}
+body.fm .t-assets .fm-col th:is(:hover,.asc,.desc){color:var(--rm-cyan)}
+body.fm .t-assets .asset-row td{height:55px;font-size:.79rem;border-bottom:1px solid #88bbdd11}
+body.fm .t-assets .asset-row td:is(.col-tk,.col-name,.col-sector),body.fm .t-assets .fm-col th:nth-child(-n+3){text-align:left!important}
+body.fm .t-assets .asset-row td:first-child,body.fm .t-assets .fm-col th:first-child{padding-left:9px!important;background:var(--obs);position:sticky;left:0}
+body.fm .t-assets .asset-row td:first-child{z-index:1}
+body.fm .t-assets .col-sector .sec-tag{display:inline-flex;max-width:100%;align-items:center;gap:6px;margin:0;padding:0;background:none;border:none;font-size:11px;color:var(--rm-muted)}
+body.fm .t-assets .sec-tag i{width:6px;height:6px;flex:none;border-radius:50%;background:var(--sc);box-shadow:0 0 7px var(--sc)}
+body.fm .t-assets .sec-tag span{overflow:hidden;text-overflow:ellipsis}
+body.fm .t-assets .asset-row :is(.dd-ico,.bt-ico){display:inline-grid;place-items:center;width:31px;height:31px;border-radius:8px;vertical-align:middle}
+body.fm .t-assets .asset-row .bt-ico{background:#ac91fe0c;color:#b396ff;border-color:#a68bfa42}
+body.fm .t-assets .asset-row .signal-badge{padding:5px 7px;font-size:.62rem;min-width:0;letter-spacing:.02em}
+body.fm .t-assets .asset-row td.col-vol .vol-badge{padding:4px 5px!important;min-width:0!important;width:min(100%,94px);font-size:10px;gap:4px}
+body.fm .t-assets .asset-row .rsi-meter{margin:auto}
+body.fm .t-assets .asset-row .dd-pill{min-width:0}
+body.fm .t-assets .asset-row .tk-badge{font-size:11.5px}
+body.fm :is(button,a,[tabindex]):focus-visible{outline:2px solid var(--rm-cyan);outline-offset:-2px}
+@media(max-width:900px){
+body.fm .topbar{flex-wrap:wrap;justify-content:space-between}
+body.fm.research-v2 .topbar{gap:10px;padding:10px 16px}
+body.fm .topbar .search-wrap{order:3;flex:1 0 100%;max-width:none}
+body.fm .topbar .topbar-meta{width:auto;margin:0;padding:2px 4px;background:none;border:none}
+body.fm .topbar .topbar-meta>span{display:none}
+body.fm .v2nav{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-inline:14px}
+body.fm .v2nav-link{white-space:nowrap;flex:none}
+body.fm .filter-strip .filter-group{gap:5px}
+body.fm .filter-strip .filter-group>label{flex-basis:100%;box-shadow:none;text-align:left;background:none;padding:5px 0}
+body.fm .filter-strip .setup-set{padding:0;margin:4px 0;border:none;flex-wrap:wrap}
+body.fm .filter-strip .cagr-set{display:flex;flex-wrap:wrap}
+body.fm .filter-strip .fbtn{font-size:.71rem;padding:6px 8px}
+body.fm .filter-strip .cagr-sets{width:100%;min-width:0}
+body.fm .filter-strip.mx-filters-tray{padding:4px 9px}
+body.fm .panel-summary{gap:8px}
+body.fm .panel-summary h3{width:100%}
+body.fm .t-assets .asset-row :is(.dd-ico,.bt-ico){width:40px;height:40px}
+}
+@media(max-width:600px){
+body.fm .brand-name{font-size:.89rem}
+body.fm .topbar .topbar-meta time{font:600 9.5px var(--mono)}
+body.fm .topbar .topbar-brand{min-width:0;gap:6px}
+body.fm .brand-chart{width:22px}
+
+body.fm .filter-strip .setup-set-tag{display:none}
+body.fm .filter-strip .cagr-set-tag{width:100%}
+}
+
+@media(prefers-reduced-motion:reduce){body.fm *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* A mesma largura útil para os cartões, tabelas e relatórios. */
+body.fm.research-v2.profile-field-v3 > :is(.kpi-strip,.desk-highlights,.main,.footer,.backtest-board,.data-contract-board){
+  width:var(--content-width);
+  max-width:none;
+  margin-inline:auto;
+  padding-inline:0;
+}
+body.fm.research-v2.profile-field-v3 > :is(.topbar,.v2nav){padding-inline:var(--edge)}
+body.fm.research-v2.profile-field-v3 > .overview-section-heading{width:var(--content-width)}
+body.fm.research-v2.profile-field-v3 > .overview-section-heading{padding-inline:0}
+
+body.fm .radar-sector-chip .radar-chip-label{overflow-wrap:normal;hyphens:auto}
+@media(min-width:1101px) and (max-width:1660px){body.fm #radarSectorSelector{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:700px){
+body.fm #matrix .mx-filters-head{flex-wrap:wrap;gap:6px}
+body.fm .filter-strip .fbtn{min-height:34px}
+}
+@media (max-width:480px){
+
+
+
+}
+body.fm.theme-light .brand-name,body.fm.theme-light .topbar-meta time,body.fm.theme-light .topbar-meta span{color:#16354b}
+body.fm.theme-light .v2nav-link{color:#096072;background:#e2f3fa}
+body.fm.theme-light .v2nav-link.active{background:#0e5064;color:#fff}
+body.fm.theme-light :is(.topbar-meta,.search-input){border-color:#c2d4e1}
+body.fm.theme-light .overview-section-heading :is(h2,p,span),body.fm.theme-light .panel-summary h3,body.fm.theme-light .market-n{color:#123f53!important}
+body.fm.theme-light .highlight-card,body.fm.theme-light .sector-radar,body.fm.theme-light #matrix,body.fm.theme-light .table-wrap{background-color:#0a121c!important}
+body.fm.theme-light :is(.overview-section-heading .overview-heading-meta,.panel-summary .ps-item){background:#10212c}
+body.fm.theme-light :is(.highlight-card,.sector-radar,#matrix,.table-wrap,.dd-card){--rm-text:#f1f6fa;--rm-dim:#879ab0;--rm-muted:#adbed2;--rm-surface:#0d1620;--rm-surface-2:#101b27;--rm-line:rgba(143,168,194,.2);--rm-cyan:#43d7e8;--rm-green:#36dca0;--rm-blue:#88afff;--rm-yellow:#ffc559;--rm-red:#ff7084;color:var(--rm-text)}
+body.fm.theme-light .t-assets .asset-row td,body.fm.theme-light .t-assets .th-sort{background-color:#091119;color:var(--rm-text)}
+body.fm.theme-light .t-assets .asset-row td .tk-badge{color:#fff;background-color:#162330}
+
+body.fm.theme-light .v2nav .v2nav-link.active{background:#0e5064!important;color:#fff!important}
+body.fm.theme-light .t-assets .dd-pill{background:color-mix(in srgb,currentColor 9%,transparent)!important}
+body.fm .t-assets .col-sig .signal-badge:has(.mgate){padding-inline:4px;gap:3px}
+body.fm .t-assets .col-sig .mgate{padding:2px;font-size:.5rem;margin-left:1px}
+body.fm .t-assets .asset-row .rsi-meter{width:100%;max-width:58px}
+body.fm .table-wrap{scrollbar-width:thin}
+@media(max-width:1480px){
+body.fm .t-assets .asset-row td:first-child,body.fm .t-assets .fm-col th:first-child{padding-left:6px!important}
+body.fm .t-assets .asset-row .tk-badge{font-size:11px}
+body.fm .t-assets .asset-row .signal-badge{font-size:9.5px}
+body.fm .t-assets .asset-row .dd-pill{padding-inline:6px}
+body.fm .t-assets .fm-col th{font-size:10.5px}
+body.fm .t-assets .asset-row td.col-vol .vol-badge{font-size:9.5px}
+}
+
+body.fm .t-assets .asset-row .rsi-meter,body.fm .t-assets .asset-row .rsi-track{min-width:0!important;width:100%!important;max-width:56px!important}
+
+/* Match the overview palette while keeping the five original metrics. */
+body.fm #overview .market-read{
+  border-color:rgba(67,215,232,.2);
+  border-radius:12px;
+  background:linear-gradient(145deg,rgba(67,215,232,.075),transparent 46%),
+    linear-gradient(180deg,rgba(255,255,255,.02),transparent),rgba(4,10,16,.78);
+  box-shadow:0 22px 52px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.025);
+}
+body.fm #overview .market-read::before{display:none}
+body.fm #overview .market-read h2{color:#43d7e8}
+body.fm #overview .market-read .mix-row:nth-of-type(2) :is(.signal-badge,.mix-bar span){--rm-green:#67d8b0}
+body.fm.research-v2 .kpi-strip{gap:10px;counter-reset:metric}
+body.fm .kpi-strip .overview-kpi{
+  counter-increment:metric;
+  border-radius:12px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.025);
+}
+body.fm .overview-kpi::before{
+  content:"";
+  position:absolute;
+  inset:0 48% auto 16px;
+  height:1px;
+  background:linear-gradient(90deg,var(--ka),transparent);
+  opacity:.75;
+}
+body.fm .overview-kpi::after{
+  content:counter(metric,decimal-leading-zero);
+  position:absolute;
+  top:13px;right:14px;
+  font:900 1.02rem var(--mono);
+  color:rgba(148,163,184,.11);
+  pointer-events:none;
+}
+body.fm .overview-kpi .kpi-num{color:var(--ka);letter-spacing:-.06em}
+body.fm .overview-kpi .kpi-label{font-weight:820;margin-top:8px}
+body.fm .overview-kpi .kpi-delta{margin-top:9px}
+body.fm .overview-kpi .d-ctx{color:#56697d}
+body.fm .kpi-strip .overview-kpi:hover{
+  border-color:rgba(var(--ka-rgb),.28);
+  background:radial-gradient(circle at 100% 0,rgba(var(--ka-rgb),.12),transparent 44%),
+    linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012)),rgba(8,14,21,.88);
+  transform:translateY(-2px);
+}
+body.fm.theme-light #overview .brief-copy h1{background-image:linear-gradient(135deg,#102d41 22%,#36536b 78%)}
+body.fm.theme-light #overview .brief-copy p{color:#425970}
+body.fm.theme-light #overview .brief-copy .eyebrow{color:#07667a}
+body.fm.theme-light :is(#overview .market-read,.kpi-strip .overview-kpi){
+  --rm-text:#e8edf5;--rm-muted:#94a2b8;--rm-cyan:#26d0e8;--rm-green:#2ee6a6;
+  --rm-blue:#7aa2ff;--rm-red:#ff6472;background-color:#09131e;
+}
+body.fm .kpi-strip{padding-block:0;overflow:visible}
+body.fm .kpi-strip .kpi-cell{min-width:0}
+@media(max-width:900px){
+  body.fm .kpi-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  body.fm #overview{padding-block:24px;gap:20px}
+}
+@media(max-width:600px){
+  body.fm .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.fm .kpi-strip .kpi-cell:first-child{grid-column:1/-1}
+  body.fm .kpi-strip .kpi-cell{padding:14px}
+  body.fm .kpi-strip .kpi-delta{font-size:.61rem}
+  body.fm #overview .market-read{padding:16px}
+  body.fm #overview .mix-row{grid-template-columns:94px minmax(0,1fr) 35px}
+  body.fm .topbar .brand-name{font-size:.81rem}
+  body.fm .topbar .brand-chart{width:20px}
+}
+@media(max-width:480px){
+  body.fm .brand-name .brand-suffix{display:none}
+  body.fm .topbar .topbar-meta{margin-left:auto}
+}
+"""
+
+
 def fetch_rsi_data() -> pd.DataFrame:
     """Fetch weekly/monthly RSI for all assets and return a DataFrame."""
     return collect_rsi_data(remove_crypto_suffix=True)
@@ -4904,7 +7340,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
             if sym in rebuilt:
                 entry["adjustment"] = entry["adjustment"].replace("Auto-adjusted", "Rebuilt adjusted")
             if sym in fixed:
-                entry["adjustment"] += " + ratio fix"
+                # ratio_breaks rescale the price; history_start alone only drops unreliable early bars
+                entry["adjustment"] += " + ratio fix" if fixed[sym].get("ratio_breaks") else " + start trim"
             if live_src:
                 entry["live_src"] = live_src
             # The table's Drawdown_Pct is intentionally a rolling five-year
@@ -4922,38 +7359,6 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     return data
 
 
-def fetch_onchain_data() -> Dict:
-    """Fetch on-chain MVRV for BTC and ETH."""
-    data = {}
-    for coin, classifier in [("BTC", classify_mvrv_btc), ("ETH", classify_mvrv_eth)]:
-        try:
-            price, realized, mvrv, cap, sply = coinmetrics_price_realized_mvrv(
-                coin.lower(),
-                verify_ssl=False,
-            )
-            cls = classifier(mvrv)
-            data[coin] = {
-                "price": price,
-                "realized": realized,
-                "mvrv": mvrv,
-                "cap": cap,
-                "supply": sply,
-                "pct_above": (mvrv - 1.0) * 100.0,
-                "zone": cls["zone"],
-                "opportunity": cls["opportunity"],
-                "risk": cls["risk"],
-                "action": cls["action"],
-            }
-        except Exception as e:
-            print(f"  [WARN] On-chain {coin}: {e}")
-            data[coin] = None
-
-    # Fear & Greed Index (não bloqueia caso a API falhe → None).
-    data["FNG"] = fear_greed_index(verify_ssl=False)
-
-    return data
-
-
 # ==============================================================
 # HTML GENERATION — V2 Professional Financial Terminal
 # ==============================================================
@@ -4963,32 +7368,6 @@ def _signal_class(signal: str) -> str:
 
 def _signal_label(signal: str) -> str:
     return {"UltraBuy": "ULTRA BUY", "Buy": "BUY", "Neutral": "NEUTRAL", "Sell": "OVERBOUGHT"}.get(signal, signal)
-
-
-def _zone_class(zone: str) -> str:
-    z = zone.lower()
-    if any(w in z for w in ("capitulation", "historic", "deep value", "buy")):
-        return "zone-buy"
-    if any(w in z for w in ("value", "fair", "neutral")):
-        return "zone-neutral"
-    if any(w in z for w in ("premium", "high risk", "overheated")):
-        return "zone-warn"
-    if any(w in z for w in ("euphoria", "top")):
-        return "zone-danger"
-    return "zone-neutral"
-
-
-def _risk_class(risk: str) -> str:
-    r = (risk or "").lower().replace(" ", "")
-    if "medium/high" in r or ("medium" in r and "high" in r):
-        return "risk-medium-high"
-    if "high" in r:
-        return "risk-high"
-    if "medium" in r:
-        return "risk-medium"
-    if "low" in r:
-        return "risk-low"
-    return "risk-neutral"
 
 
 def _format_price(val: float) -> str:
@@ -5031,7 +7410,7 @@ def _dd_zone(st: dict) -> Tuple[str, int]:
     Compares ``cd`` (current drawdown from the all-time high) with the P75/P90/P95
     lines of the same history, as drawn in the drawdown modal; mixing in the
     table's five-year DD would compare against a different peak. Rank sorts the
-    deepest zone first, like the DD 5A column: P95=-3, P90=-2, P75=-1, none=0.
+    deepest zone first, like the DD 5Y column: P95=-3, P90=-2, P75=-1, none=0.
     """
     cd = st.get("cd")
     if cd is None:
@@ -5041,231 +7420,6 @@ def _dd_zone(st: dict) -> Tuple[str, int]:
         if threshold is not None and threshold < 0 and cd <= threshold:
             return label, rank
     return "", 0
-
-
-# Monotonic id so each gauge's <linearGradient> gets a unique document id.
-_gauge_gid = 0
-
-
-def _gauge_svg(pct, value_text, color, grad_stops, ticks_pct, lab_min, lab_max, gid) -> str:
-    """Semicircular gauge: gradient track, zone-threshold ticks, min/max labels,
-    and a value arc that animates in via CSS (see ``.g-arc`` in RESEARCH_V3_CSS)."""
-    pct = max(0.0, min(100.0, float(pct)))
-
-    ticks = ""
-    for tp in ticks_pct:
-        a = math.pi * (1 + tp / 100.0)
-        x1, y1 = 60 + 44 * math.cos(a), 60 + 44 * math.sin(a)
-        x2, y2 = 60 + 56 * math.cos(a), 60 + 56 * math.sin(a)
-        ticks += (f'<line class="g-tick" x1="{x1:.1f}" y1="{y1:.1f}" '
-                  f'x2="{x2:.1f}" y2="{y2:.1f}" stroke-width="2.5"/>')
-
-    last = len(grad_stops) - 1
-    stops = "".join(
-        f'<stop offset="{round(i / last * 100)}%" stop-color="{c}"/>'
-        for i, c in enumerate(grad_stops)
-    )
-
-    return f'''<svg viewBox="0 0 120 80" class="gauge-svg" role="img">
-      <defs><linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="0">{stops}</linearGradient></defs>
-      <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="url(#{gid})" stroke-opacity=".22" stroke-width="8" stroke-linecap="round"/>
-      <path class="g-arc" style="--arc:{pct:.1f}" d="M 10 60 A 50 50 0 0 1 110 60" pathLength="100" fill="none" stroke="{color}" stroke-width="8" stroke-linecap="round"/>
-      {ticks}
-      <text x="60" y="54" text-anchor="middle" fill="{color}" font-size="15" font-weight="800" class="g-val">{value_text}</text>
-      <text x="12" y="76" text-anchor="middle" class="g-lab" font-size="7">{lab_min}</text>
-      <text x="108" y="76" text-anchor="middle" class="g-lab" font-size="7">{lab_max}</text>
-    </svg>'''
-
-
-def _mvrv_gauge_svg(mvrv: float, coin: str) -> str:
-    """SVG semicircular gauge for MVRV (green = undervalued, red = overvalued)."""
-    global _gauge_gid
-    lo, hi = (0.5, 3.5) if coin == "BTC" else (0.4, 2.7)
-    pct = max(0.0, min(100.0, (mvrv - lo) / (hi - lo) * 100))
-    if pct < 25:
-        color = "#35d08f"
-    elif pct < 50:
-        color = "#33c6b7"
-    elif pct < 75:
-        color = "#f1bc4b"
-    else:
-        color = "#f06f68"
-    _gauge_gid += 1
-    return _gauge_svg(
-        pct, f"{mvrv:.3f}", color,
-        ["#35d08f", "#33c6b7", "#f1bc4b", "#f06f68"],
-        [25, 50, 75], f"{lo:g}", f"{hi:g}", f"g{_gauge_gid}",
-    )
-
-
-def _build_onchain_card(coin: str, data: Dict) -> str:
-    if data is None:
-        return f'''
-        <div class="oc-card oc-unavailable">
-          <div class="oc-card-head"><span class="oc-icon">{"₿" if coin == "BTC" else "Ξ"}</span><span class="oc-title">{coin}</span></div>
-          <p class="oc-na">Data unavailable — retry outside the corporate network</p>
-        </div>'''
-
-    zone_cls = _zone_class(data["zone"])
-    risk_cls = _risk_class(data["risk"])
-    gauge = _mvrv_gauge_svg(data["mvrv"], coin)
-    pct_sign = "+" if data["pct_above"] >= 0 else ""
-    pct_cls = "pos" if data["pct_above"] >= 0 else "neg"
-
-    return f'''
-    <div class="oc-card">
-      <div class="oc-card-head">
-        <span class="oc-icon">{"₿" if coin == "BTC" else "Ξ"}</span>
-        <span class="oc-title">{coin}</span>
-        <span class="badge-zone {zone_cls}">{escape(data["zone"])}</span>
-      </div>
-      <div class="oc-body">
-        <div class="oc-gauge">{gauge}</div>
-        <div class="oc-metrics">
-          <div class="oc-row"><span class="oc-k">Price</span><span class="oc-v">${_format_price(data["price"])}</span></div>
-          <div class="oc-row"><span class="oc-k">Realized</span><span class="oc-v">${_format_price(data["realized"])}</span></div>
-          <div class="oc-row"><span class="oc-k">MVRV</span><span class="oc-v oc-highlight">{data["mvrv"]:.4f}</span></div>
-          <div class="oc-row"><span class="oc-k">vs Realized</span><span class="oc-v {pct_cls}">{pct_sign}{data["pct_above"]:.1f}%</span></div>
-        </div>
-      </div>
-      <div class="oc-footer">
-        <span class="oc-action-label">Action:</span>
-        <span class="oc-action-val">{escape(data["action"])}</span>
-        <span class="oc-risk-pill {risk_cls}">Risk: {escape(data["risk"])}</span>
-      </div>
-    </div>'''
-
-
-def _fng_gauge_svg(value) -> str:
-    """SVG semicircular gauge for the Fear & Greed Index (red = fear, green = greed)."""
-    global _gauge_gid
-    if value is None:
-        return '''<svg viewBox="0 0 120 80" class="gauge-svg" role="img">
-      <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="#2c3650" stroke-width="8" stroke-linecap="round"/>
-      <text x="60" y="54" text-anchor="middle" fill="#64748b" font-size="15" font-weight="800" class="g-val">-</text>
-    </svg>'''
-
-    v = max(0, min(100, int(value)))
-    if v < 25:
-        color = "#f06f68"
-    elif v < 46:
-        color = "#ff7a45"
-    elif v < 55:
-        color = "#f1bc4b"
-    elif v < 76:
-        color = "#35d08f"
-    else:
-        color = "#4ade80"
-
-    _gauge_gid += 1
-    return _gauge_svg(
-        float(v), str(v), color,
-        ["#f06f68", "#ff7a45", "#f1bc4b", "#35d08f", "#4ade80"],
-        [25, 46, 55, 76], "0", "100", f"g{_gauge_gid}",
-    )
-
-
-def _fng_class(value, classification: str) -> str:
-    c = (classification or "").lower()
-    if "extreme fear" in c:
-        return "fg-extreme-fear"
-    if "extreme greed" in c:
-        return "fg-extreme-greed"
-    if "fear" in c:
-        return "fg-fear"
-    if "greed" in c:
-        return "fg-greed"
-    if "neutral" in c:
-        return "fg-neutral"
-    # Fallback por valor caso a classificação venha vazia.
-    if value is None:
-        return "fg-neutral"
-    v = int(value)
-    if v < 25:
-        return "fg-extreme-fear"
-    if v < 46:
-        return "fg-fear"
-    if v < 55:
-        return "fg-neutral"
-    if v < 76:
-        return "fg-greed"
-    return "fg-extreme-greed"
-
-
-def _fng_signal(value) -> str:
-    if value is None:
-        return "-"
-    v = int(value)
-    if v < 25:
-        return "Contrarian accumulation zone"
-    if v < 46:
-        return "Cautious accumulation"
-    if v < 55:
-        return "Balanced sentiment"
-    if v < 76:
-        return "Momentum — stay alert"
-    return "Distribution / take profit"
-
-
-def _build_fng_card(data) -> str:
-    """Fear & Greed card. Falls back to '-' placeholders when unavailable."""
-    if not data:
-        return f'''
-    <div class="oc-card fg-card">
-      <div class="oc-card-head">
-        <span class="oc-icon">&#9878;</span>
-        <span class="oc-title">Fear &amp; Greed</span>
-        <span class="badge-zone fg-neutral">-</span>
-      </div>
-      <div class="oc-body">
-        <div class="oc-gauge">{_fng_gauge_svg(None)}</div>
-        <div class="oc-metrics">
-          <div class="oc-row"><span class="oc-k">Index</span><span class="oc-v oc-highlight">-</span></div>
-          <div class="oc-row"><span class="oc-k">Classification</span><span class="oc-v">-</span></div>
-          <div class="oc-row"><span class="oc-k">7D Avg</span><span class="oc-v">-</span></div>
-          <div class="oc-row"><span class="oc-k">Trend</span><span class="oc-v">-</span></div>
-        </div>
-      </div>
-      <div class="oc-footer">
-        <span class="oc-action-label">Signal:</span>
-        <span class="oc-action-val">-</span>
-      </div>
-    </div>'''
-
-    value = int(data["value"])
-    classification = str(data.get("classification", ""))
-    avg_7d = data.get("avg_7d", "-")
-    delta = int(data.get("delta_7d", 0))
-    fg_cls = _fng_class(value, classification)
-
-    if delta > 0:
-        trend_html = f'<span class="oc-v pos">&#9650; +{delta} vs last week</span>'
-    elif delta < 0:
-        trend_html = f'<span class="oc-v neg">&#9660; {delta} vs last week</span>'
-    else:
-        trend_html = '<span class="oc-v">&#8594; flat vs last week</span>'
-
-    return f'''
-    <div class="oc-card fg-card">
-      <div class="oc-card-head">
-        <span class="oc-icon">&#9878;</span>
-        <span class="oc-title">Fear &amp; Greed</span>
-        <span class="badge-zone {fg_cls}">{escape(classification.upper()) if classification else "-"}</span>
-      </div>
-      <div class="oc-body">
-        <div class="oc-gauge">{_fng_gauge_svg(value)}</div>
-        <div class="oc-metrics">
-          <div class="oc-row"><span class="oc-k">Index</span><span class="oc-v oc-highlight">{value} / 100</span></div>
-          <div class="oc-row"><span class="oc-k">Classification</span><span class="oc-v">{escape(classification) if classification else "-"}</span></div>
-          <div class="oc-row"><span class="oc-k">7D Avg</span><span class="oc-v">{avg_7d}</span></div>
-          <div class="oc-row"><span class="oc-k">Trend</span>{trend_html}</div>
-        </div>
-      </div>
-      <div class="oc-footer">
-        <span class="oc-action-label">Signal:</span>
-        <span class="oc-action-val">{escape(_fng_signal(value))}</span>
-      </div>
-    </div>'''
 
 
 def _market_title(market: object) -> str:
@@ -5337,7 +7491,11 @@ def _build_executive_rankings(df: pd.DataFrame) -> str:
     risk = risk.sort_values("__rank").head(5).drop(columns="__rank")
 
     return f'''
-<section class="desk-highlights" aria-label="Executive rankings">
+<div class="overview-section-heading overview-rank-heading">
+<div><span>RANKINGS</span><h2>Opportunities and risks</h2><p>The five highest-ranked assets on each side, with weekly RSI, monthly RSI, and five-year drawdown.</p></div>
+<div class="overview-heading-meta"><i></i> Top 5 per group</div>
+</div>
+<section class="desk-highlights overview-rankings" aria-label="Executive rankings">
   <article class="highlight-card opportunities">
     <div class="highlight-head">
       <h2>Top Opportunities</h2>
@@ -5375,12 +7533,12 @@ def _rsi_zone(v: int) -> str:
 def _rsi_meter(v) -> str:
     """RSI value + a 0-100 position track with 30/70 markers and a zone-colored dot.
 
-    Renders a neutral 'n/a' pill when the RSI is missing (NaN) — e.g. a recently
+    Renders a neutral dash pill when the RSI is missing (NaN) — e.g. a recently
     listed asset without enough months yet for the monthly reading."""
     if v is None or pd.isna(v):
         return (
             '<span class="rsi-meter" data-zone="na">'
-            '<span class="rsi-pill" data-zone="na" title="Not enough history">n/a</span>'
+            '<span class="rsi-pill" data-zone="na" title="Not enough history">—</span>'
             '<span class="rsi-track"><span class="rsi-tick" style="left:30%"></span>'
             '<span class="rsi-tick" style="left:70%"></span></span></span>'
         )
@@ -5451,30 +7609,33 @@ def _volume_badge(vol_high: object, vol_ratio: object) -> str:
     return f'<span class="vol-badge vol-low">▼ Low <small>{ratio_txt}</small></span>'
 
 
-# Industry-sector presentation metadata: icon + accent color per sector.
+# Industry-sector accent color, shared by the Sector Radar chips and the matrix's sector tags.
 SECTOR_META = {
-    "Technology":      ("💻", "#43d7e8"),
-    "Semiconductors":  ("🔬", "#6fa8ff"),
-    "Financials":      ("🏦", "#35d08f"),
-    "Healthcare":      ("🩺", "#f472b6"),
-    "Consumer":        ("🛒", "#f1bc4b"),
-    "Industrials":     ("⚙️", "#a78bfa"),
-    "Energy":          ("🛢️", "#ff8a5c"),
-    "Utilities":       ("⚡", "#facc15"),
-    "Materials":       ("🪨", "#94a3b8"),
-    "Telecom & Media": ("📡", "#22d3ee"),
-    "Agribusiness":    ("🌾", "#84cc16"),
-    "Real Estate":     ("🏢", "#e879a0"),
+    "Technology":      "#43d7e8",
+    "Semiconductors":  "#6fa8ff",
+    "Financials":      "#35d08f",
+    "Healthcare":      "#f472b6",
+    "Consumer":        "#f1bc4b",
+    "Industrials":     "#a78bfa",
+    "Energy":          "#ff8a5c",
+    "Utilities":       "#facc15",
+    "Materials":       "#94a3b8",
+    "Telecom & Media": "#22d3ee",
+    "Agribusiness":    "#84cc16",
+    "Real Estate":     "#e879a0",
 }
+SECTOR_DEFAULT_COLOR = "#94a3b8"
+SECTOR_ALL_COLOR = "#43d7e8"
 
 
 def _sector_badge(industria: str) -> str:
-    """Compact inline sector pill for the Name cell (equities only)."""
+    """Sector tag for the matrix's Sector cell (equities only): a colored dot and the name."""
     if not industria:
         return ""
-    icon, color = SECTOR_META.get(industria, ("📦", "#94a3b8"))
-    return (f'<span class="sec-tag" style="--sc:{color}">{icon} '
-            f'{escape(industria)}</span>')
+    color = SECTOR_META.get(industria, SECTOR_DEFAULT_COLOR)
+    name = escape(industria)
+    return (f'<span class="sec-tag" style="--sc:{color}" title="{escape(industria, quote=True)}">'
+            f'<i></i><span>{name}</span></span>')
 
 
 def _rsi_zone_cls(v: int) -> str:
@@ -5489,75 +7650,108 @@ def _rsi_zone_cls(v: int) -> str:
     return "rz-red"
 
 
-def _build_sector_pulse(df: pd.DataFrame) -> tuple:
-    """Build the Sector Pulse card grid + sector filter chips for BR/US equities.
+_RADAR_STAGE = """
+<span class="matrix-radar-grid"></span>
+<span class="matrix-radar-ring matrix-radar-ring-one"></span>
+<span class="matrix-radar-ring matrix-radar-ring-two"></span>
+<span class="matrix-radar-cross matrix-radar-cross-h"></span>
+<span class="matrix-radar-cross matrix-radar-cross-v"></span>
+<span class="matrix-radar-sweep"></span>
+<span class="matrix-radar-point matrix-radar-point-one"></span>
+<span class="matrix-radar-point matrix-radar-point-two"></span>
+<span class="matrix-radar-point matrix-radar-point-three"></span>
+<span class="matrix-radar-core"></span>
+"""
 
-    Returns (pulse_section_html, sector_filter_html). Empty strings if there are
-    no equities with sector metadata.
-    """
-    eq = df[df["Setor"].isin(["Brasil", "EUA"]) & (df.get("Industria", "") != "")].copy()
+
+def _build_sector_radar(df: pd.DataFrame) -> str:
+    """Sector Radar: multi-select sector chips for BR/US equities plus the selection summary.
+
+    Chips filter the matrix (state.sectors in RESEARCH_V2_SCRIPT); "All sectors" clears the
+    selection. The summary (averages, signal counts, distribution bar) is filled by the
+    script's syncSectorUI from the rendered rows, so it always matches the matrix.
+    Returns an empty string when no equity has sector metadata."""
+    eq = df[df["Setor"].isin(["Brasil", "EUA"]) & (df.get("Industria", "") != "")]
     if eq.empty:
-        return "", ""
-
+        return ""
     order = eq.groupby("Industria").size().sort_values(ascending=False).index.tolist()
+    total = len(eq)
 
-    cards = ""
+    def chip(key: str, label: str, color: str, count: int, active: bool) -> str:
+        return (f'<button aria-pressed="{"true" if active else "false"}" '
+                f'class="radar-sector-chip{" active" if active else ""}" '
+                f'data-sector-card="{escape(key, quote=True)}" style="--sc:{color}" '
+                f'title="{escape(label, quote=True)}" type="button">'
+                f'<span aria-hidden="true" class="radar-chip-dot"></span>'
+                f'<span class="radar-chip-label">{escape(label)}</span>'
+                f'<span class="radar-chip-count">{count}</span></button>')
+
+    chips = chip("all", "All sectors", SECTOR_ALL_COLOR, total, True)
     for sec in order:
-        sub = eq[eq["Industria"] == sec]
-        icon, color = SECTOR_META.get(sec, ("📦", "#94a3b8"))
-        n = len(sub)
-        counts = sub["Signal"].value_counts().to_dict()
-        ops = counts.get("UltraBuy", 0) + counts.get("Buy", 0)
-        neu = counts.get("Neutral", 0)
-        sell = counts.get("Sell", 0)
-        avg_rsi = int(round(sub["Weekly_RSI"].mean()))
-        monthly_values = sub["Monthly_RSI"].dropna()
-        avg_rsi_m = None if monthly_values.empty else int(round(monthly_values.mean()))
-        avg_rsi_m_html = (
-            '<b class="rz-na">n/a</b>'
-            if avg_rsi_m is None
-            else f'<b class="{_rsi_zone_cls(avg_rsi_m)}">{avg_rsi_m}</b>'
-        )
-        best = sub.sort_values("Weekly_RSI").iloc[0]
-        n_br = int((sub["Setor"] == "Brasil").sum())
-        n_us = n - n_br
-        seg = ""
-        for cnt, cls in ((ops, "seg-g"), (neu, "seg-b"), (sell, "seg-r")):
-            if cnt:
-                seg += f'<span class="{cls}" style="flex:{cnt}"></span>'
-        mkt = ""
-        if n_br:
-            mkt += f'🇧🇷 {n_br} '
-        if n_us:
-            mkt += f'🇺🇸 {n_us}'
-        cards += f'''
-        <div class="sec-card" data-sector-card="{escape(sec)}" role="button" tabindex="0" style="--sc:{color}">
-          <div class="sc-head"><span class="sc-ico">{icon}</span><span class="sc-name">{escape(sec)}</span><span class="sc-n">{n}</span></div>
-          <div class="sc-bar">{seg}</div>
-          <div class="sc-stats">
-            <span><b class="{_rsi_zone_cls(avg_rsi)}">{avg_rsi}</b> avg RSI W</span>
-            <span>{avg_rsi_m_html} avg RSI M</span>
-            <span class="sc-flow"><b>{ops}</b> buy · <b>{sell}</b> OVERBOUGHT</span>
-          </div>
-          <div class="sc-foot">
-            <span class="sc-mkt">{mkt.strip()}</span>
-            <span class="sc-best">Lowest <b>{escape(str(best["Ticker"]))}</b> <i class="{_rsi_zone_cls(int(best["Weekly_RSI"]))}">{int(best["Weekly_RSI"])}</i></span>
-          </div>
-        </div>'''
+        chips += chip(sec, sec, SECTOR_META.get(sec, SECTOR_DEFAULT_COLOR),
+                      int((eq["Industria"] == sec).sum()), False)
 
-    pulse = f'''
-  <h2 class="section-title" id="sectors">Sector Pulse <span class="sp-hint">equities · click to filter</span></h2>
-  <div class="sector-grid">{cards}</div>'''
-
-    chips = ('<div class="filter-group sector-filter"><label>Filter Sector</label>'
-             '<button class="fbtn sec-chip active" data-sector="all" style="--sc:var(--rm-cyan)">All Sectors</button>')
-    for sec in order:
-        icon, color = SECTOR_META.get(sec, ("📦", "#94a3b8"))
-        chips += (f'<button class="fbtn sec-chip" data-sector="{escape(sec)}" style="--sc:{color}">'
-                  f'{icon} {escape(sec)} <span class="fc">{len(eq[eq["Industria"]==sec])}</span></button>')
-    chips += "</div>"
-
-    return pulse, chips
+    return f'''
+<section aria-labelledby="sectorRadarTitle" class="sector-radar" id="sectors">
+<header class="sector-radar-head">
+<div class="sector-radar-copy">
+<span class="sector-radar-eyebrow">Sector radar</span>
+<h2 id="sectorRadarTitle">Compare sectors and explore their stocks.</h2>
+<p>Select one or more sectors to compare U.S. and Brazilian stocks and filter the asset matrix below.</p>
+</div>
+<div aria-hidden="true" class="sector-radar-ambient" id="sectorRadarAmbient" style="--context-color:{SECTOR_ALL_COLOR}">
+<div class="sector-radar-ambient-stage">{_RADAR_STAGE}</div>
+</div>
+</header>
+<div class="radar-unified-layout">
+<section aria-labelledby="radarFilterTitle" class="radar-filter-column">
+<div class="radar-column-heading">
+<div>
+<span class="radar-column-eyebrow">Sector navigation</span>
+<h3 id="radarFilterTitle">Select sectors</h3>
+</div>
+<p>Select All sectors to clear your selection.</p>
+</div>
+<div aria-label="Select sectors" class="radar-sector-selector" id="radarSectorSelector">{chips}</div>
+</section>
+<section aria-labelledby="radarSectorName" class="radar-detail" id="radarDetail" style="--active-sector:{SECTOR_ALL_COLOR}">
+<div class="radar-detail-main">
+<div class="radar-detail-heading">
+<div>
+<span class="radar-detail-label">Sector focus</span>
+<h3 id="radarSectorName">All sectors</h3>
+<p id="radarSectorDescription">All stocks with sector coverage.</p>
+</div>
+<span class="radar-assets-badge" id="radarAssetCount">{total} assets</span>
+</div>
+<div aria-label="Selected sector summary" class="radar-metrics">
+<article class="radar-metric">
+<span>Weekly RSI</span><strong id="radarWeeklyAvg">—</strong><small>Group average</small>
+</article>
+<article class="radar-metric">
+<span>Monthly RSI</span><strong id="radarMonthlyAvg">—</strong><small>Group average</small>
+</article>
+<article class="radar-metric radar-metric-lower">
+<span>Buy signals</span><strong id="radarLowerCount">—</strong><small>Ultra Buy + Buy</small>
+</article>
+<article class="radar-metric radar-metric-upper">
+<span>Overbought</span><strong id="radarUpperCount">—</strong><small>At or above threshold</small>
+</article>
+</div>
+<div class="radar-distribution">
+<div class="radar-distribution-head"><span>Signal distribution</span><strong id="radarDistributionContext">{total} assets</strong></div>
+<div aria-label="Signal distribution" class="radar-zone-bar" id="radarZoneBar"></div>
+<div class="radar-zone-legend">
+<span><i class="z-ultra"></i>Ultra Buy <b id="radarUltraCount">0</b></span>
+<span><i class="z-buy"></i>Buy <b id="radarBuyCount">0</b></span>
+<span><i class="z-neutral"></i>Neutral <b id="radarNeutralCount">0</b></span>
+<span><i class="z-sell"></i>Overbought <b id="radarSellCount">0</b></span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</section>'''
 
 
 def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict | None = None,
@@ -5626,12 +7820,12 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             cagr_attr = ""  # no DD history: excluded whenever a CAGR filter is active
             cagr_cell = '<span class="dd-na">-</span>'
             window_cells = {5: ("-999", '<span class="dd-na">—</span>'), 10: ("-999", '<span class="dd-na">—</span>')}
-            c10_attr = ""  # under 10 years of history: excluded whenever a CAGR 10A filter is active
+            c10_attr = ""  # under 10 years of history: excluded whenever a 10Y CAGR filter is active
             c5_attr = ""  # under 5 years of history: ranked last by Filter Setup Buy
             rsiw_attr = "" if pd.isna(rsi_w) else f"{float(rsi_w):.1f}"
             zone_sort = "1"  # no drawdown history: below "no zone" (0) when sorted deepest-first
-            zone_attr = ""  # outside every zone: hidden whenever a Filter Zone choice is active
-            zone_cell = '<span class="dd-na">—</span>'
+            zone_attr = ""  # outside every zone: hidden whenever a DD Zone filter choice is active
+            zone_cell = '<span class="zone-pill zone-none">N/A</span>'
             if dd_entry:
                 cagr = float(dd_entry["st"]["cagr"])
                 since = pd.Timestamp(dd_entry["start"]).strftime("%b %Y")
@@ -5664,7 +7858,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
                 zone_cell = (
                     f'<span class="zone-pill zone-{zone_label.lower()}" title="{escape(zone_title, quote=True)}">{zone_label}</span>'
                     if zone_label
-                    else f'<span class="zone-none" title="{escape(zone_title, quote=True)}">—</span>'
+                    else f'<span class="zone-pill zone-none" title="{escape(zone_title, quote=True)}">N/A</span>'
                 )
                 chart_cell = (
                     f'<button class="dd-ico" type="button" data-dd="{escape(tkey, quote=True)}" '
@@ -5673,7 +7867,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
                 )
                 backtest_cell = (
                     f'<button class="bt-ico" type="button" data-bt="{escape(tkey, quote=True)}" '
-                    f'title="Open RSI backtest" aria-label="Open RSI backtest for {escape(str(r["Name"]), quote=True)} in a new window">'
+                    f'title="Open RSI backtest" aria-label="Open RSI backtest for {escape(str(r["Name"]), quote=True)}">'
                     f'{_BT_ICON}</button>'
                 )
             else:
@@ -5684,17 +7878,15 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             asset_name = str(r["Name"])
             premium = "s" if r.get("Premium", False) else "n"
             favorite_icon = (
-                '<span class="favorite-star" role="img" aria-label="Favorita" title="Favorita">★</span>'
+                '<span class="favorite-star" role="img" aria-label="Favorite" title="Favorite">★</span>'
                 if premium == "s" else ""
             )
             priority = _buy_priority(market_key, dd_entry, rsi_w)
-            priority_cell = '<span class="dd-na">—</span>'
-            if priority:
-                priority_cell = (
-                    f'<span class="priority-stars" role="img" aria-label="Prioridade {priority} de 5" '
-                    f'title="{priority}/5 · {PRIORITY_HINT}">{"★" * priority}'
-                    f'<span class="unfilled">{"☆" * (5 - priority)}</span></span>'
-                )
+            priority_cell = (
+                f'<span class="priority-stars" role="img" aria-label="Priority {priority} of 5" '
+                f'title="{priority}/5 · {PRIORITY_HINT}">{"★" * priority}'
+                f'<span class="unfilled">{"☆" * (5 - priority)}</span></span>'
+            )
             name_inner = (
                 f'<span class="cn-txt" title="{escape(asset_name, quote=True)}">'
                 f'{escape(asset_name)}</span>'
@@ -6341,7 +8533,7 @@ CAGR_FILTER_STEPS = (0, 5, 10, 15, 20)
 
 
 def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """Filter Zone row: multi-select of the drawdown zones shown in the Zona column.
+    """DD Zone filter row: multi-select of the drawdown zones shown in the Zone column.
 
     Zones are exclusive (each asset sits in its deepest one), so picking P90 alone
     hides P95 assets; pick several to widen the view. Counted over the rendered rows."""
@@ -6352,20 +8544,20 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
         if label:
             counts[label] += 1
     buttons = f'<button class="fbtn active" data-ddzone="all">All <span class="fc">{len(df)}</span></button>'
-    for label, pct in (("P75", 75), ("P90", 90), ("P95", 95)):
+    for label in ("P75", "P90", "P95"):
         buttons += (
-            f'<button class="fbtn" data-ddzone="{label.lower()}" title="Current drawdown deeper than {pct}% '
-            f'of the asset\'s past weeks (and not deeper zones)">{label} <span class="fc">{counts[label]}</span></button>'
+            f'<button class="fbtn" data-ddzone="{label.lower()}" title="Historical drawdown zone {label}">'
+            f'{label} <span class="fc">{counts[label]}</span></button>'
         )
-    return f'<div class="filter-group zone-filter"><label>Filter Zone</label>{buttons}</div>'
+    return f'<div class="filter-group zone-filter"><label>DD Zone</label>{buttons}</div>'
 
 
-SETUP_BUY = (("eua", "EUA", "Buy EUA", "U.S. stocks"), ("brasil", "Brasil", "Buy BR", "Brazilian stocks"))
+SETUP_BUY = (("eua", "EUA", "Buy US"), ("brasil", "Brasil", "Buy BR"))
 SETUP_ZONES = ("P90", "P95")
 SETUP_MIN_CAGR = 10
 PRIORITY_HINT = (
-    "1 estrela pelo Buy EUA ou Buy BR e mais uma por critério atendido · "
-    "P95 · RSI semanal ≤ 40 · CAGR 10A &gt; 10% · CAGR 5A &gt; 0%"
+    "One star for matching Buy US or Buy BR, plus one for each condition met · "
+    "P95 · Weekly RSI ≤ 40 · 10Y CAGR &gt; 10% · 5Y CAGR &gt; 0%"
 )
 
 
@@ -6394,53 +8586,60 @@ def _buy_priority(market_key: str, entry: dict | None, weekly_rsi: float) -> int
 
 
 def _build_setup_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """Setup Buy set, shown inline on the Filter Signal row: one preset per market.
+    """Setup Buy set (Buy US, Buy BR), shown inline on the Signal filter row: one preset per market.
 
-    A preset clears the other filters, then applies the market, Filter Zone P90 + P95 and
-    Filter CAGR Hist > 10%. It ranks the market's table by CAGR 10A (highest first), then CAGR 5A
+    A preset clears the other filters, then applies the market, DD Zone P90 + P95 and
+    CAGR Hist > 10%. It ranks the market's table by CAGR 10Y (highest first), then CAGR 5Y
     (highest first), then weekly RSI (lowest first). Counts use the same rounded values as
     the row attributes the filters read."""
     buttons = ""
-    for key, setor, label, what in SETUP_BUY:
+    title = (f"P90 or P95 with historical CAGR above {SETUP_MIN_CAGR}%. Ranked by 10Y CAGR, "
+             f"then 5Y CAGR, then lowest weekly RSI.")
+    for key, setor, label in SETUP_BUY:
         count = sum(bool(_setup_zone(dd_data.get(str(t)))) for t in df.loc[df["Setor"] == setor, "Ticker"])
-        title = (f"{what} in zone P90 or P95 with CAGR Hist above {SETUP_MIN_CAGR}%, ranked by CAGR 10A, "
-                 f"then CAGR 5A, then lowest weekly RSI. Click again to clear.")
         buttons += (f'<button class="fbtn" data-setup="{key}" title="{escape(title, quote=True)}">'
                     f'{label} <span class="fc">{count}</span></button>')
     return f'<div class="setup-set"><span class="setup-set-tag">Setup Buy</span>{buttons}</div>'
 
 
 def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """Filter CAGR row: two sets on one line, CAGR Hist (whole history) and CAGR 10A.
+    """CAGR filter row: two sets on one line, CAGR Hist (whole history) and CAGR 10Y.
 
     Each set is a single-choice minimum (nested, so picking one replaces the
     other); the two sets combine, so both minimums must hold. Counted over the
     rendered rows with the same rounded values the table shows."""
     entries = [dd_data[str(t)]["st"] for t in df["Ticker"] if str(t) in dd_data]
     sets = (
-        ("hist", "Hist", "cagr", [float(st["cagr"]) for st in entries], "over the whole DD Chart history"),
-        ("10", "10A", "cagr10", [float(st["c10"]) for st in entries if st.get("c10") is not None], "over the last 10 years"),
+        ("hist", "Hist", "cagr", [float(st["cagr"]) for st in entries], "Historical CAGR"),
+        ("10", "10Y", "cagr10", [float(st["c10"]) for st in entries if st.get("c10") is not None], "10Y CAGR"),
     )
     html_sets = ""
-    for key, tag, attr, values, span in sets:
+    for key, tag, attr, values, what in sets:
         buttons = f'<button class="fbtn active" data-{attr}="all">All <span class="fc">{len(df)}</span></button>'
         for step in CAGR_FILTER_STEPS:
             count = sum(v > step for v in values)
             buttons += (
-                f'<button class="fbtn" data-{attr}="{step}" title="CAGR above {step}% {span}">'
+                f'<button class="fbtn" data-{attr}="{step}" title="{what} above {step}%">'
                 f'&gt; {step}% <span class="fc">{count}</span></button>'
             )
         html_sets += f'<div class="cagr-set" data-cagr-set="{key}"><span class="cagr-set-tag">{tag}</span>{buttons}</div>'
-    return f'<div class="filter-group cagr-filter"><label>Filter CAGR</label><div class="cagr-sets">{html_sets}</div></div>'
+    return f'<div class="filter-group cagr-filter"><label>CAGR</label><div class="cagr-sets">{html_sets}</div></div>'
 
 
-def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
+# Matrix column widths (%) and the colored column groups above the header row, in column order.
+MATRIX_COL_WIDTHS = ("6.5704", "9.3141", "8.2310", "6.5704", "4.9097", "4.9097", "5.4152", "4.5487",
+                     "4.7653", "4.6931", "5.7762", "6.0650", "6.2816", "6.9314", "7.7978", "7.2202")
+MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 2, "#fd7d80"),
+                 ("Analysis", 2, "#b49afa"), ("Returns", 3, "#4bdbab"), ("Strategy", 2, "#f7c351"),
+                 ("Liquidity", 1, "#75cede"))
+
+
+def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None) -> str:
     dd_data = dd_data or {}
     dd_data_json = json.dumps(dd_data, separators=(",", ":"), ensure_ascii=False)
-    sector_pulse_html, sector_filter_html = (
-        _build_sector_pulse(df) if with_sectors else ("", ""))
+    sector_radar_html = _build_sector_radar(df) if with_sectors else ""
     now = sao_paulo_now().strftime("%d/%m/%Y %H:%M BRT")
     counts = df["Signal"].value_counts().to_dict()
     total = len(df)
@@ -6453,10 +8652,6 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
     n_pct = (n / total * 100) if total else 0
     s_pct = (s / total * 100) if total else 0
 
-    # Build on-chain section
-    btc_card = _build_onchain_card("BTC", onchain.get("BTC")) if onchain else ""
-    eth_card = _build_onchain_card("ETH", onchain.get("ETH")) if onchain else ""
-    fng_card = _build_fng_card(onchain.get("FNG") if onchain else None)
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data)
     zone_filter_html = _build_zone_filter(df, dd_data)
@@ -6472,6 +8667,11 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
     signal_hist_json = json.dumps(
         _build_signal_timeline_payload(signal_history),
         separators=(",", ":"), ensure_ascii=False)
+
+    colgroup = "<colgroup>" + "".join(f'<col style="width:{w}%"/>' for w in MATRIX_COL_WIDTHS) + "</colgroup>"
+    group_row = '<tr class="fm-group">' + "".join(
+        f'<th colspan="{span}" scope="colgroup" style="--band:{color}">{label}</th>'
+        for label, span, color in MATRIX_GROUPS) + "</tr>"
 
     # Build market filter buttons + table content
     market_buttons = '''<button class="fbtn active" data-market="all">All</button>'''
@@ -6490,29 +8690,31 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
         rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors)
         sector_panels += f'''
       <div class="sector-panel {"active" if first else ""}" id="panel-{grupo.lower()}">
-        <div class="panel-summary">
+        <div class="panel-summary"><h3>{title} <span class="market-n"></span></h3>
           <span class="ps-item ps-green">{s_counts.get("UltraBuy", 0) + s_counts.get("Buy", 0)} opportunities</span>
           <span class="ps-item ps-blue">{s_counts.get("Neutral", 0)} neutral</span>
-          <span class="ps-item ps-red">{s_counts.get("Sell", 0)} Overbought</span>
+          <span class="ps-item ps-red">{s_counts.get("Sell", 0)} overbought</span>
         </div>
         <div class="table-wrap">
           <table class="t-assets">
+            {colgroup}
             <thead>
-              <tr>
+              {group_row}
+              <tr class="fm-col">
                 <th class="th-sort" data-col="0">Ticker</th>
                 <th class="th-sort" data-col="1">Name</th>
                 <th class="th-sort" data-col="2">Sector</th>
                 <th class="th-sort th-r" data-col="3">Price</th>
                 <th class="th-sort th-r" data-col="4">RSI W</th>
                 <th class="th-sort th-r" data-col="5">RSI M</th>
-                <th class="th-sort th-r" data-col="6">DD 5A</th>
-                <th class="th-sort th-c" data-col="7" title="Current drawdown from the all-time high against the asset's own drawdown history: P75, P90 and P95 mean deeper than 75%, 90% and 95% of past weeks (the lines in the DD Chart)">Zona</th>
+                <th class="th-sort th-r" data-col="6">DD 5Y</th>
+                <th class="th-sort th-c" data-col="7" title="Drawdown from the all-time high. P75, P90, and P95 mark the deepest 25%, 10%, and 5% of weekly drawdowns.">Zone</th>
                 <th class="th-c">DD Chart</th>
                 <th class="th-c">Backtest</th>
-                <th class="th-sort th-r" data-col="10" title="Compound annual growth rate over the last 5 years (— when the history is shorter)">CAGR 5A</th>
-                <th class="th-sort th-r" data-col="11" title="Compound annual growth rate over the last 10 years (— when the history is shorter)">CAGR 10A</th>
-                <th class="th-sort th-r" data-col="12" title="Compound annual growth rate over the whole DD Chart history (up to 30 years; hover a value for its start)">CAGR Hist</th>
-                <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{PRIORITY_HINT}">Prioridade</th>
+                <th class="th-sort th-r" data-col="10" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
+                <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
+                <th class="th-sort th-r" data-col="12" title="Annualized growth over the full history, up to 30 years. Hover over a value for the start date.">CAGR Hist</th>
+                <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
                 <th>Signal</th>
                 <th class="th-sort th-c" data-col="15">Volume</th>
               </tr>
@@ -6577,44 +8779,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 .section-title{{font-size:1.3rem;font-weight:800;margin-bottom:16px;display:flex;align-items:center;gap:10px}}
 .section-title::before{{content:'';width:4px;height:22px;border-radius:4px;background:linear-gradient(180deg,var(--teal),var(--blue))}}
 
-/* ===== ON-CHAIN GRID ===== */
-.oc-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:20px;margin-bottom:40px}}
-.oc-card{{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;transition:.3s}}
-.oc-card:hover{{border-color:var(--teal);box-shadow:0 8px 32px rgba(0,0,0,.4),0 0 0 1px var(--glow-teal)}}
-.oc-unavailable{{opacity:.6}}
-.oc-na{{color:var(--dim);font-size:.85rem;margin-top:12px}}
-.oc-card-head{{display:flex;align-items:center;gap:10px;margin-bottom:16px}}
-.oc-icon{{font-size:1.6rem}}
-.oc-title{{font-size:1.15rem;font-weight:800}}
-.oc-body{{display:flex;align-items:center;gap:20px}}
-.oc-gauge{{flex:0 0 120px}}
-.gauge-svg{{width:100%;height:auto}}
-.oc-metrics{{flex:1;display:flex;flex-direction:column;gap:8px}}
-.oc-row{{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(30,41,59,.6)}}
-.oc-row:last-child{{border:none}}
-.oc-k{{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:600}}
-.oc-v{{font-size:.95rem;font-weight:700;font-family:var(--mono)}}
-.oc-highlight{{color:var(--yellow);font-size:1.05rem}}
+/* ===== GAIN / LOSS TEXT ===== */
 .pos{{color:var(--green)}}
 .neg{{color:var(--red)}}
-.oc-footer{{display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}}
-.oc-action-label{{font-size:.72rem;color:var(--muted);font-weight:700;text-transform:uppercase}}
-.oc-action-val{{font-size:.92rem;font-weight:800;color:var(--txt)}}
-.oc-risk-pill{{margin-left:auto;font-size:.68rem;font-weight:700;padding:4px 12px;border-radius:20px;background:rgba(148,163,184,.1);border:1px solid var(--line);color:var(--muted)}}
-
-/* ZONE BADGES */
-.badge-zone{{font-size:.65rem;font-weight:800;padding:4px 10px;border-radius:14px;letter-spacing:.3px;text-transform:uppercase}}
-.zone-buy{{background:rgba(52,211,153,.12);color:var(--green);border:1px solid rgba(52,211,153,.35)}}
-.zone-neutral{{background:rgba(96,165,250,.1);color:var(--blue);border:1px solid rgba(96,165,250,.3)}}
-.zone-warn{{background:rgba(251,191,36,.1);color:var(--yellow);border:1px solid rgba(251,191,36,.3)}}
-.zone-danger{{background:rgba(248,113,113,.1);color:var(--red);border:1px solid rgba(248,113,113,.35)}}
-
-/* FEAR & GREED BADGES */
-.fg-extreme-fear{{background:rgba(248,113,113,.12);color:var(--red);border:1px solid rgba(248,113,113,.35)}}
-.fg-fear{{background:rgba(255,95,70,.12);color:var(--orange);border:1px solid rgba(255,95,70,.35)}}
-.fg-neutral{{background:rgba(96,165,250,.1);color:var(--blue);border:1px solid rgba(96,165,250,.3)}}
-.fg-greed{{background:rgba(52,211,153,.1);color:var(--green);border:1px solid rgba(52,211,153,.3)}}
-.fg-extreme-greed{{background:rgba(52,211,153,.16);color:var(--green);border:1px solid rgba(52,211,153,.45);box-shadow:0 0 8px rgba(52,211,153,.15)}}
 
 /* ===== SECTOR TABS ===== */
 .sector-nav{{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;margin-bottom:20px;border-bottom:1px solid var(--line)}}
@@ -6696,9 +8863,6 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
   .kpi-cell{{min-width:90px;padding:12px 10px}}
   .kpi-num{{font-size:1.3rem}}
   .main{{padding:20px 14px}}
-  .oc-grid{{grid-template-columns:1fr}}
-  .oc-body{{flex-direction:column;align-items:stretch}}
-  .oc-gauge{{flex:0;display:flex;justify-content:center}}
   .sector-nav{{gap:2px}}
   .sector-tab{{padding:8px 10px;font-size:.75rem}}
   .t-assets{{font-size:.76rem}}
@@ -6716,19 +8880,20 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {SIGNAL_CHANGES_CSS}
 {DATA_CONTRACT_CSS}
 {BACKTEST_RESULTS_CSS}
+{FM_PROTOTYPE_CSS}
 </style>
 </head>
-<body class="research-v2 profile-field-v3">
+<body class="research-v2 profile-field-v3 fm">
 
 <!-- TOPBAR -->
 <header class="topbar">
   <div class="topbar-brand">
-    <span class="brand-dot" aria-hidden="true"></span>
-    <span class="brand-name">Financial Monitor Research</span>
+    <svg aria-hidden="true" class="brand-chart" fill="none" height="29" viewBox="0 0 30 30" width="29"><rect fill="currentColor" fill-opacity=".08" height="28" rx="8" stroke="currentColor" stroke-opacity=".4" width="28" x="1" y="1"></rect><path d="m6 20 6-7 4 4 8-9m-6 0h6v6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path></svg>
+    <span class="brand-name">Financial Monitor<span class="brand-suffix"> Research</span></span>
   </div>
   <div class="search-wrap" role="search">
-    <span class="search-icon">&#8981;</span>
-    <input type="text" class="search-input" id="globalSearch" placeholder="Search ticker, asset, or name" autocomplete="off"/>
+    <svg class="search-icon" fill="none" height="17" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="17"><circle cx="10" cy="10" r="7"></circle><path d="m15 15 6 6"></path></svg>
+    <input aria-label="Search ticker or name" autocomplete="off" class="search-input" id="globalSearch" placeholder="Search ticker or name" type="text"/>
   </div>
   <div class="topbar-meta">
     <span>Research snapshot</span>
@@ -6740,19 +8905,18 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 <nav class="v2nav" aria-label="Sections">
   <a href="#overview" class="v2nav-link active">Overview</a>
   <a href="#changes" class="v2nav-link">Changes</a>
-  <a href="#onchain" class="v2nav-link">On-Chain</a>
-  <a href="#sectors" class="v2nav-link">Sector Pulse</a>
+  <a href="#sectors" class="v2nav-link">Sector Radar</a>
   <a href="#matrix" class="v2nav-link">RSI Matrix</a>
   <a href="#backtest-results" class="v2nav-link" data-backtest-tab="true">Backtest Results</a>
-  <a href="#data-contract" class="v2nav-link" data-contract-tab="true">Data Contract</a>
+  <a href="#data-contract" class="v2nav-link" data-contract-tab="true">Data Quality</a>
 </nav>
 
 <!-- EXECUTIVE BRIEF -->
 <section class="executive-board" id="overview" aria-label="Executive summary">
   <div class="brief-copy">
     <div class="eyebrow">Multi-asset research desk</div>
-    <h1>Institutional dashboard for momentum, on-chain value, and risk zones.</h1>
-    <p>Consolidated view of crypto, global indices, global equities, Brazilian equities, and currency markets focused on weekly RSI, monthly RSI, and MVRV.</p>
+    <h1>Institutional dashboard for momentum, drawdowns, and risk zones.</h1>
+    <p>Track weekly and monthly RSI, historical drawdowns, and returns across global indices, stocks, crypto, ETFs, commodities, and currencies.</p>
   </div>
   <aside class="market-read" aria-label="Signal distribution">
     <h2>Signal Allocation</h2>
@@ -6770,54 +8934,66 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 
 <!-- KPI STRIP -->
 <div class="kpi-strip" aria-label="Key indicators">
-  <div class="kpi-cell"><div class="kpi-num" style="color:var(--rm-cyan)">{total}</div><div class="kpi-label">Assets in coverage</div>{_kpi_delta_html("total", deltas)}</div>
-  <div class="kpi-cell"><div class="kpi-num" style="color:var(--rm-green)">{ub}</div><div class="kpi-label">Extreme asymmetry</div>{_kpi_delta_html("UltraBuy", deltas)}</div>
-  <div class="kpi-cell"><div class="kpi-num" style="color:var(--rm-green)">{b}</div><div class="kpi-label">Buy zone</div>{_kpi_delta_html("Buy", deltas)}</div>
-  <div class="kpi-cell"><div class="kpi-num" style="color:var(--rm-blue)">{n}</div><div class="kpi-label">Neutral</div>{_kpi_delta_html("Neutral", deltas)}</div>
-  <div class="kpi-cell"><div class="kpi-num" style="color:var(--rm-red)">{s}</div><div class="kpi-label">Overbought</div>{_kpi_delta_html("Sell", deltas)}</div>
+  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-cyan);--ka-rgb:67,215,232"><div class="kpi-num">{total}</div><div class="kpi-label">Assets in coverage</div>{_kpi_delta_html("total", deltas)}</div>
+  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-green);--ka-rgb:53,208,143"><div class="kpi-num">{ub}</div><div class="kpi-label">Extreme asymmetry</div>{_kpi_delta_html("UltraBuy", deltas)}</div>
+  <div class="kpi-cell overview-kpi" style="--ka:#67d8b0;--ka-rgb:103,216,176"><div class="kpi-num">{b}</div><div class="kpi-label">Buy zone</div>{_kpi_delta_html("Buy", deltas)}</div>
+  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-blue);--ka-rgb:111,168,255"><div class="kpi-num">{n}</div><div class="kpi-label">Neutral</div>{_kpi_delta_html("Neutral", deltas)}</div>
+  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-red);--ka-rgb:240,111,104"><div class="kpi-num">{s}</div><div class="kpi-label">Overbought</div>{_kpi_delta_html("Sell", deltas)}</div>
 </div>
 
+<div class="overview-section-heading">
+<div><span>MOVEMENTS</span><h2>Signal changes and watchlist</h2><p>Recent RSI signal changes and assets approaching a buy or overbought threshold.</p></div>
+<div class="overview-heading-meta"><i></i> Latest snapshot</div>
+</div>
 {signal_changes_html}
 
 {executive_rankings}
 
 <div class="main">
 
-  <!-- ON-CHAIN -->
-  <h2 class="section-title" id="onchain">On-Chain Valuation Desk</h2>
-  <div class="oc-grid">
-    {btc_card}
-    {eth_card}
-    {fng_card}
-  </div>
-
-  {sector_pulse_html}
+  {sector_radar_html}
 
   <!-- RSI MONITOR -->
-  <h2 class="section-title" id="matrix">RSI Opportunity Matrix</h2>
-
-  <!-- Filter -->
-  <div class="filter-strip">
-    <div class="filter-group signal-filter">
-      <label>Filter Signal</label>
-      <button class="fbtn active" data-filter="all">All <span class="fc">{total}</span></button>
-      <button class="fbtn" data-filter="UltraBuy">Ultra Buy <span class="fc">{ub}</span></button>
-      <button class="fbtn" data-filter="Buy">Buy <span class="fc">{b}</span></button>
-      <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
-      <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
-      {setup_filter_html}
-      <button type="button" class="fbtn" id="favoritesOnly" aria-pressed="false" title="Mostrar apenas favoritas nos filtros atuais">
-        <span aria-hidden="true">★</span> Favoritos <span class="fc">{favorite_count}</span>
-      </button>
+  <section aria-labelledby="matrixTitle" class="matrix-intro" id="matrix">
+    <div class="matrix-intro-copy">
+      <span>RSI opportunity matrix</span>
+      <h2 id="matrixTitle">Momentum, risk, and historical returns.</h2>
+      <p>Compare assets across markets. Combine filters, sort columns, or open the drawdown chart and RSI backtest for each asset.</p>
     </div>
-    {zone_filter_html}
-    {cagr_filter_html}
-    <div class="filter-group market-filter">
-      <label>Filter Market</label>
-      {market_buttons}
+    <div class="matrix-radar-visual" id="matrixSectorContext" style="--context-color:{SECTOR_ALL_COLOR}" title="The radar reflects your sector selection">
+      <div aria-hidden="true" class="matrix-radar-stage">{_RADAR_STAGE}</div>
+      <strong class="matrix-visually-hidden" id="matrixSectorName">All sectors</strong>
+      <small class="matrix-visually-hidden" id="matrixResultCount">{total} of {total} assets</small>
     </div>
-    {sector_filter_html}
-  </div>
+    <div class="mx-filters">
+      <div class="mx-filters-head">
+        <span class="mx-filters-title">Filters</span>
+        <span aria-hidden="true" class="mx-filters-sep">/</span>
+        <span class="mx-filters-count" id="mxFilterCount">{total} of {total} assets</span>
+        <button class="mx-filters-reset" hidden="" id="mxFilterReset" type="button"><span aria-hidden="true" class="mx-reset-x">×</span>Clear filters</button>
+      </div>
+      <div class="filter-strip mx-filters-tray">
+        <div class="filter-group signal-filter">
+          <label>Signal</label>
+          <button class="fbtn active" data-filter="all">All <span class="fc">{total}</span></button>
+          <button class="fbtn" data-filter="UltraBuy">Ultra Buy <span class="fc">{ub}</span></button>
+          <button class="fbtn" data-filter="Buy">Buy <span class="fc">{b}</span></button>
+          <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
+          <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
+          {setup_filter_html}
+          <button type="button" class="fbtn" id="favoritesOnly" aria-pressed="false" title="Show only favorites matching the active filters">
+            <span aria-hidden="true">★</span> Favorites <span class="fc">{favorite_count}</span>
+          </button>
+        </div>
+        {zone_filter_html}
+        {cagr_filter_html}
+        <div class="filter-group market-filter">
+          <label>Market</label>
+          {market_buttons}
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- Panels -->
   {sector_panels}
@@ -6863,10 +9039,7 @@ def main():
     print("  FINANCIAL MONITOR RESEARCH — Dashboard Generator")
     print("=" * 60)
 
-    print("\n[1/4] Fetching on-chain data (BTC + ETH)...")
-    onchain = fetch_onchain_data()
-
-    print("[2/4] Fetching RSI for all assets...")
+    print("\n[1/3] Fetching RSI for all assets...")
     df = fetch_rsi_data()
 
     if df.empty:
@@ -6881,12 +9054,12 @@ def main():
     if not persist_history:
         print("  [info] History files not persisted locally (set FM_PERSIST_HISTORY=1 to write).")
 
-    print("[3/4] Building drawdown history (long weekly series)...")
+    print("[2/3] Building drawdown history (long weekly series)...")
     dd_data = build_drawdown_data(df)
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
 
-    print("[4/4] Generating dashboard HTML...")
-    html = generate_html(df, onchain, deltas, dd_data, signal_history=signal_history)
+    print("[3/3] Generating dashboard HTML...")
+    html = generate_html(df, deltas, dd_data, signal_history=signal_history)
     OUTPUT_FILE.write_text(html, encoding="utf-8")
     print(f"  [OK] Saved to: {OUTPUT_FILE}")
     print(f"\n  Open in browser: file:///{OUTPUT_FILE.as_posix()}")

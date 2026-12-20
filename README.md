@@ -1,6 +1,6 @@
 # Financial Monitor
 
-Dashboard estatico para acompanhar sinais de mercado com RSI semanal/mensal e indicadores on-chain de BTC/ETH.
+Dashboard estatico para acompanhar sinais de mercado com RSI semanal/mensal, drawdowns historicos e CAGR.
 
 O projeto foi desenhado para rodar sem servidor: um script Python coleta os dados, gera `dashboard.html` e um workflow do GitHub Actions publica o resultado no GitHub Pages em uma agenda diaria.
 
@@ -10,7 +10,7 @@ O monitor combina tres blocos principais:
 
 - RSI de ativos globais, criptomoedas, acoes dos EUA, acoes brasileiras e cambio.
 - Classificacao de sinais em `UltraBuy`, `Buy`, `Neutral` e `Sell`.
-- MVRV on-chain para BTC e ETH usando dados da CoinMetrics.
+- Drawdown historico, zonas P75/P90/P95, CAGR e backtest de RSI por ativo (cripto via CoinMetrics, demais via Yahoo Finance).
 
 O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar no GitHub Pages.
 
@@ -26,7 +26,7 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 |-- AGENTS.md                         # Instrucoes do projeto para Codex
 |-- CLAUDE.md                         # Instrucoes do projeto para Claude Code
 |-- finance_stocks.py                 # Ativos, calculo de RSI e sinais
-|-- onchain.py                        # Coleta e classificacao MVRV BTC/ETH
+|-- onchain.py                        # CoinMetrics: historico de preco de cripto (e MVRV, fora do dashboard)
 |-- generate_dashboard.py             # Gera dashboard.html
 |-- dashboard.html                    # Saida gerada localmente
 |-- requirements.txt                  # Dependencias Python

@@ -571,8 +571,14 @@ assets = [
     {"ticker": "BRL=X", "name": "Dolar", "buy": 32, "sell": 70, "ultra": 45, "setor": "Moeda"},
 
     # Brasil
-    {"ticker": "ABEV3.SA", "name": "Ambev", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
+    {"ticker": "ABEV3.SA", "name": "Ambev", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s"},
     {"ticker": "LREN3.SA", "name": "Lojas Renner", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
+    {"ticker": "GRND3.SA", "name": "Grendene", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s"},
+    # CGRA4: as duas primeiras semanas do Yahoo (03 e 10/01/2000) repetem 3,55 com volume zero,
+    # 10x o primeiro negócio real (0,335 em 17/01/2000). history_start descarta esse preço fantasma,
+    # que criaria um drawdown artificial de -90% até 2007 e distorceria P75/P90/P95 e o CAGR.
+    {"ticker": "CGRA4.SA", "name": "Grazziotin", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s",
+     "history_start": "2000-01-17"},
     # JBSS32: a troca de JBSS3 por BDR (1 BDR = 1 ação da NYSE) em 09/06/2025 ficou
     # sem ajuste no Yahoo; o preço dobra nesse dia. ratio_breaks reescala o que vem antes.
     {"ticker": "JBSS32.SA", "name": "JBS", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
@@ -580,7 +586,7 @@ assets = [
     {"ticker": "ALUP11.SA", "name": "Alupar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CMIG4.SA", "name": "Cemig", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
     {"ticker": "AXIA3.SA", "name": "AXIA Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
-    {"ticker": "CPFE3.SA", "name": "CPFL Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CPFE3.SA", "name": "CPFL Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
     {"ticker": "EGIE3.SA", "name": "Engie Brasil", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "TAEE11.SA", "name": "Taesa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
     {"ticker": "ISAE4.SA", "name": "ISA Energia Brasil PFD", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
@@ -626,8 +632,8 @@ assets = [
     {"ticker": "CSMG3.SA", "name": "Copasa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
     {"ticker": "SAPR11.SA", "name": "Sanepar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "SAPR4.SA", "name": "Sanepar PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
-    {"ticker": "SBSP3.SA", "name": "Sabesp", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
-    {"ticker": "VIVT3.SA", "name": "Vivo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media"},
+    {"ticker": "SBSP3.SA", "name": "Sabesp", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "premium": "s"},
+    {"ticker": "VIVT3.SA", "name": "Vivo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media", "premium": "s"},
     {"ticker": "TIMS3.SA", "name": "TIM", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media"},
     {"ticker": "RADL3.SA", "name": "Droga Raia", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s"},
     {"ticker": "WEGE3.SA", "name": "WEG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "premium": "s"},
@@ -639,7 +645,7 @@ assets = [
     {"ticker": "EMBJ3.SA", "name": "Embraer", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "MOTV3.SA", "name": "Motiva", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "TOTS3.SA", "name": "Totvs", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Technology"},
-    {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "premium": "s"},
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "KLBN4.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "premium": "s"},
