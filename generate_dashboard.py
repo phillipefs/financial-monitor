@@ -2676,11 +2676,11 @@ DRAWDOWN_SCRIPT = r"""
     return out.filter((_,k)=>k%step===0);
   }
 
-  /* ---- analysis window: Histórico (whole series) or the last 20 / 10 years ----
+  /* ---- analysis window: Histórico (whole series) or the last 20 / 15 years ----
      Inside a window the drawdown restarts from the window's own running high (like the
      table's DD 5A), so its worst drawdown, P75/P90/P95, underwater share and CAGR describe
      only those years. Historical keeps the generator's precomputed stats untouched. */
-  const WK=7*86400000, WINDOWS=[[0,"Histórico"],[20,"20 anos"],[10,"10 anos"]];
+  const WK=7*86400000, WINDOWS=[[0,"Histórico"],[20,"20 anos"],[15,"15 anos"]];
   let ddWin=0, ddKey=null;
   function pad2(v){ return (v<10?"0":"")+v; }
   function isoDay(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
@@ -2766,7 +2766,7 @@ DRAWDOWN_SCRIPT = r"""
         chip("Underwater", Math.round(s.uw)+"%", "")+
         (s.c5!=null?chip("CAGR · 5Y", fmtPct(s.c5), s.c5>=0?"pos":"neg"):"")+
         (s.c10!=null?chip("CAGR · 10Y", fmtPct(s.c10), s.c10>=0?"pos":"neg"):"")+
-        (win===10?"":chip("CAGR · "+tag, fmtPct(s.cagr), s.cagr>=0?"pos":"neg"))+
+        chip("CAGR · "+tag, fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
       '</div>'+
       '<div class="dd-plot">'+
         '<h4>Price and '+(win?win+'-year':'all-time')+' high (log scale)</h4><div id="ddSp"></div>'+
