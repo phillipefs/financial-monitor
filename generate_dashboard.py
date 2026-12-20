@@ -1079,6 +1079,12 @@ RESEARCH_V2_SCRIPT = r"""
   const cagrBtns = document.querySelectorAll('.fbtn[data-cagr]');
   const cagr10Group = document.querySelector('.cagr-set[data-cagr-set="10"]');
   const cagr10Btns = document.querySelectorAll('.fbtn[data-cagr10]');
+  const setupGroup = document.querySelector('.setup-set');
+  const setupBtns = document.querySelectorAll('.fbtn[data-setup]');
+  // Original row order per table, restored when a setup is switched off.
+  document.querySelectorAll('.t-assets tbody').forEach(tb => {
+    tb.querySelectorAll('tr.asset-row').forEach((r, i) => { r.dataset.ord = i; });
+  });
   const sectorGroup = document.querySelector('.sector-filter');
   const sectorChips = document.querySelectorAll('.sec-chip');
   const sectorCards = document.querySelectorAll('.sec-card');
@@ -1204,7 +1210,46 @@ RESEARCH_V2_SCRIPT = r"""
     if(globalEmpty) globalEmpty.classList.toggle('is-visible', totalVisible === 0);
   }
 
+  // Setups are "on" while the filters are exactly the preset for the selected markets
+  // (the search box is ignored). Both markets can be on together.
+  function activeSetups() {
+    const none = new Set();
+    if(state.signals.size || state.sectors.size || state.cagr10.size) return none;
+    if(!state.markets.size || state.zones.size !== 2 || state.cagr.size !== 1) return none;
+    if(!state.zones.has('p90') || !state.zones.has('p95') || !state.cagr.has('10')) return none;
+    const keys = [...setupBtns].map(b => b.dataset.setup);
+    return [...state.markets].every(m => keys.includes(m)) ? new Set(state.markets) : none;
+  }
+
+  function setupRank(market) {
+    const panel = document.getElementById('panel-' + market);
+    const tbody = panel && panel.querySelector('.t-assets tbody');
+    if(!tbody) return;
+    const num = (v, missing) => (v === undefined || v === '' ? missing : parseFloat(v));
+    const ranked = [...tbody.querySelectorAll('tr.asset-row')].sort((a, b) =>
+      (num(b.dataset.cagr10, -Infinity) - num(a.dataset.cagr10, -Infinity)) ||
+      (num(b.dataset.cagr5, -Infinity) - num(a.dataset.cagr5, -Infinity)) ||
+      (num(a.dataset.rsiw, Infinity) - num(b.dataset.rsiw, Infinity)) ||
+      (num(a.dataset.ord, 0) - num(b.dataset.ord, 0)));
+    ranked.forEach(r => tbody.appendChild(r));
+    const head = tbody.closest('table').querySelector('thead');
+    head.querySelectorAll('.th-sort').forEach(h => h.classList.remove('asc', 'desc'));
+    const th10 = head.querySelector('.th-sort[data-col="11"]');
+    if(th10) th10.classList.add('desc');
+  }
+
+  function restoreOrder(market) {
+    const panel = document.getElementById('panel-' + market);
+    const tbody = panel && panel.querySelector('.t-assets tbody');
+    if(!tbody) return;
+    [...tbody.querySelectorAll('tr.asset-row')]
+      .sort((a, b) => parseFloat(a.dataset.ord) - parseFloat(b.dataset.ord))
+      .forEach(r => tbody.appendChild(r));
+    tbody.closest('table').querySelectorAll('.th-sort').forEach(h => h.classList.remove('asc', 'desc'));
+  }
+
   function syncFilterButtons() {
+    syncButtonGroup(setupGroup, setupBtns, activeSetups(), 'setup');
     syncButtonGroup(signalGroup, signalBtns, state.signals, 'filter');
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
     syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
@@ -1254,6 +1299,30 @@ RESEARCH_V2_SCRIPT = r"""
   }
   bindMinimum(cagrBtns, state.cagr, 'cagr');
   bindMinimum(cagr10Btns, state.cagr10, 'cagr10');
+
+  // Setup Buy: each button adds or removes its market from the preset; every selected
+  // market's table is ranked on its own. Removing the last market clears the filters.
+  setupBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const market = btn.dataset.setup;
+      const before = activeSetups();
+      const after = new Set(before);
+      if(after.has(market)) after.delete(market); else after.add(market);
+      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10].forEach(set => set.clear());
+      if(after.size) {
+        after.forEach(m => state.markets.add(m));
+        state.zones.add('p90');
+        state.zones.add('p95');
+        state.cagr.add('10');
+      }
+      applyViewState();
+      setupBtns.forEach(b => {
+        const m = b.dataset.setup;
+        if(after.has(m)) setupRank(m);
+        else if(before.has(m)) restoreOrder(m);
+      });
+    });
+  });
 
   sectorChips.forEach(chip => {
     chip.addEventListener('click', () => {
@@ -1475,6 +1544,7 @@ body.research-v2.profile-field-v2.theme-light::after{display:none}
 .research-v2.theme-light .fbtn[data-ddzone="p75"]{background:rgba(29,78,216,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="p90"]{background:rgba(180,83,9,.07)}
 .research-v2.theme-light .fbtn[data-ddzone="p95"]{background:rgba(201,42,42,.07)}
+.research-v2.theme-light .fbtn[data-setup],
 .research-v2.theme-light .fbtn[data-cagr],
 .research-v2.theme-light .fbtn[data-cagr10]{background:rgba(8,127,91,.08)}
 .research-v2.theme-light .fbtn[data-cagr="all"],
@@ -2033,23 +2103,28 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p75"]{--btn-accent:var(--rm-blue)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p90"]{--btn-accent:var(--rm-yellow)}
 .research-v2.profile-field-v3 .fbtn[data-ddzone="p95"]{--btn-accent:var(--rm-red)}
+.research-v2.profile-field-v3 .fbtn[data-setup]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-cagr],
 .research-v2.profile-field-v3 .fbtn[data-cagr10]{--btn-accent:var(--rm-green)}
 .research-v2.profile-field-v3 .fbtn[data-cagr="all"],
 .research-v2.profile-field-v3 .fbtn[data-cagr10="all"]{--btn-accent:var(--rm-cyan)}
 .research-v2 .cagr-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .research-v2 .cagr-sets{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;flex:1 1 0;min-width:0}
-.research-v2 .cagr-set-tag{
+.research-v2 .setup-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:20px}
+.research-v2 .cagr-set-tag,
+.research-v2 .setup-set-tag{
   font-family:var(--mono);
   font-size:.78rem;
   font-weight:800;
   color:var(--rm-muted);
   letter-spacing:.02em;
 }
+.research-v2.profile-field-v3 .setup-set.has-selection .fbtn.is-muted,
 .research-v2.profile-field-v3 .cagr-set.has-selection .fbtn.is-muted{
   opacity:.34;
   filter:saturate(.55);
 }
+.research-v2.profile-field-v3 .setup-set.has-selection .fbtn.is-muted:hover,
 .research-v2.profile-field-v3 .cagr-set.has-selection .fbtn.is-muted:hover{
   opacity:.72;
   filter:saturate(.9);
@@ -2424,7 +2499,7 @@ RESEARCH_V3_SCRIPT = r"""
   });
   // Sorting re-appends every <tr>; close details first (capture runs before the sort handler).
   document.addEventListener('click', function(e){
-    if(e.target.closest && e.target.closest('.th-sort')) closeAllDetails();
+    if(e.target.closest && e.target.closest('.th-sort, .fbtn[data-setup]')) closeAllDetails();
   }, true);
   // Filters toggle [hidden] on rows; close the detail of any row that disappears.
   const mo = new MutationObserver(function(muts){
@@ -5424,6 +5499,8 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             cagr_cell = '<span class="dd-na">-</span>'
             window_cells = {5: ("-999", '<span class="dd-na">—</span>'), 10: ("-999", '<span class="dd-na">—</span>')}
             c10_attr = ""  # under 10 years of history: excluded whenever a CAGR 10A filter is active
+            c5_attr = ""  # under 5 years of history: ranked last by Filter Setup Buy
+            rsiw_attr = "" if pd.isna(rsi_w) else f"{float(rsi_w):.1f}"
             zone_sort = "1"  # no drawdown history: below "no zone" (0) when sorted deepest-first
             zone_attr = ""  # outside every zone: hidden whenever a Filter Zone choice is active
             zone_cell = '<span class="dd-na">—</span>'
@@ -5445,6 +5522,8 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
                         window_cells[n] = (f"{value:.6f}", _cagr_span(float(value), f"CAGR over the last {n} years"))
                 if dd_entry["st"].get("c10") is not None:
                     c10_attr = f'{float(dd_entry["st"]["c10"]):.1f}'
+                if dd_entry["st"].get("c5") is not None:
+                    c5_attr = f'{float(dd_entry["st"]["c5"]):.1f}'
                 st = dd_entry["st"]
                 zone_label, zone_rank = _dd_zone(st)
                 zone_sort = str(zone_rank)
@@ -5482,7 +5561,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             rows_html += f'''
-            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name"><div class="name-cell">{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -6139,6 +6218,35 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
     return f'<div class="filter-group zone-filter"><label>Filter Zone</label>{buttons}</div>'
 
 
+SETUP_BUY = (("eua", "EUA", "Buy EUA", "U.S. stocks"), ("brasil", "Brasil", "Buy BR", "Brazilian stocks"))
+SETUP_ZONES = ("P90", "P95")
+SETUP_MIN_CAGR = 10
+
+
+def _build_setup_filter(df: pd.DataFrame, dd_data: dict) -> str:
+    """Setup Buy set, shown inline on the Filter Signal row: one preset per market.
+
+    A preset clears the other filters, then applies the market, Filter Zone P90 + P95 and
+    Filter CAGR Hist > 10%. It ranks the market's table by CAGR 10A (highest first), then CAGR 5A
+    (highest first), then weekly RSI (lowest first). Counts use the same rounded values as
+    the row attributes the filters read."""
+    buttons = ""
+    for key, setor, label, what in SETUP_BUY:
+        count = 0
+        for t in df.loc[df["Setor"] == setor, "Ticker"]:
+            entry = dd_data.get(str(t))
+            if not entry:
+                continue
+            zone = _dd_zone(entry["st"])[0]
+            if zone in SETUP_ZONES and float(f'{float(entry["st"]["cagr"]):.1f}') > SETUP_MIN_CAGR:
+                count += 1
+        title = (f"{what} in zone P90 or P95 with CAGR Hist above {SETUP_MIN_CAGR}%, ranked by CAGR 10A, "
+                 f"then CAGR 5A, then lowest weekly RSI. Click again to clear.")
+        buttons += (f'<button class="fbtn" data-setup="{key}" title="{escape(title, quote=True)}">'
+                    f'{label} <span class="fc">{count}</span></button>')
+    return f'<div class="setup-set"><span class="setup-set-tag">Setup Buy</span>{buttons}</div>'
+
+
 def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
     """Filter CAGR row: two sets on one line, CAGR Hist (whole history) and CAGR 10A.
 
@@ -6190,6 +6298,7 @@ def generate_html(df: pd.DataFrame, onchain: Dict, deltas: dict | None = None,
     data_contract_html = _build_data_contract(df, dd_data)
     zone_filter_html = _build_zone_filter(df, dd_data)
     cagr_filter_html = _build_cagr_filter(df, dd_data)
+    setup_filter_html = _build_setup_filter(df, dd_data)
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
     signal_history = signal_history or []
@@ -6531,6 +6640,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
       <button class="fbtn" data-filter="Buy">Buy <span class="fc">{b}</span></button>
       <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
       <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
+      {setup_filter_html}
     </div>
     {zone_filter_html}
     {cagr_filter_html}
