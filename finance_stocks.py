@@ -551,6 +551,15 @@ assets = [
     {"ticker": "FAST", "name": "Fastenal", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials", "premium": "s"},
     {"ticker": "KO", "name": "Coca-Cola", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer", "premium": "s"},
     {"ticker": "WM", "name": "Waste Management", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials", "premium": "s"},
+    # Bateram o S&P em 79-97% das janelas de 10 anos (CAGR histórico 13-20%).
+    # INTU e ACN entraram em queda forte em 2026 pelo medo de a IA canibalizar software e consultoria.
+    {"ticker": "TJX", "name": "TJX Companies", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "ROST", "name": "Ross Stores", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
+    {"ticker": "PGR", "name": "Progressive", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
+    {"ticker": "CME", "name": "CME Group", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
+    {"ticker": "NEE", "name": "NextEra Energy", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Utilities"},
+    {"ticker": "INTU", "name": "Intuit", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "ACN", "name": "Accenture", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
 
     # ETFs
     {"ticker": "XBI", "name": "Biotech ETF", "buy": 32, "sell": 70, "ultra": 40, "setor": "ETF"},
