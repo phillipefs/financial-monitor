@@ -2591,6 +2591,8 @@ svg.dd-chart{display:block;width:100%;height:auto;overflow:visible}
 .dd-al{fill:none;stroke:var(--rm-dim);stroke-width:1;stroke-dasharray:4 3;opacity:.7}
 .dd-dot{stroke:#fff;stroke-width:1.4}
 .dd-mklbl{font-size:10.5px;font-weight:800}
+.dd-today{font-size:10.5px;font-weight:800;fill:var(--rm-green);
+  paint-order:stroke;stroke:var(--rm-surface);stroke-width:3px;stroke-linejoin:round}
 .dd-cross{stroke:var(--rm-muted);stroke-width:1;opacity:.55;stroke-dasharray:3 3}
 .dd-hov{fill:var(--rm-red);stroke:#fff;stroke-width:1.5}
 .dd-hov-date{fill:var(--rm-dim);font-family:var(--mono);font-size:10.5px;font-weight:800;
@@ -2728,8 +2730,8 @@ DRAWDOWN_SCRIPT = r"""
     if(!DATA[key]) return;
     ensureUI();
     ddKey=key;
+    if(!modal.open) modal.showModal();  /* open first: label layout measures rendered text */
     render();
-    if(!modal.open) modal.showModal();
   }
   function render(){
     const full=DATA[ddKey];
@@ -2801,6 +2803,27 @@ DRAWDOWN_SCRIPT = r"""
            '<text class="dd-pctx" x="'+(W-PADR+4)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
     const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1);
     const cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1), L=2800;
+    /* Past P95 episodes: from the week the drawdown reaches P95 until it climbs back above P75.
+       When P90 sits less than 5 points above P95 the two lines are nearly the same level, so
+       episodes that reached P90 count too (a near miss of P95 still gets its label).
+       Each trough is labelled with today's price at the same drawdown from the current high
+       (the tooltip's "Same DD today"). The ongoing episode is left out: it is not a past one. */
+    const epThr=(s.p90-s.p95)<5?s.p90:s.p95;
+    const athTop=Math.max.apply(null,a.p), moedaT=a.moeda||"";
+    const troughs=[]; let inEp=false, tMin=-1;
+    for(let i=0;i<n;i++){
+      if(!inEp){ if(dd[i]<=epThr&&dd[i]<0){ inEp=true; tMin=i; } }
+      else { if(dd[i]<dd[tMin]) tMin=i; if(dd[i]>s.p75){ troughs.push(tMin); inEp=false; } }
+    }
+    const worstAnchor=worst>n*0.7?"end":"middle";
+    const fmtPx=v=>Number(v).toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
+    let todayMarks="";
+    troughs.forEach(t=>{
+      const x=xOf(t,n).toFixed(1), ty=yOf(dd[t]), txt=moedaT+" "+fmtPx(athTop*(1+dd[t]/100));
+      const isWorst=t===worst, anchor=isWorst?worstAnchor:(t>n*0.85?"end":t<n*0.08?"start":"middle");
+      if(!isWorst) todayMarks+='<circle class="dd-dot" cx="'+x+'" cy="'+ty.toFixed(1)+'" r="3.5" fill="var(--rm-red)"/>';
+      todayMarks+='<text class="dd-today" x="'+x+'" y="'+(ty+(isWorst?29:16)).toFixed(1)+'" data-ty="'+ty.toFixed(1)+'" text-anchor="'+anchor+'">'+txt+'</text>';
+    });
     host.innerHTML=
       '<svg class="dd-chart" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
       '<defs><linearGradient id="ddg" x1="0" y1="'+yZero+'" x2="0" y2="'+yOf(domLo)+'" gradientUnits="userSpaceOnUse">'+
@@ -2811,13 +2834,15 @@ DRAWDOWN_SCRIPT = r"""
       '<line class="dd-zero" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+yZero+'" y2="'+yZero+'"/>'+pct+
       '<path class="dd-ln" d="'+line+'" style="stroke-dasharray:'+L+';stroke-dashoffset:'+L+';animation:ddDraw 1s ease-out forwards"/>'+
       '<circle class="dd-dot" cx="'+wx+'" cy="'+wy+'" r="4.5" fill="var(--rm-red)"/>'+
-      '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+(worst>n*0.7?"end":"middle")+'">Worst '+fmtPct(minv)+' · '+s.mdd+'</text>'+
+      '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+worstAnchor+'">Worst '+fmtPct(minv)+' · '+s.mdd+'</text>'+
+      todayMarks+
       '<circle class="dd-dot" cx="'+cx+'" cy="'+cy+'" r="4" fill="var(--rm-yellow)"/>'+
       '<line class="dd-cross" id="ddC" y1="'+PADT+'" y2="'+(H-PADB)+'" style="opacity:0"/>'+
       '<circle class="dd-hov" id="ddH" r="4.5" style="opacity:0"/>'+
       '<text class="dd-hov-date" id="ddD" y="'+(H-21)+'" text-anchor="middle" style="opacity:0"></text>'+
       '<rect id="ddHit" x="'+PADL+'" y="0" width="'+(W-PADL-PADR)+'" height="'+H+'" fill="transparent" style="cursor:crosshair"/>'+
       '</svg>'+ddLegend(a,s);
+    layoutLabels(host, PADT+12, H-PADB+12);
     const svg=host.querySelector("svg"), hit=host.querySelector("#ddHit");
     const cross=host.querySelector("#ddC"), hov=host.querySelector("#ddH"), dateLabel=host.querySelector("#ddD");
     /* "same DD today": the hovered drawdown applied to the current ATH (as in the percentile legend) */
@@ -2852,6 +2877,30 @@ DRAWDOWN_SCRIPT = r"""
     });
     hit.addEventListener("pointerleave",()=>{ cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0; tip.style.opacity=0;
       if(window._ddSync) window._ddSync(-1); });
+  }
+
+  /* Worst + today's-price labels, in drawing order: each label takes the first spot where its real
+     box clashes with no label already placed and stays inside the plot. It tries below its dot
+     (stepping down), then above it (stepping up), each centred, then shifted right and left.
+     If nothing fits it keeps its first spot. */
+  function layoutLabels(host,yMin,yMax){
+    const placed=[];
+    const clash=b=>placed.some(p=>b.x<p.x+p.width+2&&p.x<b.x+b.width+2&&b.y<p.y+p.height&&p.y<b.y+b.height);
+    const inside=b=>b.x>=PADL-2&&b.x+b.width<=W-PADR+2;
+    host.querySelectorAll(".dd-mklbl, .dd-today").forEach(el=>{
+      const x0=+el.getAttribute("x"), y0=+el.getAttribute("y"), a0=el.getAttribute("text-anchor");
+      const ys=[y0,y0+13,y0+26,y0+39,y0+52];
+      if(el.dataset.ty){ const ty=+el.dataset.ty; ys.push(ty-9,ty-22,ty-35,ty-48); }
+      const spots=[];
+      ys.forEach(y=>{ if(y>=yMin&&y<=yMax) spots.push([y,a0,x0],[y,"start",x0+6],[y,"end",x0-6]); });
+      let done=false;
+      for(const sp of spots){
+        el.setAttribute("y",sp[0].toFixed(1)); el.setAttribute("text-anchor",sp[1]); el.setAttribute("x",sp[2].toFixed(1));
+        const bb=el.getBBox();
+        if(!clash(bb)&&inside(bb)){ placed.push(bb); done=true; break; }
+      }
+      if(!done){ el.setAttribute("y",y0.toFixed(1)); el.setAttribute("text-anchor",a0); el.setAttribute("x",x0.toFixed(1)); placed.push(el.getBBox()); }
+    });
   }
 
   /* ---- percentile legend: drawdown level -> implied price from the current ATH ---- */
