@@ -598,7 +598,7 @@ body.research-v2{
   text-align:center;
 }
 .research-v2 .zone-p75{--zc:var(--rm-blue)}
-.research-v2 .zone-p90,
+.research-v2 .zone-p90{--zc:var(--rm-yellow)}
 .research-v2 .zone-p95{--zc:var(--rm-red)}
 .research-v2 .zone-p95{
   background:color-mix(in srgb,var(--zc) 26%,transparent);
