@@ -2759,8 +2759,8 @@ DRAWDOWN_SCRIPT = r"""
       '</div><div class="dd-win" role="group" aria-label="Analysis window">'+winBtns+'</div>'+
       '<button class="dd-x" aria-label="Close">&times;</button></div>'+
       '<div class="dd-chips">'+
-        chip("Last historical price", moeda+" "+fmtNum(s.pn), "", priceMeta)+
-        chip(win?"High · "+tag:"All-time high", moeda+" "+fmtNum(athNow), "", athMeta)+
+        chip("Last price", moeda+" "+fmtNum(s.pn), "pos", priceMeta)+
+        chip(win?"High · "+tag:"All-time high", moeda+" "+fmtNum(athNow), "warn", athMeta)+
         chip("Current DD · 5Y", fmtPct(s.cd5), s.cd5<-15?"neg":"warn")+
         chip("Current DD · "+tag, fmtPct(s.cd), s.cd<-15?"neg":"warn")+
         chip("Worst drawdown", fmtPct(s.md)+'<small>'+s.mdd+'</small>', "neg")+
