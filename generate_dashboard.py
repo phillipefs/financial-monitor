@@ -2561,6 +2561,13 @@ DRAWDOWN_CSS = """
 .dd-title .tk{font-size:.7rem;font-weight:700;color:var(--rm-muted);border:1px solid var(--rm-line);border-radius:6px;padding:3px 7px}
 .dd-title .src{font-size:.7rem;color:var(--rm-dim)}
 .research-v2.theme-light .dd-title .nm{color:var(--rm-text)}
+.dd-head{flex-wrap:wrap}
+.dd-win{display:flex;gap:6px;margin-left:auto}
+.dd-wb{cursor:pointer;border:1px solid var(--rm-line);background:transparent;color:var(--rm-muted);
+  border-radius:8px;padding:6px 12px;font-size:.78rem;font-weight:700;line-height:1.2;transition:.15s;font-family:inherit}
+.dd-wb:hover:not(:disabled){color:var(--rm-text);border-color:var(--rm-cyan)}
+.dd-wb.active{color:var(--rm-cyan);border-color:var(--rm-cyan);background:color-mix(in srgb,var(--rm-cyan) 12%,transparent)}
+.dd-wb:disabled{opacity:.35;cursor:not-allowed}
 .dd-x{flex:none;cursor:pointer;width:32px;height:32px;border-radius:8px;border:1px solid var(--rm-line);
   background:transparent;color:var(--rm-muted);font-size:1.2rem;line-height:1;display:grid;place-items:center;transition:.15s}
 .dd-x:hover{color:var(--rm-text);border-color:var(--rm-red)}
@@ -2669,6 +2676,41 @@ DRAWDOWN_SCRIPT = r"""
     return out.filter((_,k)=>k%step===0);
   }
 
+  /* ---- analysis window: Histórico (whole series) or the last 20 / 10 years ----
+     Inside a window the drawdown restarts from the window's own running high (like the
+     table's DD 5A), so its worst drawdown, P75/P90/P95, underwater share and CAGR describe
+     only those years. Historical keeps the generator's precomputed stats untouched. */
+  const WK=7*86400000, WINDOWS=[[0,"Histórico"],[20,"20 anos"],[10,"10 anos"]];
+  let ddWin=0, ddKey=null;
+  function pad2(v){ return (v<10?"0":"")+v; }
+  function isoDay(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function windowStart(a,years){
+    const baseMs=Date.parse(a.start+"T00:00:00"), n=a.p.length;
+    const cut=new Date(baseMs+(n-1)*WK); cut.setFullYear(cut.getFullYear()-years);
+    if(baseMs>cut.getTime()+14*86400000) return -1;  /* history shorter than the window */
+    let i0=0; for(let i=0;i<n;i++){ if(baseMs+i*WK<=cut.getTime()) i0=i; else break; }
+    return i0;
+  }
+  function quantile(sorted,f){
+    const pos=f*(sorted.length-1), lo=Math.floor(pos), hi=Math.ceil(pos);
+    return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);
+  }
+  function makeView(a,years){
+    if(!years) return a;
+    const i0=windowStart(a,years); if(i0<0) return null;
+    const p=a.p.slice(i0), n=p.length, hi=cummax(p), dd=p.map((v,i)=>(v/hi[i]-1)*100);
+    const baseMs=Date.parse(a.start+"T00:00:00")+i0*WK;
+    let mi=0; for(let i=1;i<n;i++) if(dd[i]<dd[mi]) mi=i;
+    const sorted=dd.slice().sort((x,y)=>x-y), r1=v=>Math.round(v*10)/10;
+    const yrs=(n-1)*7/365.25;
+    const st=Object.assign({},a.st,{
+      cd:r1(dd[n-1]), md:r1(dd[mi]), mdd:monthYear(dateAt(baseMs,mi)),
+      p75:r1(quantile(sorted,.25)), p90:r1(quantile(sorted,.10)), p95:r1(quantile(sorted,.05)),
+      uw:Math.round(dd.filter(v=>v<-0.1).length/n*100),
+      cagr:r1((Math.pow(p[n-1]/p[0],1/yrs)-1)*100)});
+    return Object.assign({},a,{p:p,st:st,start:isoDay(new Date(baseMs)),years:r1(yrs),win:years});
+  }
+
   /* ---- lazy modal + tooltip ---- */
   let modal, card, tip;
   function ensureUI(){
@@ -2683,8 +2725,18 @@ DRAWDOWN_SCRIPT = r"""
   }
 
   function open(key){
-    const a=DATA[key]; if(!a) return;
+    if(!DATA[key]) return;
     ensureUI();
+    ddKey=key;
+    render();
+    if(!modal.open) modal.showModal();
+  }
+  function render(){
+    const full=DATA[ddKey];
+    const avail=WINDOWS.map(w=>[w[0],w[1],!w[0]||windowStart(full,w[0])>=0]);
+    const win=avail.some(w=>w[0]===ddWin&&w[2])?ddWin:0;  /* too little history: fall back */
+    const a=makeView(full,win);
+    const tag=win?win+"Y":"Historical";
     const p=a.p, n=p.length, ath=cummax(p);
     const dd=p.map((v,i)=>(v/ath[i]-1)*100);
     const s=a.st, moeda=a.moeda||"";
@@ -2696,31 +2748,34 @@ DRAWDOWN_SCRIPT = r"""
     /* all-time high of the same weekly series the drawdown is measured against */
     const athNow=ath[n-1], athIdx=p.indexOf(athNow);
     const athMeta="Weekly close · week of "+dateAt(baseMs,athIdx).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
+    const winBtns=avail.map(w=>'<button type="button" class="dd-wb'+(w[0]===win?' active':'')+'" data-win="'+w[0]+'"'+
+        (w[2]?'':' disabled title="Less than '+w[0]+' years of history"')+'>'+w[1]+'</button>').join("");
     card.innerHTML =
       '<div class="dd-head"><div class="dd-title">'+
         '<span class="nm">'+a.name+'</span><span class="tk">'+a.tk+'</span>'+
-        '<span class="src">'+a.years+'y · source '+(a.fonte||"Yahoo")+'</span>'+
-      '</div><button class="dd-x" aria-label="Close">&times;</button></div>'+
+        '<span class="src">'+(win?win+'y window':a.years+'y')+' · source '+(a.fonte||"Yahoo")+'</span>'+
+      '</div><div class="dd-win" role="group" aria-label="Analysis window">'+winBtns+'</div>'+
+      '<button class="dd-x" aria-label="Close">&times;</button></div>'+
       '<div class="dd-chips">'+
         chip("Last historical price", moeda+" "+fmtNum(s.pn), "", priceMeta)+
-        chip("All-time high", moeda+" "+fmtNum(athNow), "", athMeta)+
+        chip(win?"High · "+tag:"All-time high", moeda+" "+fmtNum(athNow), "", athMeta)+
         chip("Current DD · 5Y", fmtPct(s.cd5), s.cd5<-15?"neg":"warn")+
-        chip("Current DD · Historical", fmtPct(s.cd), s.cd<-15?"neg":"warn")+
+        chip("Current DD · "+tag, fmtPct(s.cd), s.cd<-15?"neg":"warn")+
         chip("Worst drawdown", fmtPct(s.md)+'<small>'+s.mdd+'</small>', "neg")+
         chip("P95", fmtPct(s.p95), "")+
         chip("Underwater", Math.round(s.uw)+"%", "")+
         (s.c5!=null?chip("CAGR · 5Y", fmtPct(s.c5), s.c5>=0?"pos":"neg"):"")+
         (s.c10!=null?chip("CAGR · 10Y", fmtPct(s.c10), s.c10>=0?"pos":"neg"):"")+
-        chip("CAGR · Historical", fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
+        (win===10?"":chip("CAGR · "+tag, fmtPct(s.cagr), s.cagr>=0?"pos":"neg"))+
       '</div>'+
       '<div class="dd-plot">'+
-        '<h4>Price and all-time high (log scale)</h4><div id="ddSp"></div>'+
-        '<h4>Drawdown — decline from all-time high</h4><div id="ddMain"></div>'+
+        '<h4>Price and '+(win?win+'-year':'all-time')+' high (log scale)</h4><div id="ddSp"></div>'+
+        '<h4>Drawdown — decline from '+(win?'the '+win+'-year':'all-time')+' high</h4><div id="ddMain"></div>'+
       '</div>';
     card.querySelector(".dd-x").onclick=()=>modal.close();
+    card.querySelectorAll(".dd-wb").forEach(b=>{ b.onclick=()=>{ ddWin=+b.dataset.win; tip.style.opacity=0; render(); }; });
     drawSpark(card.querySelector("#ddSp"), p, ath, baseMs, n);
     drawDD(card.querySelector("#ddMain"), a, dd, baseMs, n);
-    if(!modal.open) modal.showModal();
   }
   function chip(k,v,cls,meta){ return '<div class="dd-chip"><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
 
