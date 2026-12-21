@@ -27,7 +27,10 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 os.environ.setdefault("CURL_CA_BUNDLE", "")
 
 # Reuse the existing data collection logic.
-from finance_stocks import assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history
+from finance_stocks import (
+    assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history,
+    cmc_global_history, cmc_global_source,
+)
 from onchain import coinmetrics_weekly_price_series
 
 OUTPUT_FILE = Path(__file__).parent / "dashboard.html"
@@ -7145,7 +7148,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     close = close[close > 0]
     if len(close) < min_points:
         return None
-    adjustment = "Native close" if fonte == "CoinMetrics" else "Auto-adjusted close"
+    adjustment = "Native close" if fonte.startswith(("CoinMetrics", "CoinMarketCap")) else "Auto-adjusted close"
     if setor == "Brasil":
         original_start = close.index[0]
         close = _trim_brazilian_adjustment_breaks(close, key)
@@ -7262,7 +7265,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     # Assets with ratio_breaks / history_start get their Yahoo bars rescaled or
     # cut before the drawdown (and the backtest built on it) is computed.
     fixed = {str(a["ticker"]): a for a in assets if a.get("ratio_breaks") or a.get("history_start")}
-    batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt], interval="1wk", period="max")
+    # Market-cap indices (TOTAL2/TOTAL3) are not on Yahoo; see cmc_global_history.
+    cmc = {str(a["ticker"]): str(a["cmc_global"]) for a in assets if a.get("cmc_global")}
+    batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt and s[2] not in cmc],
+                            interval="1wk", period="max")
 
     data: Dict[str, dict] = {}
     total = len(specs)
@@ -7273,7 +7279,13 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
             live_src = None
             high = None
             low = None
-            if setor == "Cripto":
+            if sym in cmc:
+                history = cmc_global_history(cmc[sym])["1wk"]
+                close = history["Close"]
+                high = history["High"]
+                low = history["Low"]
+                fonte = cmc_global_source()
+            elif setor == "Cripto":
                 cm_asset = key.lower()
                 yahoo_sub = batch.get(sym)
                 try:
@@ -7344,6 +7356,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 entry["adjustment"] += " + ratio fix" if fixed[sym].get("ratio_breaks") else " + start trim"
             if live_src:
                 entry["live_src"] = live_src
+            if sym in cmc:
+                entry["moeda"] = "US$ bn"
             # The table's Drawdown_Pct is intentionally a rolling five-year
             # measure. Preserve it in the modal payload alongside the long
             # history drawdown so both perspectives remain visible.
@@ -7567,6 +7581,9 @@ _TV_INDEX_MAP = {
 }
 
 
+CMC_GLOBAL_TICKERS = {str(a["ticker"]).upper() for a in assets if a.get("cmc_global")}
+
+
 def _asset_links(ticker: str, setor: str, yahoo_symbol: object = None) -> tuple:
     """Build Yahoo Finance and TradingView URLs from display ticker + group.
 
@@ -7576,6 +7593,9 @@ def _asset_links(ticker: str, setor: str, yahoo_symbol: object = None) -> tuple:
     tk = str(ticker).upper()
     raw_symbol = str(yahoo_symbol or "").strip()
 
+    if tk in CMC_GLOBAL_TICKERS:
+        # Not on Yahoo: no Yahoo link, and TradingView's own CRYPTOCAP index.
+        return "", f"https://www.tradingview.com/chart/?symbol={quote('CRYPTOCAP:' + tk, safe='')}"
     if setor == "Indices":
         yahoo_symbol_out = raw_symbol or ("^" + tk)
         tv_sym = _TV_INDEX_MAP.get(tk)
@@ -8384,21 +8404,22 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             elif "SHORT_HISTORY" in alerts:
                 severity, status = "info", "Limited"
 
+        rsi_source = "CoinMarketCap" if asset.get("cmc_global") else "Yahoo"
         if row is None:
-            source_text = "Yahoo RSI / no usable snapshot"
+            source_text = f"{rsi_source} RSI / no usable snapshot"
             as_of_text = "—"
             bars_text = "0"
             adjustment = "—"
             impact = "Excluded from breadth and signal counts."
         elif entry is None:
-            source_text = "Yahoo RSI / DD unavailable"
+            source_text = f"{rsi_source} RSI / DD unavailable"
             as_of_text = "—"
             bars_text = "—"
             adjustment = "—"
             impact = "RSI remains usable; historical risk metrics are unavailable."
         else:
             dd_source = str(entry.get("fonte", "Yahoo"))
-            source_text = f"Yahoo RSI / {dd_source} DD"
+            source_text = f"{rsi_source} RSI / {dd_source} DD"
             as_of_text = str(entry.get("as_of") or "—")
             bars = int(entry.get("bars", len(entry.get("p", []))) or 0)
             years = float(entry.get("years", 0.0) or 0.0)
@@ -8455,6 +8476,10 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
         for entry in dd_data.values()
     )
     cleaned_count = sum("break trim" in str(entry.get("adjustment", "")) for entry in dd_data.values())
+    cmc_note = (
+        f", except {' and '.join(sorted(CMC_GLOBAL_TICKERS))}, built from CoinMarketCap and CoinMetrics"
+        if CMC_GLOBAL_TICKERS else ""
+    )
     latest_label = reference_date.isoformat() if reference_date else "unavailable"
 
     table_rows = []
@@ -8515,7 +8540,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
       </article>
       <article class="dq-card is-info">
         <div class="dq-card-top"><h3>Source &amp; adjustment</h3><span class="dq-chip info">Traceable</span></div>
-        <p>RSI snapshots come from Yahoo. Historical DD uses Yahoo or CoinMetrics, with fallback and Brazilian adjustment-break cleanup recorded per asset.</p>
+        <p>RSI snapshots come from Yahoo{cmc_note}. Historical DD uses Yahoo or CoinMetrics, with fallback and Brazilian adjustment-break cleanup recorded per asset.</p>
         <dl><dt>Adjusted series</dt><dd>{adjusted_count}</dd><dt>Break trims</dt><dd>{cleaned_count}</dd></dl>
       </article>
     </div>
@@ -9002,7 +9027,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </div>
 
 <div class="footer">
-  Financial Monitor Research · Updated <a>{now}</a> · Data: Yahoo Finance + CoinMetrics · Static research dashboard
+  Financial Monitor Research · Updated <a>{now}</a> · Data: Yahoo Finance + CoinMetrics + CoinMarketCap · Static research dashboard
 </div>
 
 <script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};</script>

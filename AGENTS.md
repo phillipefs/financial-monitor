@@ -33,9 +33,10 @@
 
 ## Data Sources and Fallbacks
 
-- Weekly/monthly RSI, current price, volume, and the table's `DD 5Y` use Yahoo Finance data.
+- Weekly/monthly RSI, current price, volume, and the table's `DD 5Y` use Yahoo Finance data, except for `cmc_global` assets (below).
 - Historical crypto drawdown uses CoinMetrics as the primary source. Yahoo Finance is an accepted fallback when CoinMetrics does not expose the required asset/metric to the current endpoint or credentials.
 - CoinMetrics PriceUSD only covers completed UTC days, so the latest point of a CoinMetrics crypto drawdown series is the table's live Yahoo price (`live_src`). The history stays CoinMetrics; this keeps the drawdown modal's last price and current drawdown in step with the table.
+- Assets flagged `cmc_global` in `finance_stocks.py::assets` (TOTAL2 and TOTAL3 as of Dec 2026) are TradingView-style crypto market-cap indices that Yahoo does not carry. `cmc_global_history` builds them in US$ billions from CoinMarketCap's daily total market cap, using the unauthenticated, undocumented endpoint behind coinmarketcap.com's charts, minus CoinMetrics' daily BTC and ETH caps. CoinMarketCap's own ETH dominance only starts in Oct/2020 and its BTC dominance is 0 on a few days. CoinMarketCap's live dominance fills the in-progress day, and the whole series if CoinMetrics fails. The values run about 3% above TradingView's because CoinMarketCap counts every coin. Both start at 2015 through `history_start`: before that BTC was over 85% of the market, so the subtraction amplifies the gap between the two sources. They feed RSI, `DD 5Y`, historical drawdown and the backtest. TOTAL3 has no volume of its own. The Data Contract shows the source as `CoinMarketCap + CoinMetrics` and the adjustment as `Native close + start trim`.
 - A disclosed fallback is traceability information, not automatically a data error or publication blocker.
 - Historical drawdown for non-crypto assets uses Yahoo Finance auto-adjusted close data.
 - Assets flagged `rebuild_adjusted` in `finance_stocks.py::assets` (XPML11 as of Dec 2026) skip Yahoo's auto-adjusted bars, which are broken for them, and use Yahoo raw daily close plus dividends rebuilt into weekly and monthly bars, for both RSI and drawdown. On clean series this matches Yahoo's adjusted close exactly. The Data Contract shows it as `Rebuilt adjusted close`.

@@ -5,10 +5,12 @@ import tempfile
 import time
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
+import requests
 import yfinance as yf
 from ta.momentum import RSIIndicator
 
@@ -136,6 +138,160 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.Da
         "1wk": weekly.dropna(subset=["Close"]),
         "1mo": monthly.dropna(subset=["Close"]),
     }
+
+
+# CoinMarketCap global metrics: the public API sells this history only on paid
+# plans, so we use the unauthenticated endpoint behind coinmarketcap.com's own
+# charts. It is undocumented; if it fails, the assets drop out of the run and
+# the Data Contract reports them as missing.
+CMC_GLOBAL_URL = "https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes"
+CMC_HEADERS = {"User-Agent": "financial-monitor/1.0"}
+CMC_GLOBAL_START = "2013-04-28"
+_CMC_MAX_DAYS = 2000  # the historical endpoint refuses more than 2200 points per call
+ETH_LAUNCH = "2015-08-07"
+
+
+def _cmc_get(path: str, params: Optional[Dict[str, object]] = None, retries: int = 3) -> dict:
+    for attempt in range(1, retries + 1):
+        try:
+            resp = requests.get(f"{CMC_GLOBAL_URL}/{path}", params=params, headers=CMC_HEADERS, timeout=30)
+            resp.raise_for_status()
+            payload = resp.json()
+            code = str((payload.get("status") or {}).get("error_code", "0"))
+            if code != "0":
+                raise RuntimeError(f"CoinMarketCap error {code}: {payload['status'].get('error_message')}")
+            return payload["data"]
+        except Exception as exc:
+            if attempt == retries:
+                raise
+            print(f"[WARN] CoinMarketCap {path} attempt {attempt}/{retries}: {exc}")
+            time.sleep(attempt * 5)
+    raise RuntimeError("unreachable")
+
+
+def _cmc_point(stamp: pd.Timestamp, dominance: dict, quote: dict) -> Dict[str, object]:
+    return {
+        "date": stamp,
+        "total": float(quote["totalMarketCap"]),
+        "btc_dom": float(dominance.get("btcDominance") or 0.0),
+        "eth_dom": float(dominance.get("ethDominance") or 0.0),
+        "volume": float(quote.get("totalVolume24H") or 0.0),
+        "alt_volume": float(quote.get("altcoinVolume24H") or 0.0),
+    }
+
+
+@lru_cache(maxsize=1)
+def _cmc_global_daily() -> pd.DataFrame:
+    """Daily total crypto market cap, BTC and ETH caps, and 24h volumes.
+
+    CoinMarketCap snapshots each day at 00:00 UTC, so a point is the close of
+    the previous UTC day and is dated one day back. The latest live quote is
+    added as the in-progress day, with no volume so a week is never counted
+    twice. Cached so the RSI and drawdown steps share one download per run.
+
+    CoinMarketCap only reports ETH dominance from Oct/2020 and reports a BTC
+    dominance of 0 on a few days, so the BTC and ETH caps come from
+    CoinMetrics (they match CoinMarketCap's within 0.3% where both exist).
+    CoinMarketCap's dominance fills the days CoinMetrics has not published
+    yet, and the whole series if CoinMetrics is unavailable.
+    """
+    start = pd.Timestamp(CMC_GLOBAL_START, tz="UTC")
+    end = pd.Timestamp.now(tz="UTC")
+    rows = []
+    while start < end:
+        stop = min(start + pd.Timedelta(days=_CMC_MAX_DAYS), end)
+        data = _cmc_get("historical", {
+            "format": "chart", "interval": "1d",
+            "timeStart": int(start.timestamp()), "timeEnd": int(stop.timestamp()),
+        })
+        for item in data.get("quotes") or []:
+            stamp = pd.Timestamp(item["timestamp"]).tz_convert(None).normalize() - pd.Timedelta(days=1)
+            rows.append(_cmc_point(stamp, item, item["quote"][0]))
+        start = stop
+    if not rows:
+        raise ValueError("CoinMarketCap returned no global metrics")
+    daily = pd.DataFrame(rows).drop_duplicates("date", keep="last").set_index("date").sort_index()
+
+    try:
+        live = _cmc_get("latest")
+        quote = live["quotes"][0] if isinstance(live.get("quotes"), list) else live["quote"]
+        stamp = pd.Timestamp(quote["last_updated"]).tz_convert(None).normalize()
+        if stamp > daily.index[-1]:
+            point = _cmc_point(stamp, live, quote)
+            point.update(volume=float("nan"), alt_volume=float("nan"))
+            daily.loc[stamp] = pd.Series(point).drop("date")
+    except Exception as exc:  # the history alone is still usable
+        print(f"[WARN] CoinMarketCap latest quote: {exc}")
+
+    daily["btc_cap"] = float("nan")
+    daily["eth_cap"] = float("nan")
+    daily.attrs["source"] = "CoinMarketCap"
+    try:
+        from onchain import coinmetrics_asset_metric_rows
+
+        for asset in ("btc", "eth"):
+            rows = coinmetrics_asset_metric_rows(asset, "CapMrktCurUSD")
+            caps = pd.Series({
+                pd.Timestamp(r["time"]).tz_convert(None).normalize(): float(r["CapMrktCurUSD"])
+                for r in rows if r.get("CapMrktCurUSD")
+            })
+            daily[f"{asset}_cap"] = caps.reindex(daily.index)
+        daily.attrs["source"] = "CoinMarketCap + CoinMetrics"
+    except Exception as exc:
+        print(f"[WARN] CoinMetrics BTC/ETH caps, using CoinMarketCap dominance: {exc}")
+    btc_dom = daily["btc_dom"].where(daily["btc_dom"] > 0)
+    eth_dom = daily["eth_dom"].where((daily["eth_dom"] > 0) | (daily.index < pd.Timestamp(ETH_LAUNCH)))
+    daily["btc_cap"] = daily["btc_cap"].fillna(daily["total"] * btc_dom / 100.0)
+    daily["eth_cap"] = daily["eth_cap"].fillna(daily["total"] * eth_dom / 100.0)
+    return daily
+
+
+def cmc_global_source() -> str:
+    """Source label for the cmc_global series of this run."""
+    return str(_cmc_global_daily().attrs.get("source", "CoinMarketCap"))
+
+
+def cmc_global_history(metric: str) -> Dict[str, pd.DataFrame]:
+    """Weekly and monthly bars, in US$ billions, for a TradingView-style market-cap index.
+
+    ``total2`` is the whole crypto market minus BTC; ``total3`` also removes
+    ETH. Bars are built from daily closes (High/Low are the highest and lowest
+    daily close) and labelled like Yahoo's: weeks on Monday, months on the 1st.
+    TOTAL3 has no volume of its own, so its bars carry none.
+    """
+    daily = _cmc_global_daily()
+    if metric == "total2":
+        cap = daily["total"] - daily["btc_cap"]
+        volume = daily["alt_volume"]
+    elif metric == "total3":
+        cap = daily["total"] - daily["btc_cap"] - daily["eth_cap"]
+        volume = None
+    else:
+        raise ValueError(f"unknown CoinMarketCap metric {metric!r}")
+    # Days without a BTC/ETH cap are dropped; after a long hole (ETH before
+    # Oct/2020 when CoinMetrics is down) the series restarts past it.
+    cap = cap.dropna() / 1e9
+    holes = cap.index.to_series().diff() > pd.Timedelta(days=30)
+    if holes.any():
+        cap = cap[cap.index >= holes[holes].index[-1]]
+    if cap.empty:
+        raise ValueError(f"no {metric} history")
+    bars = pd.DataFrame({"Open": cap, "High": cap, "Low": cap, "Close": cap})
+    agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last"}
+    if volume is not None:
+        bars["Volume"] = volume / 1e9
+        agg["Volume"] = "sum"
+    weekly = bars.resample("W-MON", label="left", closed="left").agg(agg)
+    monthly = bars.resample("MS").agg(agg)
+    return {
+        "1wk": weekly.dropna(subset=["Close"]),
+        "1mo": monthly.dropna(subset=["Close"]),
+    }
+
+
+def _last_years(df: pd.DataFrame, years: int) -> pd.DataFrame:
+    """Mirror Yahoo's ``period="5y"`` on a longer series."""
+    return df[df.index >= df.index[-1] - pd.DateOffset(years=years)]
 
 
 def fix_price_history(df: Optional[pd.DataFrame], asset: Optional[Dict[str, object]]) -> Optional[pd.DataFrame]:
@@ -450,6 +606,15 @@ assets = [
     {"ticker": "UNI7083-USD", "display_ticker": "UNI", "name": "Uniswap", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto"},
     {"ticker": "LINK-USD", "name": "Chainlink", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto"},
     {"ticker": "HYPE32196-USD", "display_ticker": "HYPE", "name": "Hyperliquid", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto"},
+    # TOTAL2/TOTAL3 (mercado cripto sem BTC / sem BTC e ETH), como os CRYPTOCAP da TradingView,
+    # em US$ bilhões: total do CoinMarketCap menos as caps do CoinMetrics (cmc_global_history).
+    # O CoinMarketCap soma todas as moedas, então fica ~3,5% acima da TradingView. Antes de 2015
+    # o BTC era >85% do mercado e a subtração amplifica o descompasso entre as fontes (erro
+    # mediano de 42% em 2013, 4% em 2014, ~1% depois); history_start descarta esse trecho.
+    {"ticker": "TOTAL2", "name": "Altcoins", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto",
+     "cmc_global": "total2", "history_start": "2015-01-01"},
+    {"ticker": "TOTAL3", "name": "Altcoins ex-ETH", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto",
+     "cmc_global": "total3", "history_start": "2015-01-01"},
 
     # EUA
     {"ticker": "AMZN", "name": "Amazon", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer", "premium": "s"},
@@ -783,13 +948,22 @@ def _build_asset_row(
     }
 
 
+def _own_source(asset: Dict[str, object]) -> bool:
+    """Assets whose bars never come from Yahoo's batched auto-adjusted download."""
+    return bool(asset.get("rebuild_adjusted") or asset.get("cmc_global"))
+
+
 def fetch_asset_rsi(asset: Dict[str, object], remove_crypto_suffix: bool = False) -> Dict[str, object]:
     """Fetch a single asset (weekly + monthly, two HTTP requests) and build its row.
 
     Used as the per-ticker fallback when the bulk download misses a ticker, and
     directly by callers that need one asset in isolation."""
     ticker = str(asset["ticker"])
-    if asset.get("rebuild_adjusted"):
+    if asset.get("cmc_global"):
+        bars = cmc_global_history(str(asset["cmc_global"]))
+        weekly = _compute_rsi_row(fix_price_history(_last_years(bars["1wk"], 5), asset), 14)
+        monthly = _compute_rsi_row(fix_price_history(_last_years(bars["1mo"], 5), asset), 14)
+    elif asset.get("rebuild_adjusted"):
         bars = rebuilt_adjusted_history(ticker, period="5y")
         weekly = _compute_rsi_row(fix_price_history(bars["1wk"], asset), 14)
         monthly = _compute_rsi_row(fix_price_history(bars["1mo"], asset), 14)
@@ -812,8 +986,9 @@ def collect_rsi_data(
     """
     asset_list = list(asset_list or assets)
     # Assets flagged rebuild_adjusted skip the batch: their Yahoo adjusted bars
-    # are broken, so they are always rebuilt by fetch_asset_rsi.
-    tickers = [str(a["ticker"]) for a in asset_list if not a.get("rebuild_adjusted")]
+    # are broken, so they are always rebuilt by fetch_asset_rsi. cmc_global
+    # assets are not on Yahoo at all.
+    tickers = [str(a["ticker"]) for a in asset_list if not _own_source(a)]
 
     weekly_batch = _download_batch(tickers, interval="1wk", period="5y")
     monthly_batch = _download_batch(tickers, interval="1mo", period="5y")
@@ -822,7 +997,7 @@ def collect_rsi_data(
     fallbacks = 0
     for asset in asset_list:
         ticker = str(asset["ticker"])
-        if asset.get("rebuild_adjusted"):
+        if _own_source(asset):
             try:
                 results.append(fetch_asset_rsi(asset, remove_crypto_suffix=remove_crypto_suffix))
             except Exception as exc:

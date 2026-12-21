@@ -11,6 +11,7 @@ O monitor combina tres blocos principais:
 - RSI de ativos globais, criptomoedas, acoes dos EUA, acoes brasileiras e cambio.
 - Classificacao de sinais em `UltraBuy`, `Buy`, `Neutral` e `Sell`.
 - Drawdown historico, zonas P75/P90/P95, CAGR e backtest de RSI por ativo (cripto via CoinMetrics, demais via Yahoo Finance).
+- TOTAL2 e TOTAL3 (mercado cripto sem BTC e sem BTC/ETH) montados com o total do CoinMarketCap menos as caps de BTC e ETH do CoinMetrics.
 
 O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar no GitHub Pages.
 
@@ -37,7 +38,7 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 ## Requisitos
 
 - Python 3.11+
-- Acesso de rede ao Yahoo Finance e CoinMetrics
+- Acesso de rede ao Yahoo Finance, CoinMetrics e CoinMarketCap
 
 Instale as dependencias:
 
@@ -152,6 +153,7 @@ O script usa `robocopy /MIR` com validacao de caminhos para espelhar apenas `.co
 
 - Yahoo Finance via `yfinance`
 - CoinMetrics Community API
+- CoinMarketCap: endpoint publico e sem chave dos graficos do site (`data-api/v3/global-metrics`), nao documentado. A API oficial so oferece esse historico em planos pagos.
 
 ## Observacoes
 
