@@ -6680,7 +6680,9 @@ def _yahoo_symbol(ticker: str, setor: str) -> str:
     return tk  # EUA, ETF, Moeda (BRL=X) e afins usam o símbolo direto
 
 
-def _dd_currency(setor: str) -> str:
+def _dd_currency(setor: str, tk: str = "") -> str:
+    if tk == "DXY":  # US Dollar Index: points, not a BRL price
+        return "pts"
     if setor in ("Brasil", "Moeda"):
         return "R$"
     if setor == "Indices":
@@ -7175,7 +7177,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     return {
         "name": name,
         "tk": key,
-        "moeda": _dd_currency(setor),
+        "moeda": _dd_currency(setor, key),
         "fonte": fonte,
         "grupo": setor,
         "years": round(years, 1),
@@ -7607,7 +7609,7 @@ def _asset_links(ticker: str, setor: str, yahoo_symbol: object = None) -> tuple:
         tv_sym = f"BMFBOVESPA:{tk}"
     elif setor == "Moeda":
         yahoo_symbol_out = raw_symbol or tk
-        tv_sym = "FX_IDC:USDBRL" if tk == "BRL=X" else None
+        tv_sym = {"BRL=X": "FX_IDC:USDBRL", "DXY": "TVC:DXY"}.get(tk)
     else:  # EUA and anything else: plain symbol
         yahoo_symbol_out = raw_symbol or tk
         tv_sym = tk.replace("-", ".")

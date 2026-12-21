@@ -755,6 +755,7 @@ assets = [
 
     # Moeda
     {"ticker": "BRL=X", "name": "Dolar", "buy": 32, "sell": 70, "ultra": 45, "setor": "Moeda"},
+    {"ticker": "DX-Y.NYB", "display_ticker": "DXY", "name": "Dollar Index", "buy": 32, "sell": 70, "ultra": 45, "setor": "Moeda"},
 
     # Brasil
     {"ticker": "ABEV3.SA", "name": "Ambev", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s"},
