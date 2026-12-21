@@ -560,6 +560,14 @@ assets = [
     {"ticker": "NEE", "name": "NextEra Energy", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Utilities"},
     {"ticker": "INTU", "name": "Intuit", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "ACN", "name": "Accenture", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "FICO", "name": "Fair Isaac", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "FTNT", "name": "Fortinet", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
+    {"ticker": "PH", "name": "Parker-Hannifin", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
+    {"ticker": "MSCI", "name": "MSCI", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
+    {"ticker": "IBKR", "name": "Interactive Brokers", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
+    # BKNG: o histórico desde 1999 inclui a queda da Priceline na bolha pontocom (-99,2% até 2003);
+    # é preço real. O desdobramento 25:1 de 06/04/2026 já vem ajustado no Yahoo.
+    {"ticker": "BKNG", "name": "Booking Holdings", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
 
     # ETFs
     {"ticker": "XBI", "name": "Biotech ETF", "buy": 32, "sell": 70, "ultra": 40, "setor": "ETF"},
@@ -587,6 +595,11 @@ assets = [
     # 10x o primeiro negócio real (0,335 em 17/01/2000). history_start descarta esse preço fantasma,
     # que criaria um drawdown artificial de -90% até 2007 e distorceria P75/P90/P95 e o CAGR.
     {"ticker": "CGRA4.SA", "name": "Grazziotin", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "premium": "s",
+     "history_start": "2000-01-17"},
+    {"ticker": "MDIA3.SA", "name": "M. Dias Branco", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer"},
+    # RIAA3 (ex-GUAR3): mesmo preço fantasma da CGRA4 — 03 e 10/01/2000 repetem 2,58 com
+    # volume zero, 7,6x o primeiro negócio real (0,341 em 17/01/2000).
+    {"ticker": "RIAA3.SA", "name": "Riachuelo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
      "history_start": "2000-01-17"},
     # JBSS32: a troca de JBSS3 por BDR (1 BDR = 1 ação da NYSE) em 09/06/2025 ficou
     # sem ajuste no Yahoo; o preço dobra nesse dia. ratio_breaks reescala o que vem antes.
@@ -622,6 +635,9 @@ assets = [
     {"ticker": "BMEB4.SA", "name": "Banco Mercantil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "premium": "s"},
     {"ticker": "BEES3.SA", "name": "Banestes", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BGIP4.SA", "name": "Banese", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "premium": "s"},
+    {"ticker": "BAZA3.SA", "name": "Banco da Amazônia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "BMGB4.SA", "name": "Banco BMG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "ABCB4.SA", "name": "ABC Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "VALE3.SA", "name": "Vale", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "PETR4.SA", "name": "Petrobras", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy"},
     # UGPA3: antes de 28/06/2021 o Yahoo cota a ação ~2,16x abaixo do real (fator =
@@ -630,6 +646,8 @@ assets = [
     {"ticker": "UGPA3.SA", "name": "Ultrapar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy", "premium": "s",
      "ratio_breaks": {"2021-06-28": 2.164}, "history_start": "2011-09-01"},
     {"ticker": "VBBR3.SA", "name": "Vibra", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy"},
+    # PRIO3: o histórico desde 2010 inclui a HRT, que caiu 99,7% até 2016; é preço real, não quebra de ajuste.
+    {"ticker": "PRIO3.SA", "name": "PRIO", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy"},
     {"ticker": "RANI3.SA", "name": "Irani", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "SUZB3.SA", "name": "Suzano", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "UNIP6.SA", "name": "Unipar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials", "premium": "s"},
@@ -664,6 +682,7 @@ assets = [
     {"ticker": "CYRE3.SA", "name": "Cyrela", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
     {"ticker": "CURY3.SA", "name": "Cury", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate", "premium": "s"},
     {"ticker": "DIRR3.SA", "name": "Direcional", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "EZTC3.SA", "name": "EZTec", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
     # FIIs. XPML11: o ajustado do Yahoo tem um print quebrado em jan/2026 (cota a
     # R$1,07); rebuild_adjusted reconstrói a série a partir do close bruto + proventos.
     {"ticker": "BTLG11.SA", "name": "BTG Logística", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
