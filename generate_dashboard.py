@@ -2678,7 +2678,7 @@ DRAWDOWN_SCRIPT = r"""
     const at=s.cd<=s.p95?3:s.cd<=s.p90?2:s.cd<=s.p75?1:0;
     const focus=win?'the '+win+'-year high':'the all-time high';
     const pos=s.cd<0?'below '+focus:'at '+focus;
-    const accent=['var(--rm-cyan)','var(--rm-yellow)','color-mix(in srgb,var(--rm-green) 62%,var(--rm-muted))','var(--rm-green)'][at];
+    const accent=['var(--rm-cyan)','var(--rm-blue)','var(--rm-yellow)','var(--rm-red)'][at];
     card.style.setProperty('--dq-accent',accent);
     card.innerHTML =
       '<header class="dd-head"><div class="dd-title"><div class="dd-kicker">Drawdown map</div>'+
@@ -2730,10 +2730,10 @@ DRAWDOWN_SCRIPT = r"""
     let line=""; for(let i=0;i<n;i++){ line+=(i?"L":"M")+xOf(i,n).toFixed(1)+" "+yOf(dd[i]).toFixed(2)+" "; }
     const area="M"+PADL+" "+yZero+" "+dd.map((v,i)=>"L"+xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).join(" ")+" L"+(W-PADR)+" "+yZero+" Z";
     let pct="";
-    [["P75","var(--rm-yellow)",s.p75],["P90","color-mix(in srgb,var(--rm-green) 62%,var(--rm-muted))",s.p90],["P95","var(--rm-green)",s.p95]].forEach(x=>{
+    [["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].forEach(x=>{
       const val=x[2]; if(val<domLo||val>domHi) return; const y=yOf(val).toFixed(1);
-      pct+='<line class="dd-pct" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'" stroke="'+x[1]+'"/>'+
-           '<text class="dd-pctx" x="'+(W-PADR+9)+'" y="'+(+y+3.5)+'" fill="'+x[1]+'">'+x[0]+" "+fmtPct(val)+'</text>'; });
+      pct+='<line class="dd-pct" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'" stroke="var('+x[1]+')"/>'+
+           '<text class="dd-pctx" x="'+(W-PADR+9)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
     const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1);
     const cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1);
     /* Past P95 episodes: from the week the drawdown reaches P95 until it climbs back above P75.
@@ -2841,10 +2841,10 @@ DRAWDOWN_SCRIPT = r"""
   function ddLegend(a,s){
     const p=a.p, athNow=Math.max.apply(null,p), last=p[p.length-1], moeda=a.moeda||"";
     if(!(athNow>0)||!(last>0)) return "";
-    const items=[["P75","var(--rm-yellow)",s.p75],["P90","color-mix(in srgb,var(--rm-green) 62%,var(--rm-muted))",s.p90],["P95","var(--rm-green)",s.p95]]
+    const items=[["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]]
       .filter(x=>x[2]!=null&&isFinite(x[2])).map(x=>{
         const px=athNow*(1+x[2]/100), dist=(px/last-1)*100;
-        return '<div class="dd-leg-it" style="--lc:'+x[1]+'">'+
+        return '<div class="dd-leg-it" style="--lc:var('+x[1]+')">'+
           '<span class="sw"></span><span class="lb">'+x[0]+' '+fmtPct(x[2])+'</span>'+
           '<span class="px">'+moeda+' '+fmtNum(px)+'</span>'+
           '<span class="ds">('+fmtPct(dist)+')</span></div>';
