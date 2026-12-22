@@ -6653,6 +6653,395 @@ body.fm .kpi-strip .kpi-cell{min-width:0}
 """
 
 
+# Overview header ("split cockpit"): title on the left, KPI tiles on the right.
+# The coverage tile carries the signal-allocation donut. Loaded last so it
+# wins over the older executive-board / kpi-strip layers.
+OVERVIEW_COCKPIT_CSS = r"""
+body.fm.research-v2.profile-field-v3 #overview.overview-cockpit{
+  display:grid;
+  grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+  gap:40px;
+  align-items:stretch;
+  padding-block:40px 34px;
+}
+body.fm #overview.overview-cockpit .brief-copy{display:flex;flex-direction:column;justify-content:center;gap:16px}
+body.fm #overview.overview-cockpit .brief-copy h1{margin:0;font-size:clamp(1.8rem,2.6vw,2.75rem);line-height:1.08}
+body.fm #overview.overview-cockpit .brief-copy p{margin:0;max-width:540px}
+.ovc-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.ovc-chip{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 12px;
+  border:1px solid var(--rm-line);border-radius:999px;background:rgba(10,13,18,.6);
+  font-family:var(--mono);font-size:.74rem;color:var(--rm-muted);
+}
+.ovc-live{width:7px;height:7px;border-radius:50%;background:var(--rm-green);box-shadow:0 0 0 0 rgba(46,230,166,.6);animation:ovcPulse 2s infinite}
+@keyframes ovcPulse{70%{box-shadow:0 0 0 8px rgba(46,230,166,0)}100%{box-shadow:0 0 0 0 rgba(46,230,166,0)}}
+
+.ovc-grid{display:grid;grid-template-columns:minmax(240px,1.15fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr 1fr;gap:12px}
+.ovc-tile{
+  position:relative;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;
+  padding:20px 20px 18px;border:1px solid rgba(148,170,200,.10);border-radius:14px;
+  background:linear-gradient(180deg,rgba(var(--ka-rgb),.07),rgba(14,18,25,.55) 55%),rgba(6,9,13,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.025);
+  transition:border-color .2s,transform .2s,background .2s;
+}
+.ovc-tile::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--ka),transparent)}
+.ovc-tile:hover{border-color:rgba(var(--ka-rgb),.28);transform:translateY(-2px)}
+.ovc-num{font-family:var(--font);font-size:2.75rem;font-weight:800;line-height:1;letter-spacing:-.03em;color:var(--ka);font-variant-numeric:tabular-nums}
+.ovc-label{font-size:.92rem;font-weight:800;color:var(--rm-text)}
+.ovc-tile .kpi-delta{margin-top:8px;font-size:.74rem}
+.ovc-tile .d-ctx{color:#56697d}
+.ovc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ovc-share{font-family:var(--mono);font-size:.74rem;font-weight:700;color:var(--ka);padding:3px 8px;border-radius:6px;background:rgba(var(--ka-rgb),.1)}
+.ovc-bar{margin-top:12px;height:4px;border-radius:4px;background:rgba(148,170,200,.08);overflow:hidden}
+.ovc-bar i{display:block;height:100%;width:max(var(--w),3%);background:var(--ka);border-radius:4px}
+
+.ovc-cov{grid-row:1/3;align-items:center;justify-content:center;gap:14px;text-align:center}
+.ovc-cov::before{left:24px;right:24px}
+.ovc-cov .kpi-delta{justify-content:center}
+.ovc-donut{position:relative;width:176px;height:176px;flex:none}
+.ovc-donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ovc-seg{stroke:var(--c);filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c) 40%,transparent))}
+.ovc-donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ovc-donut-center .ovc-num{font-size:3rem}
+.ovc-donut-center small{margin-top:4px;font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--rm-dim)}
+
+body.fm.theme-light #overview .ovc-tile{
+  --rm-text:#e8edf5;--rm-muted:#94a2b8;--rm-dim:#5d6b80;--rm-cyan:#26d0e8;--rm-green:#2ee6a6;
+  --rm-blue:#7aa2ff;--rm-red:#ff6472;background-color:#09131e;
+}
+body.fm.theme-light #overview .ovc-chip{background:rgba(255,255,255,.7)}
+
+@media(max-width:1180px){
+  body.fm.research-v2.profile-field-v3 #overview.overview-cockpit{grid-template-columns:1fr;gap:28px}
+}
+@media(max-width:640px){
+  body.fm.research-v2.profile-field-v3 #overview.overview-cockpit{padding-block:24px}
+  .ovc-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}
+  .ovc-cov{grid-row:auto;grid-column:1/-1;flex-direction:row;justify-content:center;gap:20px;text-align:left}
+  .ovc-cov .kpi-delta{justify-content:flex-start}
+  .ovc-donut{width:132px;height:132px}
+  .ovc-donut-center .ovc-num{font-size:2.3rem}
+  .ovc-tile{padding:16px 14px 14px}
+  .ovc-num{font-size:2.2rem}
+}
+@media(prefers-reduced-motion:reduce){.ovc-live{animation:none}.ovc-tile{transition:none}}
+"""
+
+
+# Topbar search preview: a panel under the search box with the matches on the left
+# and the selected asset's card on the right. Built from the matrix rows' data.
+SEARCH_PREVIEW_CSS = r"""
+.research-v2 .search-wrap{position:relative}
+.sp-panel{
+  position:absolute;top:calc(100% + 8px);left:0;z-index:130;
+  width:min(940px,calc(100vw - 28px));
+  display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);
+  border:1px solid rgba(38,208,232,.28);border-radius:16px;
+  background:linear-gradient(180deg,#0c1219,#080b10);
+  box-shadow:0 34px 90px rgba(0,0,0,.6);overflow:hidden;
+  color:var(--rm-text);text-align:left;animation:spIn .14s ease-out;
+}
+.sp-panel[hidden]{display:none}
+@keyframes spIn{from{opacity:0;transform:translateY(-6px)}}
+.sp-list{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--rm-line)}
+.sp-head{padding:12px 16px 8px;font-family:var(--mono);font-size:.7rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--rm-dim)}
+.sp-list ul{list-style:none;margin:0;padding:0 8px 8px}
+.sp-item{display:grid;grid-template-columns:72px minmax(0,1fr) auto 40px;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.sp-item.sel{background:rgba(38,208,232,.07);border-color:rgba(38,208,232,.28)}
+.sp-tk{display:inline-flex;align-items:center;justify-content:center;min-width:64px;padding:4px 8px;border-radius:7px;border:1px solid #273244;background:#0b1118;font:800 .8rem var(--mono);color:var(--rm-text)}
+.sp-nm{min-width:0;font-size:.86rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-nm small{display:block;font-size:.72rem;font-weight:600;color:var(--rm-dim)}
+.sp-panel mark{background:rgba(38,208,232,.2);color:inherit;border-radius:3px;padding:0 1px}
+.sp-dot{width:9px;height:9px;border-radius:50%;background:rgb(var(--r));box-shadow:0 0 8px rgba(var(--r),.6)}
+.sp-rsi{display:inline-block;min-width:34px;text-align:center;padding:3px 6px;border-radius:6px;font:800 .78rem var(--mono)}
+.sp-rsi-deep{color:#04110c;background:#2ee6a6}.sp-rsi-value{color:#2ee6a6;background:rgba(46,230,166,.12)}
+.sp-rsi-mid{color:#94a2b8;background:rgba(148,170,200,.08)}.sp-rsi-hot{color:#ff6472;background:rgba(255,100,114,.12)}.sp-rsi-na{color:var(--rm-dim)}
+.sp-foot{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid var(--rm-line);font-size:.74rem;color:var(--rm-dim)}
+.sp-foot kbd{font-family:var(--mono);font-size:.7rem;font-weight:700;color:var(--rm-muted);padding:1px 6px;border:1px solid var(--rm-line);border-bottom-width:2px;border-radius:5px;background:#0e1219}
+.sp-all{font-size:.8rem;font-weight:700;color:var(--rm-cyan);background:none;border:0;cursor:pointer;padding:0}
+.sp-all:hover{text-decoration:underline}
+.sp-card{padding:18px 20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.sp-card-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.sp-card-head .sp-tk{font-size:.95rem;padding:7px 10px}
+.sp-card-head b{display:flex;gap:6px;align-items:center;font-size:1.06rem;font-weight:800;min-width:0}
+.sp-card-head small{display:block;margin-top:2px;font-size:.78rem;color:var(--rm-dim)}
+.sp-price{text-align:right}
+.sp-price b{display:block;font:800 1.3rem var(--mono)}
+.sp-price small{font-size:.72rem;color:var(--rm-dim)}
+.sp-flag{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-size:.66rem;font-weight:900;flex:none}
+.sp-flag.fav{color:#f5c34b;background:rgba(245,195,75,.12)}
+.sp-flag.hold{color:#26d0e8;background:rgba(38,208,232,.12)}
+.sp-sig{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--rm-dim)}
+.sp-stars{color:#f5c34b;letter-spacing:1px;font-size:.82rem}
+.sp-stars span{color:#2b3546}
+.sp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sp-cell{padding:12px 14px;border:1px solid rgba(148,170,200,.10);border-radius:12px;background:rgba(14,18,25,.55)}
+.sp-cell>span{display:block;font-size:.72rem;font-weight:700;color:var(--rm-dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.sp-gauge{display:flex;align-items:center;gap:10px}
+.sp-track{position:relative;flex:1;height:6px;border-radius:6px;background:linear-gradient(90deg,rgba(46,230,166,.35) 0 30%,rgba(148,170,200,.12) 30% 70%,rgba(255,100,114,.35) 70%)}
+.sp-track i{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#e8edf5;border:2px solid #040507;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sp-row b{font:800 1.1rem var(--mono)}
+.sp-row small{font-size:.76rem;color:var(--rm-muted)}
+.sp-zone{display:inline-block;min-width:38px;text-align:center;padding:3px 7px;border-radius:6px;font:800 .74rem var(--mono)}
+.sp-zone-p95{color:#04110c;background:#2ee6a6}.sp-zone-p90{color:#2ee6a6;background:rgba(46,230,166,.14)}
+.sp-zone-p75{color:#f5c34b;background:rgba(245,195,75,.12)}.sp-zone-na{color:var(--rm-dim)}
+.sp-cagr{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sp-cagr div{text-align:center}
+.sp-cagr small{display:block;font-size:.7rem;color:var(--rm-dim);font-weight:700;margin-bottom:3px}
+.sp-num{font:700 .95rem var(--mono);font-variant-numeric:tabular-nums}
+.sp-pos{color:#2ee6a6}.sp-neg{color:#ff6472}.sp-na{color:var(--rm-dim)}
+.sp-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sp-btn{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:10px;border:1px solid var(--rm-line);background:#0e1219;font:700 .8rem var(--font);color:var(--rm-text);cursor:pointer}
+.sp-btn:hover{border-color:rgba(38,208,232,.45)}
+.sp-btn.primary{background:rgba(38,208,232,.12);border-color:rgba(38,208,232,.45);color:#26d0e8}
+.sp-empty{grid-column:1/-1;padding:28px;text-align:center;color:var(--rm-muted);font-size:.9rem}
+body.fm.theme-light .sp-panel{
+  --rm-text:#e8edf5;--rm-muted:#94a2b8;--rm-dim:#5d6b80;--rm-cyan:#26d0e8;--rm-line:#1a2130;
+}
+.t-assets tr.asset-row.sp-flash td{animation:spFlash 2.4s ease}
+@keyframes spFlash{0%,60%{background-color:rgba(38,208,232,.16)}100%{background-color:transparent}}
+@media(max-width:900px){
+  .sp-panel{width:100%;grid-template-columns:1fr;max-height:calc(100vh - 150px);overflow-y:auto}
+  .sp-list{border-right:0;border-bottom:1px solid var(--rm-line)}
+}
+@media(max-width:600px){
+  .sp-grid{grid-template-columns:1fr}
+  .sp-item{grid-template-columns:66px minmax(0,1fr) auto 36px}
+  .sp-card{padding:16px 14px}
+}
+@media(prefers-reduced-motion:reduce){.sp-panel{animation:none}.t-assets tr.asset-row.sp-flash td{animation:none}}
+"""
+
+SEARCH_PREVIEW_SCRIPT = r"""
+(function(){
+  "use strict";
+  var input=document.getElementById('globalSearch');
+  var wrap=input&&input.closest('.search-wrap');
+  if(!wrap)return;
+  var MARKET={eua:'U.S. Market',brasil:'Brazilian Market',cripto:'Crypto',etf:'ETFs',indices:'Global Indices',commodities:'Commodities',moeda:'Currencies'};
+  var SIG={UltraBuy:['Ultra Buy','46,230,166'],Buy:['Buy','103,216,176'],Neutral:['Neutral','122,162,255'],Sell:['Overbought','255,100,114']};
+  var norm=function(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();};
+  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
+  var num=function(v){var n=parseFloat(v);return isFinite(n)?n:null;};
+
+  var assets=null;
+  function load(){
+    if(assets)return assets;
+    assets=Array.prototype.map.call(document.querySelectorAll('tr.asset-row'),function(row){
+      var d=row.dataset,txt=function(sel){var el=row.querySelector(sel);return el?el.textContent.trim():'';};
+      var nameEl=row.querySelector('.cn-txt'),rsi=row.querySelectorAll('.col-rsi .rsi-pill');
+      var pr=(row.querySelector('.priority-stars')||{getAttribute:function(){return '';}}).getAttribute('aria-label')||'';
+      var zone=txt('.zone-pill');
+      var a={row:row,t:txt('.tk-badge')||String(d.ticker||'').toUpperCase(),
+        n:nameEl?nameEl.getAttribute('title')||nameEl.textContent.trim():d.name,
+        m:d.market,sec:d.sector||'',s:d.signal,p:txt('.col-price'),
+        rw:rsi[0]?num(rsi[0].dataset.rsi):null,rm:rsi[1]?num(rsi[1].dataset.rsi):null,
+        dd:d.dd||'',z:/^P\d+$/.test(zone)?zone:'',
+        c5:num(d.cagr5),c10:num(d.cagr10),ch:num(d.cagr),
+        fav:d.favorite==='s',hold:d.hold==='s',pr:parseInt((pr.match(/Priority (\d)/)||[0,0])[1],10)};
+      a._t=norm(a.t);a._n=norm(a.n);a._s=norm(a.sec);
+      return a;
+    });
+    return assets;
+  }
+  function search(q){
+    q=norm(q);var hits=[];
+    load().forEach(function(a){
+      var sc=a._t===q?0:a._t.indexOf(q)===0?1:(a._n.indexOf(q)===0||a._n.indexOf(' '+q)>=0)?2:
+        a._t.indexOf(q)>=0?3:a._n.indexOf(q)>=0?4:a._s.indexOf(q)>=0?5:-1;
+      if(sc>=0)hits.push([sc,a]);
+    });
+    hits.sort(function(x,y){return x[0]-y[0]||x[1].t.localeCompare(y[1].t);});
+    return hits.map(function(h){return h[1];});
+  }
+  function buySignals(){
+    return load().filter(function(a){return a.s==='UltraBuy'||a.s==='Buy';})
+      .sort(function(x,y){return y.pr-x.pr||(x.rw==null?99:x.rw)-(y.rw==null?99:y.rw);});
+  }
+  function hl(text,q){
+    q=String(q||'').trim();if(!q)return esc(text);
+    var i=norm(text).indexOf(norm(q));
+    if(i<0||norm(text).length!==String(text).length)return esc(text);
+    return esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+q.length))+'</mark>'+esc(text.slice(i+q.length));
+  }
+  var rsiCls=function(v){return v==null?'na':v<=30?'deep':v<=40?'value':v>=70?'hot':'mid';};
+  var rsiPill=function(v){return '<span class="sp-rsi sp-rsi-'+rsiCls(v)+'">'+(v==null?'&mdash;':Math.round(v))+'</span>';};
+  var pct=function(v){return v==null?'<span class="sp-num sp-na">&mdash;</span>':'<span class="sp-num '+(v>=0?'sp-pos':'sp-neg')+'">'+(v>0?'+':'')+v.toFixed(1)+'%</span>';};
+  var flags=function(a){return (a.fav?'<span class="sp-flag fav" title="Favorite">&#9733;</span>':'')+(a.hold?'<span class="sp-flag hold" title="Hold">H</span>':'');};
+  var where=function(a){return esc(MARKET[a.m]||a.m)+(a.sec?' &middot; '+esc(a.sec):'');};
+  var sigBadge=function(s){var k={UltraBuy:'ultrabuy',Buy:'buy',Neutral:'neutral',Sell:'sell'}[s]||'neutral';return '<span class="signal-badge sig-'+k+'">'+esc((SIG[s]||[s])[0])+'</span>';};
+  function gauge(label,v){
+    return '<div class="sp-cell"><span>'+label+'</span><div class="sp-gauge">'+rsiPill(v)+'<div class="sp-track">'+
+      (v==null?'':'<i style="left:'+Math.max(0,Math.min(100,v))+'%"></i>')+'</div></div></div>';
+  }
+  function card(a){
+    if(!a)return '';
+    var zone=a.z?'<span class="sp-zone sp-zone-'+a.z.toLowerCase()+'">'+a.z+'</span><small>beyond '+a.z+' of history</small>'
+                :'<span class="sp-zone sp-zone-na">&mdash;</span><small>shallower than P75</small>';
+    return '<div class="sp-card">'+
+      '<div class="sp-card-head"><span class="sp-tk">'+esc(a.t)+'</span><div><b>'+esc(a.n)+flags(a)+'</b><small>'+where(a)+'</small></div>'+
+        '<div class="sp-price"><b>'+esc(a.p||'\u2014')+'</b><small>last price</small></div></div>'+
+      '<div class="sp-sig">'+sigBadge(a.s)+'<span class="sp-stars" title="Priority '+a.pr+'/5">'+'\u2605'.repeat(a.pr)+'<span>'+'\u2605'.repeat(5-a.pr)+'</span></span><span>Priority</span></div>'+
+      '<div class="sp-grid">'+gauge('RSI weekly',a.rw)+gauge('RSI monthly',a.rm)+
+        '<div class="sp-cell"><span>Drawdown 5Y</span><div class="sp-row"><b>'+esc(a.dd||'\u2014')+'</b></div></div>'+
+        '<div class="sp-cell"><span>Historical zone</span><div class="sp-row">'+zone+'</div></div>'+
+        '<div class="sp-cell sp-cagr"><div><small>CAGR 5Y</small>'+pct(a.c5)+'</div><div><small>CAGR 10Y</small>'+pct(a.c10)+'</div><div><small>CAGR Hist</small>'+pct(a.ch)+'</div></div>'+
+      '</div>'+
+      '<div class="sp-actions">'+
+        (a.row.querySelector('.dd-ico')?'<button type="button" class="sp-btn primary" data-sp="dd">Drawdown map</button>':'')+
+        (a.row.querySelector('.bt-ico')?'<button type="button" class="sp-btn" data-sp="bt">RSI backtest</button>':'')+
+        '<button type="button" class="sp-btn" data-sp="mx">Show in matrix &darr;</button>'+
+      '</div></div>';
+  }
+
+  var panel=document.createElement('div');
+  panel.className='sp-panel';panel.id='searchPreview';panel.hidden=true;
+  panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Search results');
+  wrap.appendChild(panel);
+  input.setAttribute('aria-controls','searchPreview');input.setAttribute('aria-expanded','false');
+
+  var items=[],sel=0,total=0;
+  var otherMode=function(){return document.body.matches('.backtest-open,.data-contract-open');};
+  function close(){panel.hidden=true;input.setAttribute('aria-expanded','false');}
+  function place(){
+    panel.style.left='0px';
+    var r=panel.getBoundingClientRect(),over=r.right-(window.innerWidth-14);
+    if(over>0)panel.style.left=(-over)+'px';
+  }
+  function render(){
+    if(otherMode()){close();return;}
+    var q=input.value,head;
+    if(!q.trim()){items=buySignals().slice(0,7);total=0;head='Buy signals now';}
+    else{var all=search(q);total=all.length;items=all.slice(0,7);head=total+(total===1?' match':' matches');}
+    sel=Math.min(sel,Math.max(items.length-1,0));
+    if(!items.length){
+      panel.innerHTML='<div class="sp-empty">No asset matches \u201c'+esc(q)+'\u201d.</div>';
+    }else{
+      panel.innerHTML='<div class="sp-list"><div class="sp-head">'+head+'</div><ul role="listbox">'+
+        items.map(function(a,i){
+          return '<li class="sp-item'+(i===sel?' sel':'')+'" role="option" data-i="'+i+'"><span class="sp-tk">'+hl(a.t,q)+'</span>'+
+            '<span class="sp-nm">'+hl(a.n,q)+'<small>'+esc(MARKET[a.m]||a.m)+'</small></span>'+
+            '<i class="sp-dot" style="--r:'+(SIG[a.s]||SIG.Neutral)[1]+'" title="'+esc((SIG[a.s]||[a.s])[0])+'"></i>'+rsiPill(a.rw)+'</li>';
+        }).join('')+'</ul>'+
+        '<div class="sp-foot"><span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> select &middot; <kbd>&crarr;</kbd> drawdown map</span>'+
+          (total>items.length?'<button type="button" class="sp-all" data-sp="all">See all '+total+' in RSI Matrix</button>':'')+'</div></div>'+
+        '<div class="sp-view">'+card(items[sel])+'</div>';
+    }
+    panel.hidden=false;input.setAttribute('aria-expanded','true');place();
+  }
+  function mark(){
+    panel.querySelectorAll('.sp-item').forEach(function(li){li.classList.toggle('sel',+li.dataset.i===sel);});
+    var v=panel.querySelector('.sp-view');if(v)v.innerHTML=card(items[sel]);
+  }
+  function setQuery(v){input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));}
+  // Filter the matrix to the ticker (clearing other filters if they hide the row),
+  // then bring the row to the middle of the screen and flash it.
+  function showInMatrix(a){
+    close();
+    input.blur();
+    setQuery(a.t);
+    if(!a.row.getClientRects().length){
+      var reset=document.getElementById('mxFilterReset');
+      if(reset)reset.click();
+      setQuery(a.t);
+    }
+    a.row.scrollIntoView({behavior:'smooth',block:'center'});
+    a.row.classList.remove('sp-flash');void a.row.offsetWidth;a.row.classList.add('sp-flash');
+    setTimeout(function(){a.row.classList.remove('sp-flash');},2600);
+  }
+  function act(kind,a){
+    if(kind==='all'){close();var link=document.querySelector('a[href="#matrix"]');if(link)link.click();input.blur();return;}
+    if(!a)return;
+    if(kind==='mx'){showInMatrix(a);return;}
+    var btn=a.row.querySelector(kind==='bt'?'.bt-ico':'.dd-ico');
+    if(btn){close();input.blur();btn.click();}
+  }
+
+  input.addEventListener('focus',function(){sel=0;render();});
+  input.addEventListener('input',function(){if(document.activeElement===input){sel=0;render();}});
+  // Capture on window so these keys beat the matrix's own Enter handler on the input.
+  window.addEventListener('keydown',function(e){
+    if(e.target!==input||panel.hidden)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();e.stopPropagation();
+      sel=e.key==='ArrowDown'?Math.min(sel+1,items.length-1):Math.max(sel-1,0);mark();
+    }else if(e.key==='Enter'&&items[sel]){
+      e.preventDefault();e.stopPropagation();act('dd',items[sel]);
+    }else if(e.key==='Escape'||e.key==='Tab'){close();}
+  },true);
+  panel.addEventListener('mousemove',function(e){
+    var li=e.target.closest('.sp-item');
+    if(li&&+li.dataset.i!==sel){sel=+li.dataset.i;mark();}
+  });
+  panel.addEventListener('mousedown',function(e){if(!e.target.closest('button'))e.preventDefault();});
+  panel.addEventListener('click',function(e){
+    var b=e.target.closest('[data-sp]'),li=e.target.closest('.sp-item');
+    if(b){act(b.dataset.sp,items[sel]);return;}
+    if(li){if(+li.dataset.i!==sel){sel=+li.dataset.i;mark();}else act('dd',items[sel]);}
+  });
+  document.addEventListener('mousedown',function(e){if(!panel.hidden&&!wrap.contains(e.target))close();});
+  window.addEventListener('resize',function(){if(!panel.hidden)place();});
+})();
+"""
+
+
+def _overview_donut_svg(parts) -> str:
+    """Signal-allocation ring: parts is a list of (count, css color) in draw order."""
+    r = 52
+    circ = 2 * math.pi * r
+    total = sum(count for count, _ in parts)
+    drawn = [p for p in parts if p[0] > 0]
+    gap = 2.2 if len(drawn) > 1 else 0.0
+    rings = [f'<circle cx="60" cy="60" r="{r}" fill="none" stroke="rgba(148,170,200,.08)" stroke-width="10"/>']
+    offset = 0.0
+    for count, color in drawn:
+        seg = circ * count / total
+        length = max(seg - gap, 1.5)
+        rings.append(
+            f'<circle class="ovc-seg" style="--c:{color}" cx="60" cy="60" r="{r}" fill="none" stroke-width="10" '
+            f'stroke-dasharray="{length:.2f} {circ - length:.2f}" stroke-dashoffset="{-offset:.2f}"/>'
+        )
+        offset += seg
+    return f'<svg viewBox="0 0 120 120" aria-hidden="true">{"".join(rings)}</svg>'
+
+
+def _overview_cockpit_html(total: int, ub: int, b: int, n: int, s: int, deltas, now: str) -> str:
+    """Executive header: title block plus coverage donut and four signal tiles."""
+    signals = [
+        ("UltraBuy", ub, "Extreme asymmetry", "Ultra Buy", "var(--rm-green)", "46,230,166"),
+        ("Buy", b, "Buy zone", "Buy", "#67d8b0", "103,216,176"),
+        ("Neutral", n, "Neutral", "Neutral", "var(--rm-blue)", "122,162,255"),
+        ("Sell", s, "Overbought", "Overbought", "var(--rm-red)", "255,100,114"),
+    ]
+    donut = _overview_donut_svg([(count, color) for _, count, _, _, color, _ in signals])
+    donut_label = ", ".join(f"{name} {count}" for _, count, _, name, _, _ in signals)
+    tiles = []
+    for key, count, label, _, color, rgb in signals:
+        pct = (count / total * 100) if total else 0
+        tiles.append(
+            f'<article class="ovc-tile" style="--ka:{color};--ka-rgb:{rgb}">'
+            f'<div class="ovc-top"><div class="ovc-num">{count}</div><span class="ovc-share">{pct:.1f}%</span></div>'
+            f'<div><div class="ovc-label">{label}</div>{_kpi_delta_html(key, deltas)}'
+            f'<div class="ovc-bar"><i style="--w:{pct:.2f}%"></i></div></div></article>'
+        )
+    return f"""<section class="executive-board overview-cockpit" id="overview" aria-label="Executive summary">
+  <div class="brief-copy">
+    <div class="eyebrow">Multi-asset research desk</div>
+    <h1>Institutional dashboard for momentum, drawdowns, and risk zones.</h1>
+    <p>Track weekly and monthly RSI, historical drawdowns, and returns across global indices, stocks, crypto, ETFs, commodities, and currencies.</p>
+    <div class="ovc-meta"><span class="ovc-chip"><i class="ovc-live"></i>Snapshot · {escape(now)}</span><span class="ovc-chip">Daily refresh</span></div>
+  </div>
+  <div class="ovc-grid" aria-label="Key indicators">
+    <article class="ovc-tile ovc-cov" style="--ka:var(--rm-cyan);--ka-rgb:38,208,232">
+      <div class="ovc-donut" role="img" aria-label="Signal allocation: {donut_label}">{donut}<div class="ovc-donut-center"><div class="ovc-num">{total}</div><small>assets</small></div></div>
+      <div><div class="ovc-label">Assets in coverage</div>{_kpi_delta_html("total", deltas)}</div>
+    </article>
+    {"".join(tiles)}
+  </div>
+</section>"""
+
+
 def fetch_rsi_data() -> pd.DataFrame:
     """Fetch weekly/monthly RSI for all assets and return a DataFrame."""
     return collect_rsi_data(remove_crypto_suffix=True)
@@ -8687,10 +9076,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     b = counts.get("Buy", 0)
     n = counts.get("Neutral", 0)
     s = counts.get("Sell", 0)
-    ub_pct = (ub / total * 100) if total else 0
-    b_pct = (b / total * 100) if total else 0
-    n_pct = (n / total * 100) if total else 0
-    s_pct = (s / total * 100) if total else 0
+    overview_html = _overview_cockpit_html(total, ub, b, n, s, deltas, now)
 
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data)
@@ -8922,6 +9308,8 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {DATA_CONTRACT_CSS}
 {BACKTEST_RESULTS_CSS}
 {FM_PROTOTYPE_CSS}
+{OVERVIEW_COCKPIT_CSS}
+{SEARCH_PREVIEW_CSS}
 </style>
 </head>
 <body class="research-v2 profile-field-v3 fm">
@@ -8953,34 +9341,12 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </nav>
 
 <!-- EXECUTIVE BRIEF -->
-<section class="executive-board" id="overview" aria-label="Executive summary">
-  <div class="brief-copy">
-    <div class="eyebrow">Multi-asset research desk</div>
-    <h1>Institutional dashboard for momentum, drawdowns, and risk zones.</h1>
-    <p>Track weekly and monthly RSI, historical drawdowns, and returns across global indices, stocks, crypto, ETFs, commodities, and currencies.</p>
-  </div>
-  <aside class="market-read" aria-label="Signal distribution">
-    <h2>Signal Allocation</h2>
-    <div class="mix-row"><span class="signal-badge sig-ultrabuy">Ultra Buy</span><div class="mix-bar"><span style="--w:{ub_pct:.1f}%;--c:var(--rm-green)"></span></div><strong>{ub}</strong></div>
-    <div class="mix-row"><span class="signal-badge sig-buy">Buy</span><div class="mix-bar"><span style="--w:{b_pct:.1f}%;--c:var(--rm-green)"></span></div><strong>{b}</strong></div>
-    <div class="mix-row"><span class="signal-badge sig-neutral">Neutral</span><div class="mix-bar"><span style="--w:{n_pct:.1f}%;--c:var(--rm-blue)"></span></div><strong>{n}</strong></div>
-    <div class="mix-row"><span class="signal-badge sig-sell">Overbought</span><div class="mix-bar"><span style="--w:{s_pct:.1f}%;--c:var(--rm-red)"></span></div><strong>{s}</strong></div>
-  </aside>
-</section>
+{overview_html}
 
 {data_contract_html}
 
 <!-- BACKTEST RESULTS (rendered client-side from DD_DATA on first open) -->
 <section class="backtest-board" id="backtest-results" aria-label="Consolidated RSI backtest results"></section>
-
-<!-- KPI STRIP -->
-<div class="kpi-strip" aria-label="Key indicators">
-  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-cyan);--ka-rgb:67,215,232"><div class="kpi-num">{total}</div><div class="kpi-label">Assets in coverage</div>{_kpi_delta_html("total", deltas)}</div>
-  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-green);--ka-rgb:53,208,143"><div class="kpi-num">{ub}</div><div class="kpi-label">Extreme asymmetry</div>{_kpi_delta_html("UltraBuy", deltas)}</div>
-  <div class="kpi-cell overview-kpi" style="--ka:#67d8b0;--ka-rgb:103,216,176"><div class="kpi-num">{b}</div><div class="kpi-label">Buy zone</div>{_kpi_delta_html("Buy", deltas)}</div>
-  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-blue);--ka-rgb:111,168,255"><div class="kpi-num">{n}</div><div class="kpi-label">Neutral</div>{_kpi_delta_html("Neutral", deltas)}</div>
-  <div class="kpi-cell overview-kpi" style="--ka:var(--rm-red);--ka-rgb:240,111,104"><div class="kpi-num">{s}</div><div class="kpi-label">Overbought</div>{_kpi_delta_html("Sell", deltas)}</div>
-</div>
 
 <div class="overview-section-heading">
 <div><span>MOVEMENTS</span><h2>Signal changes and watchlist</h2><p>Recent RSI signal changes and assets approaching a buy or overbought threshold.</p></div>
@@ -9052,6 +9418,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 <script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
+</script>
+<script>
+{SEARCH_PREVIEW_SCRIPT}
 </script>
 <script>
 {RESEARCH_V3_SCRIPT}
