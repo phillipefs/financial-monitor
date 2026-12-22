@@ -698,7 +698,6 @@ assets = [
     {"ticker": "ISRG", "name": "Intuitive Surgical", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare", "favorite": "s", "hold": "s"},
     {"ticker": "IDXX", "name": "IDEXX", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare", "favorite": "s"},
     {"ticker": "MNST", "name": "Monster Beverage", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
-    {"ticker": "AZO", "name": "AutoZone", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer", "favorite": "s", "hold": "s"},
     {"ticker": "AME", "name": "Ametek", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials", "favorite": "s"},
     {"ticker": "VRSN", "name": "VeriSign", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     # Bateram o S&P em 100% das janelas móveis de 10 anos (retorno total, estudo 19/12/2026)
@@ -861,7 +860,7 @@ assets = [
     {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
-    {"ticker": "KLBN4.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
+    {"ticker": "KLBN11.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "GGBR4.SA", "name": "Gerdau", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "GOAU3.SA", "name": "Metalúrgica Gerdau", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "MULT3.SA", "name": "Multiplan", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Real Estate", "favorite": "s", "hold": "s"},
