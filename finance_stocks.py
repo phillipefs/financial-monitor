@@ -843,7 +843,7 @@ assets = [
     {"ticker": "WEGE3.SA", "name": "WEG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s", "hold": "s"},
     {"ticker": "POMO4.SA", "name": "Marcopolo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "SHUL4.SA", "name": "Schulz", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s"},
-    {"ticker": "LEVE3.SA", "name": "Mahle Metal Leve", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "hold": "s"},
+    {"ticker": "LEVE3.SA", "name": "Mahle Metal Leve", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s", "hold": "s"},
     {"ticker": "RAPT4.SA", "name": "Randoncorp", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     # FRAS3: até 2013 a ação líquida era a FRAS4; a ON quase não negociava (97-100% dos pregões
     # sem volume, saltos de +190% em 128 ações). Começa no primeiro pregão regular de 2014.
