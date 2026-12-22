@@ -703,13 +703,11 @@ assets = [
     # Bateram o S&P em 100% das janelas móveis de 10 anos (retorno total, estudo 19/12/2026)
     {"ticker": "MPWR", "name": "Monolithic Power", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Semiconductors"},
     {"ticker": "TPL", "name": "Texas Pacific Land", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Energy"},
-    {"ticker": "CPRT", "name": "Copart", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials", "favorite": "s"},
     {"ticker": "WST", "name": "West Pharmaceutical", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Healthcare"},
     {"ticker": "RBC", "name": "RBC Bearings", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "TDY", "name": "Teledyne", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "TXRH", "name": "Texas Roadhouse", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     # Posições da Berkshire (13F 30/09/2026) que bateram o S&P no longo prazo
-    {"ticker": "NVR", "name": "NVR", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
     {"ticker": "CB", "name": "Chubb", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials", "favorite": "s"},
     {"ticker": "AXP", "name": "American Express", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
     {"ticker": "ADP", "name": "ADP", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials", "favorite": "s"},
@@ -726,7 +724,6 @@ assets = [
     {"ticker": "NEE", "name": "NextEra Energy", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Utilities"},
     {"ticker": "INTU", "name": "Intuit", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "ACN", "name": "Accenture", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
-    {"ticker": "FICO", "name": "Fair Isaac", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "FTNT", "name": "Fortinet", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s"},
     {"ticker": "PH", "name": "Parker-Hannifin", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "MSCI", "name": "MSCI", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials", "favorite": "s", "hold": "s"},

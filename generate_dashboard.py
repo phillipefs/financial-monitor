@@ -2117,8 +2117,9 @@ RESEARCH_V3_SCRIPT = r"""
   const topbar = document.querySelector('.topbar');
   const nav = document.querySelector('.v2nav');
   function setChromeVars(){
-    const topbarH = topbar ? topbar.offsetHeight : 72;
-    const navH = nav ? nav.offsetHeight : 0;
+    const docked = topbar && topbar.classList.contains('fm-dock');
+    const topbarH = topbar ? topbar.offsetHeight + (docked ? 10 : 0) : 72;
+    const navH = nav && !(topbar && topbar.contains(nav)) ? nav.offsetHeight : 0;
     document.documentElement.style.setProperty('--topbar-h', topbarH + 'px');
     document.documentElement.style.setProperty('--chrome-h', (topbarH + navH) + 'px');
   }
@@ -6162,15 +6163,6 @@ body.fm #overview.overview-cockpit .brief-copy .eyebrow{margin:0}
 body.fm #overview.overview-cockpit .brief-copy h1{margin:0;font-size:2rem;font-size:clamp(1.45rem,4.7cqi,2.45rem);line-height:1.1}
 body.fm #overview.overview-cockpit .brief-copy p{margin:0;max-width:560px}
 
-/* Topbar snapshot chip: pulsing green dot plus the refresh time. */
-body.fm.research-v2 .topbar .topbar-meta{gap:8px;padding:0;border:0;background:none}
-body.fm .topbar .tb-live{
-  display:inline-flex;align-items:center;gap:8px;padding:7px 12px;
-  border:1px solid var(--rm-line);border-radius:999px;background:rgba(10,13,18,.6);
-  font-family:var(--mono);font-size:.74rem;color:var(--rm-muted);white-space:nowrap;
-}
-body.fm .topbar .tb-live time{font:600 .74rem var(--mono);color:var(--rm-text)}
-body.fm .topbar .topbar-meta .theme-btn{border-radius:999px}
 .ovc-live{width:7px;height:7px;flex:none;border-radius:50%;background:var(--rm-green);box-shadow:0 0 0 0 rgba(46,230,166,.6);animation:ovcPulse 2s infinite}
 @keyframes ovcPulse{70%{box-shadow:0 0 0 8px rgba(46,230,166,0)}100%{box-shadow:0 0 0 0 rgba(46,230,166,0)}}
 
@@ -6207,15 +6199,9 @@ body.fm.theme-light #overview .ovc-tile{
   --rm-text:#e8edf5;--rm-muted:#94a2b8;--rm-dim:#5d6b80;--rm-cyan:#26d0e8;--rm-green:#2ee6a6;
   --rm-blue:#7aa2ff;--rm-red:#ff6472;background-color:#09131e;
 }
-body.fm.theme-light .topbar .tb-live{background:#fff;border-color:#c2d4e1;color:#425970}
-body.fm.theme-light .topbar .tb-live time{color:#16354b}
 
 @media(max-width:1180px){
   body.fm.research-v2.profile-field-v3 #overview.overview-cockpit{grid-template-columns:1fr;gap:24px}
-}
-@media(max-width:900px){
-  body.fm .topbar .topbar-meta>.tb-live{display:inline-flex;padding:6px 10px}
-  body.fm .topbar .tb-live b{display:none}
 }
 @media(max-width:640px){
   body.fm.research-v2.profile-field-v3 #overview.overview-cockpit{padding-block:22px}
@@ -6228,10 +6214,105 @@ body.fm.theme-light .topbar .tb-live time{color:#16354b}
   .ovc-tile{padding:13px 13px 12px}
   .ovc-num{font-size:1.9rem}
 }
-@media(max-width:480px){
-  body.fm .topbar .tb-live time{font-size:.68rem}
-}
 @media(prefers-reduced-motion:reduce){.ovc-live{animation:none}.ovc-tile{transition:none}}
+"""
+
+
+# Topbar dock: a floating glass bar with the brand, segmented section tabs, the
+# search box and the snapshot time. On phones the tabs become a bottom tab bar.
+TOPBAR_DOCK_CSS = r"""
+body.fm.research-v2.profile-field-v3 .topbar.fm-dock{
+  position:sticky;top:10px;z-index:120;
+  display:flex;align-items:center;flex-wrap:nowrap;gap:14px;
+  width:var(--content-width);height:62px;min-height:0;margin:10px auto 0;padding:0 10px 0 14px;
+  border:1px solid rgba(148,170,200,.14);border-radius:18px;
+  background:linear-gradient(180deg,rgba(18,24,33,.82),rgba(9,12,17,.88));
+  backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  box-shadow:0 18px 50px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04);
+}
+body.fm.research-v2.profile-field-v3 .topbar.fm-dock.scrolled{background:linear-gradient(180deg,rgba(18,24,33,.9),rgba(9,12,17,.94));box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.04)}
+.fm-dock .topbar-brand{flex:none;display:flex;align-items:center;gap:9px;min-width:0;padding-right:14px;border-right:1px solid rgba(148,170,200,.12)}
+body.fm .fm-dock .brand-name{font-size:.98rem;white-space:nowrap}
+
+body.fm.research-v2.profile-field-v3 .fm-dock .v2nav{
+  position:static;z-index:auto;flex:0 0 auto;min-width:0;display:inline-flex;gap:2px;margin:0;padding:4px;
+  border:1px solid var(--rm-line);border-radius:12px;background:#080b10;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;overflow-x:auto;scrollbar-width:none;
+}
+body.fm.research-v2.profile-field-v3 .fm-dock .v2nav::-webkit-scrollbar{display:none}
+body.fm.research-v2.profile-field-v3 .fm-dock .v2nav-link{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;padding:7px 14px;
+  border:0;border-radius:9px;background:none;box-shadow:none;color:var(--rm-muted);
+  font-size:.82rem;font-weight:700;line-height:1.2;white-space:nowrap;
+}
+body.fm.research-v2.profile-field-v3 .fm-dock .v2nav-link:hover{color:var(--rm-text);background:rgba(148,170,200,.06)}
+body.fm.research-v2.profile-field-v3 .fm-dock .v2nav-link.active{color:#04161a;background:linear-gradient(180deg,#3fdcf0,#1fbfd6);box-shadow:0 4px 16px rgba(38,208,232,.3)}
+.fm-dock .v2nav-link svg{display:none;width:19px;height:19px;flex:none}
+.fm-dock .v2nav-link .nl-s{display:none}
+
+/* On focus the box grows into the free space only: the tabs never shrink. */
+body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap{flex:0 1 230px;width:auto;min-width:230px;max-width:none;margin-left:auto;order:0;transition:flex-basis .22s ease}
+body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap:focus-within{flex-basis:380px}
+body.fm.research-v2.profile-field-v3 .fm-dock .search-input{height:40px;border-radius:11px;padding-right:34px;font-size:.84rem;background:rgba(0,0,0,.35)}
+.fm-dock .search-kbd{position:absolute;right:9px;top:50%;transform:translateY(-50%);pointer-events:none;
+  font:700 .7rem var(--mono);color:var(--rm-muted);padding:1px 6px;border:1px solid var(--rm-line);border-bottom-width:2px;border-radius:5px;background:#0e1219;transition:opacity .15s}
+.fm-dock .search-wrap:focus-within .search-kbd{opacity:0}
+
+body.fm.research-v2.profile-field-v3 .fm-dock .topbar-meta{flex:none;display:flex;align-items:center;gap:8px;width:auto;margin:0;padding:0;border:0;background:none}
+body.fm .fm-dock .topbar-meta .tb-live{display:inline-flex;align-items:center;gap:7px;padding:0 4px;font:600 .74rem var(--mono);color:var(--rm-text);white-space:nowrap}
+body.fm .fm-dock .tb-live time{font:inherit;color:inherit}
+.fm-dock .tb-date{color:var(--rm-muted)}
+.fm-dock .tb-tz{color:var(--rm-dim)}
+body.fm .fm-dock .theme-btn{width:36px;height:36px;border-radius:11px}
+
+body.fm.theme-light.research-v2.profile-field-v3 .topbar.fm-dock{background:rgba(255,255,255,.86);border-color:#c2d4e1;box-shadow:0 14px 40px rgba(15,30,45,.12)}
+body.fm.theme-light.research-v2.profile-field-v3 .fm-dock .v2nav{background:#eef4f8;border-color:#c2d4e1}
+body.fm.theme-light.research-v2.profile-field-v3 .fm-dock .v2nav-link{color:#36536b;background:none}
+body.fm.theme-light.research-v2.profile-field-v3 .fm-dock .v2nav-link:hover{color:#102d41;background:rgba(14,80,100,.07)}
+body.fm.theme-light.research-v2.profile-field-v3 .fm-dock .search-input{background:#fff}
+body.fm.theme-light .fm-dock .search-kbd{background:#f4f8fb;border-color:#c2d4e1;color:#425970}
+body.fm.theme-light .fm-dock .tb-live{color:#16354b}
+body.fm.theme-light .fm-dock .topbar-brand{border-right-color:#d3e0ea}
+
+@media(max-width:1560px){
+  body.fm .fm-dock .brand-name .brand-suffix{display:none}
+  body.fm.research-v2.profile-field-v3 .fm-dock .v2nav-link{padding:7px 11px}
+  body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap{flex-basis:205px;min-width:205px}
+}
+@media(max-width:1360px){
+  body.fm.research-v2.profile-field-v3 .topbar.fm-dock{height:auto;flex-wrap:wrap;row-gap:0;padding:0 10px 0 14px}
+  .fm-dock .topbar-brand{height:58px;border-right:0}
+  body.fm.research-v2.profile-field-v3 .fm-dock .v2nav{order:5;flex:1 0 100%;margin:0 0 10px}
+}
+@media(max-width:700px){
+  body.fm.research-v2.profile-field-v3{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  /* No backdrop filter here: it would make the fixed tab bar position against the dock. */
+  body.fm.research-v2.profile-field-v3 .topbar.fm-dock{
+    top:8px;width:calc(100% - 16px);height:54px;margin-top:8px;flex-wrap:nowrap;gap:8px;padding:0 8px 0 10px;border-radius:16px;
+    background:rgba(12,16,22,.96);backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  body.fm.theme-light.research-v2.profile-field-v3 .topbar.fm-dock{background:rgba(255,255,255,.97)}
+  .fm-dock .topbar-brand{height:auto;padding:0}
+  body.fm .fm-dock .brand-name{display:none}
+  body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap,
+  body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap:focus-within{flex:1 1 auto;width:auto;min-width:0;margin:0}
+  body.fm.research-v2.profile-field-v3 .fm-dock .search-input{padding-right:12px}
+  .fm-dock .search-kbd,.fm-dock .tb-tz,.fm-dock .tb-date{display:none}
+  body.fm .fm-dock .topbar-meta .tb-live{font-size:.7rem}
+  body.fm.research-v2.profile-field-v3 .fm-dock .v2nav{
+    position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:125;
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:0;padding:5px;
+    border:1px solid rgba(148,170,200,.14);border-radius:18px;background:rgba(8,11,16,.94);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 -10px 40px rgba(0,0,0,.5);overflow:visible;
+  }
+  body.fm.theme-light.research-v2.profile-field-v3 .fm-dock .v2nav{background:rgba(255,255,255,.95);border-color:#c2d4e1;box-shadow:0 -8px 30px rgba(15,30,45,.12)}
+  body.fm.research-v2.profile-field-v3 .fm-dock .v2nav-link{flex-direction:column;gap:3px;min-width:0;padding:7px 0;border-radius:13px;font-size:.66rem}
+  .fm-dock .v2nav-link svg{display:block}
+  .fm-dock .v2nav-link .nl-l{display:none}
+  .fm-dock .v2nav-link .nl-s{display:block}
+  .sp-panel{max-height:calc(100vh - 170px)}
+}
+@media(prefers-reduced-motion:reduce){body.fm.research-v2.profile-field-v3 .fm-dock .search-wrap{transition:none}}
 """
 
 
@@ -6412,7 +6493,12 @@ SEARCH_PREVIEW_SCRIPT = r"""
   var otherMode=function(){return document.body.matches('.backtest-open,.data-contract-open');};
   function close(){panel.hidden=true;input.setAttribute('aria-expanded','false');}
   function place(){
-    panel.style.left='0px';
+    var dock=wrap.closest('.topbar');
+    if(dock&&window.innerWidth<=900){
+      var d=dock.getBoundingClientRect(),w=wrap.getBoundingClientRect();
+      panel.style.width=d.width+'px';panel.style.left=(d.left-w.left)+'px';return;
+    }
+    panel.style.width='';panel.style.left='0px';
     var r=panel.getBoundingClientRect(),over=r.right-(window.innerWidth-14);
     if(over>0)panel.style.left=(-over)+'px';
   }
@@ -6491,6 +6577,39 @@ SEARCH_PREVIEW_SCRIPT = r"""
   window.addEventListener('resize',function(){if(!panel.hidden)place();});
 })();
 """
+
+_NAV_ICON_PATHS = {
+    "overview": '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    "changes": '<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+    "sectors": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18 6"/>',
+    "matrix": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+    "backtest-results": '<path d="M3 3v18h18"/><path d="m7 14 3.5-4.5 3 2.5L20 7"/>',
+    "data-contract": '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+}
+
+
+def _topbar_nav_html() -> str:
+    """Section tabs for the topbar dock. Phones show the icon and the short label."""
+    tabs = [
+        ("overview", "Overview", "Overview", ""),
+        ("changes", "Changes", "Changes", ""),
+        ("sectors", "Sector Radar", "Sectors", ""),
+        ("matrix", "RSI Matrix", "Matrix", ""),
+        ("backtest-results", "Backtest Results", "Backtest", ' data-backtest-tab="true"'),
+        ("data-contract", "Data Quality", "Quality", ' data-contract-tab="true"'),
+    ]
+    links = []
+    for i, (target, label, short, attrs) in enumerate(tabs):
+        icon = (
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{_NAV_ICON_PATHS[target]}</svg>'
+        )
+        active = " active" if i == 0 else ""
+        links.append(
+            f'<a href="#{target}" class="v2nav-link{active}"{attrs}>{icon}'
+            f'<span class="nl-l">{label}</span><span class="nl-s" aria-hidden="true">{short}</span></a>'
+        )
+    return '<nav class="v2nav" aria-label="Sections">' + "".join(links) + "</nav>"
 
 
 def _overview_donut_svg(parts) -> str:
@@ -8583,6 +8702,8 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     n = counts.get("Neutral", 0)
     s = counts.get("Sell", 0)
     overview_html = _overview_cockpit_html(total, ub, b, n, s, deltas)
+    nav_html = _topbar_nav_html()
+    snap_day, snap_hm = now[:5], now[11:16]
 
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data)
@@ -8803,34 +8924,27 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {FM_PROTOTYPE_CSS}
 {OVERVIEW_COCKPIT_CSS}
 {SEARCH_PREVIEW_CSS}
+{TOPBAR_DOCK_CSS}
 </style>
 </head>
 <body class="research-v2 profile-field-v3 fm">
 
 <!-- TOPBAR -->
-<header class="topbar">
+<header class="topbar fm-dock">
   <div class="topbar-brand">
     <svg aria-hidden="true" class="brand-chart" fill="none" height="29" viewBox="0 0 30 30" width="29"><rect fill="currentColor" fill-opacity=".08" height="28" rx="8" stroke="currentColor" stroke-opacity=".4" width="28" x="1" y="1"></rect><path d="m6 20 6-7 4 4 8-9m-6 0h6v6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path></svg>
     <span class="brand-name">Financial Monitor<span class="brand-suffix"> Research</span></span>
   </div>
+  {nav_html}
   <div class="search-wrap" role="search">
     <svg class="search-icon" fill="none" height="17" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="17"><circle cx="10" cy="10" r="7"></circle><path d="m15 15 6 6"></path></svg>
     <input aria-label="Search ticker or name" autocomplete="off" class="search-input" id="globalSearch" placeholder="Search ticker or name" type="text"/>
+    <kbd class="search-kbd" aria-hidden="true">/</kbd>
   </div>
   <div class="topbar-meta">
-    <span class="tb-live" title="Research snapshot, refreshed daily"><i class="ovc-live"></i><b>Snapshot ·</b><time>{now}</time></span>
+    <span class="tb-live" title="Research snapshot · {now} · refreshed daily"><i class="ovc-live"></i><time><span class="tb-date">{snap_day} · </span>{snap_hm}<span class="tb-tz"> BRT</span></time></span>
   </div>
 </header>
-
-<!-- QUICK NAV -->
-<nav class="v2nav" aria-label="Sections">
-  <a href="#overview" class="v2nav-link active">Overview</a>
-  <a href="#changes" class="v2nav-link">Changes</a>
-  <a href="#sectors" class="v2nav-link">Sector Radar</a>
-  <a href="#matrix" class="v2nav-link">RSI Matrix</a>
-  <a href="#backtest-results" class="v2nav-link" data-backtest-tab="true">Backtest Results</a>
-  <a href="#data-contract" class="v2nav-link" data-contract-tab="true">Data Quality</a>
-</nav>
 
 <!-- EXECUTIVE BRIEF -->
 {overview_html}
