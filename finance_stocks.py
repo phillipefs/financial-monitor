@@ -725,6 +725,7 @@ assets = [
     {"ticker": "INTU", "name": "Intuit", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "ACN", "name": "Accenture", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "FTNT", "name": "Fortinet", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s"},
+    {"ticker": "SNDK", "name": "SanDisk", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "PH", "name": "Parker-Hannifin", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "MSCI", "name": "MSCI", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "IBKR", "name": "Interactive Brokers", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Financials"},
@@ -741,6 +742,7 @@ assets = [
     {"ticker": "SPY", "name": "S&P 500 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "QQQ", "name": "Nasdaq 100 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "IWM", "name": "Russell 2000 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
+    {"ticker": "TLT", "name": "20+ Year Treasury ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "EWZ", "name": "Brazil ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF", "favorite": "s", "hold": "s"},
     {"ticker": "SOXX", "name": "iShares Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "ETF"},
     # --- Commodities (metais, energia e agrícolas) ---
