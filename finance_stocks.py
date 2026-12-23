@@ -788,6 +788,11 @@ assets = [
     {"ticker": "ISAE3.SA", "name": "ISA Energia Brasil ON", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CPLE3.SA", "name": "Copel", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "EQTL3.SA", "name": "Equatorial", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
+    # EQPA3: após o corte automático (salto de 20x em 27/12/2012), o Yahoo ainda repete 4,39, 1,54 e
+    # 0,585 sem volume até 22/04/2013, até 2x o primeiro negócio real (0,268 em 23/04/2013). Esses
+    # preços criavam um drawdown artificial de -90% que levava o CAGR Hist a 0,1% e o P95 a -88%.
+    {"ticker": "EQPA3.SA", "name": "Equatorial Pará", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "hold": "s",
+     "history_start": "2013-04-23"},
     {"ticker": "ENGI11.SA", "name": "Energisa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "ENGI4.SA", "name": "Energisa PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CLSC4.SA", "name": "Celesc", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
@@ -796,7 +801,6 @@ assets = [
     {"ticker": "EKTR4.SA", "name": "Elektro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "GEPA4.SA", "name": "Rio Paranapanema", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CGAS5.SA", "name": "Comgás", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
-    {"ticker": "INBR32.SA", "name": "Banco Inter", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BBAS3.SA", "name": "Banco do Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "BPAC11.SA", "name": "BTG Pactual", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "BRBI11.SA", "name": "BR Partners", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
