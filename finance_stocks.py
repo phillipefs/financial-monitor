@@ -864,6 +864,7 @@ assets = [
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "KLBN11.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
+    {"ticker": "KLBN4.SA", "name": "Klabin PN", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "GGBR4.SA", "name": "Gerdau", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "GOAU3.SA", "name": "Metalúrgica Gerdau", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
     {"ticker": "MULT3.SA", "name": "Multiplan", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Real Estate", "favorite": "s", "hold": "s"},
