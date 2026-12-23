@@ -593,9 +593,9 @@ def formatar_mensagem(df_sorted: pd.DataFrame) -> str:
 # Omitir o campo ou usar "n" para os demais.
 assets = [
     # Índices
-    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "hold": "s"},
-    {"ticker": "^GSPC", "name": "S&P 500", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "hold": "s"},
-    {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "hold": "s"},
+    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^GSPC", "name": "S&P 500", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
     {"ticker": "^DJI", "name": "Dow Jones", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
     {"ticker": "^GDAXI", "name": "DAX", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
     {"ticker": "^SOX", "name": "PHLX Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
@@ -741,7 +741,7 @@ assets = [
     {"ticker": "SPY", "name": "S&P 500 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "QQQ", "name": "Nasdaq 100 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
     {"ticker": "IWM", "name": "Russell 2000 ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF"},
-    {"ticker": "EWZ", "name": "Brazil ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF", "hold": "s"},
+    {"ticker": "EWZ", "name": "Brazil ETF", "buy": 30, "sell": 70, "ultra": 40, "setor": "ETF", "favorite": "s", "hold": "s"},
     {"ticker": "SOXX", "name": "iShares Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "ETF"},
     # --- Commodities (metais, energia e agrícolas) ---
     {"ticker": "GLD", "name": "Gold", "buy": 35, "sell": 70, "ultra": 45, "setor": "Commodities"},
