@@ -778,7 +778,7 @@ assets = [
     # sem ajuste no Yahoo; o preço dobra nesse dia. ratio_breaks reescala o que vem antes.
     {"ticker": "JBSS32.SA", "name": "JBS", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
      "ratio_breaks": {"2025-06-09": 2.0}},
-    {"ticker": "ALUP11.SA", "name": "Alupar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
+    {"ticker": "ALUP11.SA", "name": "Alupar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "CMIG4.SA", "name": "Cemig", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "AXIA3.SA", "name": "AXIA Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "CPFE3.SA", "name": "CPFL Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
@@ -791,11 +791,11 @@ assets = [
     # EQPA3: após o corte automático (salto de 20x em 27/12/2012), o Yahoo ainda repete 4,39, 1,54 e
     # 0,585 sem volume até 22/04/2013, até 2x o primeiro negócio real (0,268 em 23/04/2013). Esses
     # preços criavam um drawdown artificial de -90% que levava o CAGR Hist a 0,1% e o P95 a -88%.
-    {"ticker": "EQPA3.SA", "name": "Equatorial Pará", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "hold": "s",
+    {"ticker": "EQPA3.SA", "name": "Equatorial Pará", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities",
      "history_start": "2013-04-23"},
-    {"ticker": "ENGI11.SA", "name": "Energisa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "ENGI11.SA", "name": "Energisa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "hold": "s"},
     {"ticker": "ENGI4.SA", "name": "Energisa PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
-    {"ticker": "CLSC4.SA", "name": "Celesc", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
+    {"ticker": "CLSC4.SA", "name": "Celesc", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "hold": "s"},
     {"ticker": "CEBR3.SA", "name": "CEB", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CEEB3.SA", "name": "Coelba", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "EKTR4.SA", "name": "Elektro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
