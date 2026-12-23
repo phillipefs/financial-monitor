@@ -6477,9 +6477,9 @@ SEARCH_PREVIEW_SCRIPT = r"""
         '<div class="sp-cell sp-cagr"><div><small>CAGR 5Y</small>'+pct(a.c5)+'</div><div><small>CAGR 10Y</small>'+pct(a.c10)+'</div><div><small>CAGR Hist</small>'+pct(a.ch)+'</div></div>'+
       '</div>'+
       '<div class="sp-actions">'+
-        (a.row.querySelector('.dd-ico')?'<button type="button" class="sp-btn primary" data-sp="dd">Drawdown map</button>':'')+
+        '<button type="button" class="sp-btn primary" data-sp="mx">Show in matrix &darr;</button>'+
+        (a.row.querySelector('.dd-ico')?'<button type="button" class="sp-btn" data-sp="dd">Drawdown map</button>':'')+
         (a.row.querySelector('.bt-ico')?'<button type="button" class="sp-btn" data-sp="bt">RSI backtest</button>':'')+
-        '<button type="button" class="sp-btn" data-sp="mx">Show in matrix &darr;</button>'+
       '</div></div>';
   }
 
@@ -6517,7 +6517,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
             '<span class="sp-nm">'+hl(a.n,q)+'<small>'+esc(MARKET[a.m]||a.m)+'</small></span>'+
             '<i class="sp-dot" style="--r:'+(SIG[a.s]||SIG.Neutral)[1]+'" title="'+esc((SIG[a.s]||[a.s])[0])+'"></i>'+rsiPill(a.rw)+'</li>';
         }).join('')+'</ul>'+
-        '<div class="sp-foot"><span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> select &middot; <kbd>&crarr;</kbd> drawdown map</span>'+
+        '<div class="sp-foot"><span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> select &middot; <kbd>&crarr;</kbd> show in matrix</span>'+
           (total>items.length?'<button type="button" class="sp-all" data-sp="all">See all '+total+' in RSI Matrix</button>':'')+'</div></div>'+
         '<div class="sp-view">'+card(items[sel])+'</div>';
     }
@@ -6560,7 +6560,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
       e.preventDefault();e.stopPropagation();
       sel=e.key==='ArrowDown'?Math.min(sel+1,items.length-1):Math.max(sel-1,0);mark();
     }else if(e.key==='Enter'&&items[sel]){
-      e.preventDefault();e.stopPropagation();act('dd',items[sel]);
+      e.preventDefault();e.stopPropagation();act('mx',items[sel]);
     }else if(e.key==='Escape'||e.key==='Tab'){close();}
   },true);
   panel.addEventListener('mousemove',function(e){
@@ -6571,7 +6571,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
   panel.addEventListener('click',function(e){
     var b=e.target.closest('[data-sp]'),li=e.target.closest('.sp-item');
     if(b){act(b.dataset.sp,items[sel]);return;}
-    if(li){if(+li.dataset.i!==sel){sel=+li.dataset.i;mark();}else act('dd',items[sel]);}
+    if(li){if(+li.dataset.i!==sel){sel=+li.dataset.i;mark();}else act('mx',items[sel]);}
   });
   document.addEventListener('mousedown',function(e){if(!panel.hidden&&!wrap.contains(e.target))close();});
   window.addEventListener('resize',function(){if(!panel.hidden)place();});
