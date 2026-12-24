@@ -807,7 +807,10 @@ assets = [
     {"ticker": "BPAC11.SA", "name": "BTG Pactual", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "BRBI11.SA", "name": "BR Partners", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "BRSR6.SA", "name": "Banrisul", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
-    {"ticker": "BBDC4.SA", "name": "Bradesco", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
+    # BBDC4: antes de 29/05/2009 o Yahoo traz cotações em outra escala (semanas com volume zero e
+    # uma queda de 1,76x num único dia). data_issue sinaliza o problema no Drawdown Map e no Data Quality.
+    {"ticker": "BBDC4.SA", "name": "Bradesco", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s",
+     "data_issue": "Before 29 May 2009 Yahoo's prices are on another scale: weeks of zero-volume quotes, then a 1.76x drop in one day. Worst drawdown, percentiles, entries and CAGR are distorted."},
     {"ticker": "ITUB4.SA", "name": "Itaú", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "SANB11.SA", "name": "Santander", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "ITSA4.SA", "name": "Itaúsa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
@@ -860,13 +863,17 @@ assets = [
     {"ticker": "EMBJ3.SA", "name": "Embraer", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "MOTV3.SA", "name": "Motiva", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "TOTS3.SA", "name": "Totvs", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Technology", "favorite": "s", "hold": "s"},
-    {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
+    # B3SA3: antes de 09/05/2011 os preços do Yahoo estão 3x acima (desdobramento sem ajuste).
+    {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s",
+     "data_issue": "Before 9 May 2011 Yahoo's prices are 3x too high (a split Yahoo never adjusted), so the 2011 drop is artificial. Worst drawdown, percentiles, entries and CAGR are distorted."},
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "KLBN11.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "KLBN4.SA", "name": "Klabin PN", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "GGBR4.SA", "name": "Gerdau", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
-    {"ticker": "GOAU3.SA", "name": "Metalúrgica Gerdau", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials"},
+    # GOAU3: em 2000 o Yahoo cai 75% num dia e volta +228% três meses depois, quase sem volume.
+    {"ticker": "GOAU3.SA", "name": "Metalúrgica Gerdau", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials",
+     "data_issue": "In 2000 Yahoo's prices fall 75% in one day and jump 228% back three months later, with almost no volume. The artificial drawdown distorts percentiles, entries and CAGR."},
     {"ticker": "MULT3.SA", "name": "Multiplan", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Real Estate", "favorite": "s", "hold": "s"},
     # IGTI11: a unit nasceu em nov/2021 (incorporação pela Jereissati), então o histórico tem ~5 anos.
     {"ticker": "IGTI11.SA", "name": "Iguatemi", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},

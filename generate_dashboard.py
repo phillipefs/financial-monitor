@@ -2453,6 +2453,56 @@ svg.ddr-spk{display:block;flex:1;min-width:0;width:100%;height:28px;overflow:vis
   .ddr-foot{white-space:normal;padding:8px 12px}
 }
 
+/* ===== DRAWDOWN MAP · Lines (Walk-Forward / In-Sample), Entry (Close Below / Line Price), Line history ===== */
+.dd-win{flex-wrap:wrap}
+.pm-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.map-label{align-items:center}
+.map-label .pm-ctl{margin:0}
+.pm-seg .pm-k{cursor:help}
+.pm-tip{white-space:normal;width:max-content;max-width:280px;font-size:.76rem;line-height:1.45;color:var(--rm-text)}
+.pm-seg{display:inline-flex;align-items:stretch;border:1px solid var(--dd-border);border-radius:9px;overflow:hidden}
+.pm-seg .pm-k{display:flex;align-items:center;padding:0 9px;font:700 .66rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8294ae}
+.pm-seg button{font:inherit;font-size:.74rem;font-weight:700;color:var(--rm-muted);background:transparent;border:0;border-left:1px solid var(--dd-border);
+  padding:5px 11px;min-height:30px;cursor:pointer;transition:.15s;white-space:nowrap}
+.pm-seg button:hover{color:var(--rm-text)}
+.pm-seg button.on{color:var(--rm-cyan);background:color-mix(in srgb,var(--rm-cyan) 12%,transparent)}
+/* Walk-Forward line history: a small toggle next to Lines, and thin step lines under the drawdown */
+.pm-hist{font:inherit;font-size:.72rem;font-weight:600;color:var(--rm-dim);background:transparent;border:1px dashed var(--dd-border);border-radius:9px;
+  padding:5px 10px;min-height:30px;cursor:pointer;white-space:nowrap}
+.pm-hist:hover{color:var(--rm-text)}
+.pm-hist.on{color:var(--rm-cyan);border-style:solid;border-color:color-mix(in srgb,var(--rm-cyan) 45%,var(--dd-border));background:color-mix(in srgb,var(--rm-cyan) 8%,transparent)}
+.dd-hist{fill:none;stroke-width:1.3;stroke-opacity:.62;stroke-linejoin:round;pointer-events:none}
+/* known data problems of the asset's history */
+.dd-dq{border-radius:9px;padding:8px 11px;font-size:.74rem;line-height:1.5;color:#f3c2c7;border:1px solid color-mix(in srgb,var(--rm-red) 40%,transparent);
+  background:color-mix(in srgb,var(--rm-red) 8%,transparent)}
+.dd-dq b{color:var(--rm-red)}
+/* Results */
+.ddr-head{padding:10px 16px;border-bottom:1px solid var(--ddr-line)}
+@media(min-width:701px){.ddr-grid.pm-grid{grid-template-rows:auto repeat(4,1fr)}}
+.pm-freq{margin-top:2px;font-size:.7rem;color:var(--ddr-mu)}
+.pm-sub{display:flex;justify-content:space-between;gap:8px;font-size:.68rem;color:var(--ddr-mu)}
+.pm-sub .pos{color:var(--rm-green)}.pm-sub .neg{color:var(--rm-red)}
+.ddr-zbm{--zc:#8a9ab0}
+.ddr-zone.ddr-zbm{background:linear-gradient(90deg,rgba(138,154,176,.07),transparent 85%)}
+.ddr-zone.ddr-zbm h5 b{color:#b4c1d2}
+/* entry card */
+.pm-ecr{margin-top:7px;padding-bottom:6px;border-bottom:1px solid var(--dd-border)}
+.dd-ec .er{display:flex;justify-content:space-between;gap:16px;line-height:1.55;color:var(--rm-muted)}
+.dd-ec .er b{color:var(--rm-text);font-weight:600}
+.dd-ec .er i.neg{font-style:normal;color:var(--rm-red)}
+.pm-init{margin-top:7px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.01em;
+  color:var(--rm-yellow);border:1px solid color-mix(in srgb,var(--rm-yellow) 45%,transparent);background:color-mix(in srgb,var(--rm-yellow) 8%,transparent)}
+.pm-initn,.pm-adj{margin-top:4px;font-size:.66rem;line-height:1.4;color:var(--rm-dim);white-space:normal;max-width:300px}
+.pm-adj{margin-top:6px}
+@media(max-width:700px){
+  .dd-wb{padding:6px 1px;font-size:.72rem}
+  .pm-seg button{padding:5px 8px;font-size:.72rem}
+  .pm-seg .pm-k{padding:0 7px}
+  .ddr-head{padding:9px 10px}
+  .pm-sub{flex-wrap:wrap}
+  .dd-dq{font-size:.7rem}
+}
+
 /* ===== RSI ZONE TEXT COLORS (overview highlight chips) ===== */
 .research-v2 .rz-green{color:var(--rm-green)} .research-v2 .rz-teal{color:var(--rm-cyan)}
 .research-v2 .rz-blue{color:var(--rm-blue)} .research-v2 .rz-yellow{color:var(--rm-yellow)}
@@ -2468,265 +2518,457 @@ svg.ddr-spk{display:block;flex:1;min-width:0;width:100%;height:28px;overflow:vis
 DRAWDOWN_SCRIPT = r"""
 (function(){
   "use strict";
-  const DATA = window.DD_DATA || {};
-  const fmtPct = (v,d)=> (d===undefined?(d=1):0, (v>0?"+":"")+Number(v).toFixed(d)+"%");
-  const fmtNum = v => Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  /* Drawdown Map + Results, with Walk-Forward (default) or In-Sample lines and Close Below (default) or
+     Line Price entries. Everything is computed here from DD_DATA: adjusted weekly closes (p), each week's
+     tradable open (o: null when Yahoo's open is missing or outside the week's range) and the number of
+     complete weeks (nc). Week i is start + 7 days * i (the generator keeps a regular Monday grid).
+     open(key) makes an asset the active one (A) and clears its caches. */
+  const DATA=window.DD_DATA||{}; let KEY=null, A, N, T0, NC=0;
+  const fmtPct=(v,d)=>(d===undefined?(d=1):0,(v>0?"+":"")+Number(v).toFixed(d)+"%");
+  const fmtNum=v=>Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
   let W=1000, PADR=82; const PADL=52;
-  const xOf=(i,n)=> PADL + (n<2?0:i/(n-1))*(W-PADL-PADR);
+  const xOf=(i,n)=>PADL+(n<2?0:i/(n-1))*(W-PADL-PADR);
+  const DAY=86400000, WK=7*DAY;
 
-  function cummax(a){ let m=-Infinity, o=new Array(a.length); for(let i=0;i<a.length;i++){ if(a[i]>m)m=a[i]; o[i]=m; } return o; }
-  function dateAt(baseMs,i){ return new Date(baseMs + i*7*86400000 + 43200000); }  /* noon: immune to DST shifts */
+  /* ---- dates: week i = start + 7i, kept in UTC; display at local noon ---- */
+  const tOf=i=>T0+i*WK;
+  const iso=i=>new Date(tOf(i)).toISOString().slice(0,10);
+  function dateAt(i){ const d=new Date(tOf(i)); return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12); }
+  /* complete weeks (nc, from the generator): a week counts once it has closed when the data was collected.
+     The Results use complete weeks only; the chart and the current position keep the latest quote. */
+  function setAsset(k){
+    KEY=k; A=DATA[k]; N=A.p.length;
+    T0=Date.parse(A.start+"T00:00:00Z");
+    NC=Math.max(0,Math.min(N,A.nc==null?N:A.nc));
+    WFL=null; WFT=null; Object.keys(CACHE).forEach(x=>delete CACHE[x]); Object.keys(RL).forEach(x=>delete RL[x]);
+  }
+  const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+  const longDate=i=>dateAt(i).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
   function monthYear(d){ return d.toLocaleDateString("en-US",{month:"short",year:"numeric"}).replace(" ","/"); }
-  function yearTicks(baseMs,n){
+  function cummax(a){ let m=-Infinity,o=new Array(a.length); for(let i=0;i<a.length;i++){ if(a[i]>m)m=a[i]; o[i]=m; } return o; }
+  const ddOf=p=>{ const hi=cummax(p); return p.map((v,i)=>(v/hi[i]-1)*100); };
+  function yearTicks(i0,n){
     const out=[]; let last=null;
-    for(let i=0;i<n;i++){ const y=dateAt(baseMs,i).getFullYear(); if(y!==last){ out.push({i,y}); last=y; } }
+    for(let i=0;i<n;i++){ const y=dateAt(i0+i).getFullYear(); if(y!==last){ out.push({i,y}); last=y; } }
     const step=Math.ceil(out.length/(W<750?6:9));
     return out.filter((_,k)=>k%step===0);
   }
 
-  /* ---- analysis window: Historical (whole series) or the last 20 / 15 years ----
-     Inside a window the drawdown restarts from the window's own running high (like the
-     table's DD 5Y), so its worst drawdown, P75/P90/P95, underwater share and CAGR describe
-     only those years. Historical keeps the generator's precomputed stats untouched. */
-  const WK=7*86400000, WINDOWS=[[0,"Historical"],[20,"20 years"],[15,"15 years"]];
-  let ddWin=0, ddKey=null;
-  function pad2(v){ return (v<10?"0":"")+v; }
-  function isoDay(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
-  function windowStart(a,years){
-    const baseMs=Date.parse(a.start+"T00:00:00"), n=a.p.length;
-    const cut=new Date(baseMs+(n-1)*WK); cut.setFullYear(cut.getFullYear()-years);
-    if(baseMs>cut.getTime()+14*86400000) return -1;  /* history shorter than the window */
-    let i0=0; for(let i=0;i<n;i++){ if(baseMs+i*WK<=cut.getTime()) i0=i; else break; }
+  /* ---- windows: Historical or the last 20/15/10/5 years (view) ---- */
+  const WINDOWS=[[0,"Historical"],[20,"20Y"],[15,"15Y"],[10,"10Y"],[5,"5Y"]];
+  function windowStart(years){
+    if(!years) return 0;
+    const last=new Date(tOf(N-1)), cut=Date.UTC(last.getUTCFullYear()-years,last.getUTCMonth(),last.getUTCDate());
+    if(T0>cut+14*DAY) return -1;
+    let i0=0; for(let i=0;i<N;i++){ if(tOf(i)<=cut) i0=i; else break; }
     return i0;
   }
-  function quantile(sorted,f){
-    const pos=f*(sorted.length-1), lo=Math.floor(pos), hi=Math.ceil(pos);
-    return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);
-  }
-  function makeView(a,years){
-    if(!years) return a;
-    const i0=windowStart(a,years); if(i0<0) return null;
-    const p=a.p.slice(i0), n=p.length, hi=cummax(p), dd=p.map((v,i)=>(v/hi[i]-1)*100);
-    const baseMs=Date.parse(a.start+"T00:00:00")+i0*WK;
-    let mi=0; for(let i=1;i<n;i++) if(dd[i]<dd[mi]) mi=i;
-    const sorted=dd.slice().sort((x,y)=>x-y), r1=v=>Math.round(v*10)/10;
-    const yrs=(n-1)*7/365.25;
-    const st=Object.assign({},a.st,{
-      cd:r1(dd[n-1]), md:r1(dd[mi]), mdd:monthYear(dateAt(baseMs,mi)),
-      p75:r1(quantile(sorted,.25)), p90:r1(quantile(sorted,.10)), p95:r1(quantile(sorted,.05)),
-      uw:Math.round(dd.filter(v=>v<-0.1).length/n*100),
-      cagr:r1((Math.pow(p[n-1]/p[0],1/yrs)-1)*100)});
-    /* noon, so a daylight-saving change between the series start and the window start never moves it to the previous day */
-    return Object.assign({},a,{p:p,st:st,start:isoDay(new Date(baseMs+43200000)),years:r1(yrs),win:years});
+  /* pandas DateOffset(years=-y): same day, clipped to the month's last day */
+  function minusYears(ms,y){ const d=new Date(ms), yy=d.getUTCFullYear()-y, m=d.getUTCMonth();
+    const dim=new Date(Date.UTC(yy,m+1,0)).getUTCDate(); return Date.UTC(yy,m,Math.min(d.getUTCDate(),dim)); }
+
+  /* ---- quantiles and rounding ---- */
+  function dashQ(s,f){ const pos=f*(s.length-1),lo=Math.floor(pos),hi=Math.ceil(pos); return s[lo]+(s[hi]-s[lo])*(pos-lo); }
+  /* numpy.quantile, method "linear" (the same lerp, so the expanding lines match the generator's numpy rule bit for bit) */
+  function npQ(s,q){ const v=(s.length-1)*q, lo=Math.floor(v), hi=Math.min(lo+1,s.length-1), t=v-lo, a=s[lo], d=s[hi]-a;
+    return t>=0.5? s[hi]-d*(1-t) : a+d*t; }
+  const jsRound1=v=>Math.round(v*10)/10;
+  /* Python round(v, 1): exact value, ties (only .x25/.x75 are exact in binary) to even */
+  function pyRound1(v){ if(Number.isInteger(v*4)&&!Number.isInteger(v*2)){ const k=Math.floor(v*10); return (k%2===0?k:k+1)/10; }
+    return Number(v.toFixed(1)); }
+
+  /* ---- walk-forward lines: expanding, from the weeks before each week, 5 years minimum ---- */
+  let WFL=null;
+  function wfLines(){
+    if(WFL) return WFL;
+    const dd=ddOf(A.p), el=new Array(N).fill(false), l75=new Array(N).fill(null), l90=l75.slice(), l95=l75.slice(), p50=l75.slice(), srt=[];
+    for(let i=0;i<N;i++){
+      if(i>=1){ const v=dd[i-1]; let lo=0,hi=srt.length; while(lo<hi){ const m=(lo+hi)>>1; if(srt[m]<v) lo=m+1; else hi=m; } srt.splice(lo,0,v); }
+      if(i>=1&&T0<=minusYears(tOf(i),5)&&srt.length){
+        el[i]=true; l75[i]=pyRound1(npQ(srt,.25)); l90[i]=pyRound1(npQ(srt,.10)); l95[i]=pyRound1(npQ(srt,.05)); p50[i]=jsRound1(npQ(srt,.5));
+      }
+    }
+    WFL={el,l75,l90,l95,p50,first:el.indexOf(true),dd};
+    return WFL;
   }
 
-  /* ---- Results: entry study ----
-     An episode starts when the drawdown reaches P90 and ends when it climbs back above P75. Its
-     entries are the first week at or below P90 and the first week at or below P95 (both can be the
-     same week). Each entry is followed for 1, 3 and 5 years of weekly closes and counts only once
-     that horizon is complete. The lines are the active window's percentiles, so the study follows
-     the window; the matrix Zone column and Setup Buy keep the full-history percentiles. */
-  let ddView="chart";
-  const ER_H=[[1,52],[3,156],[5,260]], ER_Z=["P75","P90","P95"];
-  function emean(a){ let t=0; for(const v of a) t+=v; return a.length?t/a.length:null; }
-  function erPct(v){ const r=Math.round(v); return (r>0?"+":r<0?"−":"")+Math.abs(r)+"%"; }
-  function entryStudy(a,dd){
-    const p=a.p, n=p.length, s=a.st, ent=[]; let ep=null, in75=false;
-    /* P75 runs its own episodes: from the first week at or below P75 until the drawdown climbs
-       back above its median (P50), one band up, as P90 episodes end above P75 */
-    const p50=Math.round(quantile(dd.slice().sort((x,y)=>x-y),.5)*10)/10;
-    /* limit order on the line: a week that closes at or below it traded through it, so the entry
-       fills at the line's price (running high x the line), not at the week's lower close */
-    const fill=(i,l)=>Math.max(p[i],p[i]/(1+dd[i]/100)*(1+l/100));
+  /* today's walk-forward lines: expanding percentiles of every complete week (what a signal this week uses) */
+  let WFT=null;
+  function wfToday(){ if(WFT) return WFT; const s=wfLines().dd.slice(0,NC).sort((x,y)=>x-y);
+    WFT={p75:pyRound1(npQ(s,.25)),p90:pyRound1(npQ(s,.10)),p95:pyRound1(npQ(s,.05)),p50:jsRound1(npQ(s,.5))}; return WFT; }
+
+  /* ---- Walk-Forward in an N-year window (Rolling N): each week sees the N-year view as it looked at the
+     previous week's close. Its lines are that view's percentiles (the last N years before the week, drawdown
+     restarted at the window's high), so they are known before the week; the week's own drawdown is measured
+     from the same window's high. No later week is used. Until N full years of history exist before the week there
+     are no lines: the dashboard's 14-day tolerance only enables the window button, it never lets a shorter window signal. ---- */
+  const RL={};
+  function viewLevels(w){ const s=ddOf(w).sort((x,y)=>x-y), q=f=>jsRound1(dashQ(s,f)); return {p75:q(.25),p90:q(.10),p95:q(.05),p50:q(.5)}; }
+  /* windowStart of a view whose last week is `last` (same rule; -1 when the history is shorter than the window;
+     strict: the full N years, without the 14-day tolerance) */
+  function wsAt(last,years,strict){ const d=new Date(tOf(last)), cut=Date.UTC(d.getUTCFullYear()-years,d.getUTCMonth(),d.getUTCDate());
+    if(T0>cut+(strict?0:14*DAY)) return -1; let i0=0; for(let i=0;i<=last;i++){ if(tOf(i)<=cut) i0=i; else break; } return i0; }
+  /* pure in the prices: a prefix of the series gives the same earlier weeks as the full series (the page checks it) */
+  function rollCalc(p,years){
+    const n=p.length, el=new Array(n).fill(false), l75=new Array(n).fill(null), l90=l75.slice(), l95=l75.slice(), p50=l75.slice(), dd=new Array(n), base=new Array(n).fill(-1);
+    let hi0=-Infinity, j=0;
     for(let i=0;i<n;i++){
-      if(!in75&&dd[i]<=s.p75){ in75=true; ent.push({i,z:"P75",px:fill(i,s.p75)}); }
-      else if(in75&&dd[i]>p50) in75=false;
-      if(!ep){ if(dd[i]<=s.p90) ep={P90:0,P95:0}; else continue; }
-      if(dd[i]<=s.p90&&!ep.P90){ ep.P90=1; ent.push({i,z:"P90",px:fill(i,s.p90)}); }
-      if(dd[i]<=s.p95&&!ep.P95){ ep.P95=1; ent.push({i,z:"P95",px:fill(i,s.p95)}); }
-      if(dd[i]>s.p75) ep=null;
+      if(p[i]>hi0) hi0=p[i];
+      let b=-1;
+      if(i>=1){ const d=new Date(tOf(i-1)), cut=Date.UTC(d.getUTCFullYear()-years,d.getUTCMonth(),d.getUTCDate());
+        if(T0<=cut){ while(j+1<=i-1&&tOf(j+1)<=cut) j++; b=j; } }
+      if(b<0){ dd[i]=(p[i]/hi0-1)*100; continue; }
+      const v=viewLevels(p.slice(b,i)); let hi=-Infinity; for(let k=b;k<=i;k++) if(p[k]>hi) hi=p[k];
+      dd[i]=(p[i]/hi-1)*100; el[i]=true; base[i]=b; l75[i]=v.p75; l90[i]=v.p90; l95[i]=v.p95; p50[i]=v.p50;
     }
-    ent.forEach(e=>{ const px=e.px; e.h={};
-      ER_H.forEach(([y,w])=>{ if(e.i+w>n-1) return; let hi=-Infinity, lo=Infinity;
-        for(let k=e.i;k<=e.i+w;k++){ if(p[k]>hi) hi=p[k]; if(p[k]<lo) lo=p[k]; }
-        const end=(p[e.i+w]/px-1)*100;
-        e.h[y]={up:Math.max(0,(hi/px-1)*100), down:Math.min(0,(lo/px-1)*100), end:end, ann:(Math.pow(1+end/100,1/y)-1)*100}; }); });
-    const out={};
-    ER_Z.forEach(z=>{
-      const ze=ent.filter(e=>e.z===z), d5=ze.filter(e=>e.h[5]).map(e=>e.h[5].down), cells={};
-      ER_H.forEach(([y,w])=>{ const done=ze.filter(e=>e.h[y]), r=done.map(e=>e.h[y]);
-        if(!r.length){ cells[y]=null; return; }
-        const path=[]; for(let k=0;k<=w;k++) path.push(emean(done.map(e=>(p[e.i+k]/e.px-1)*100)));
-        cells[y]={n:r.length, ann:emean(r.map(x=>x.ann)), end:emean(r.map(x=>x.end)), up:emean(r.map(x=>x.up)),
-                  win:r.filter(x=>x.end>0).length/r.length*100, path:path}; });
-      out[z]={total:ze.length, open:ze.filter(e=>!e.h[1]).length,
-              downAvg:d5.length?emean(d5):null, downWorst:d5.length?Math.min.apply(null,d5):null, cells:cells};
-    });
-    out.ent=ent;
-    return out;
+    return {el,l75,l90,l95,p50,first:el.indexOf(true),dd,base};
   }
+  function rollLines(y){ return RL[y]||(RL[y]=rollCalc(A.p,y)); }
+  /* today's Rolling N lines: the N-year view of the complete weeks (what a signal this week uses) */
+  function rollToday(y){ const k="t"+y; if(RL[k]) return RL[k]; let b=wsAt(NC-1,y,true); if(b<0) b=wsAt(NC-1,y);
+    return (RL[k]=viewLevels(A.p.slice(b,NC))); }
+  /* the N-year high the latest quote is measured from */
+  const rollBase=y=>Math.max(0,rollLines(y).base[N-1]);
+  /* Walk-Forward by window: Historical = expanding, an N-year window = Rolling N */
+  const wfL=win=>win?rollLines(win):wfLines(), wfT=win=>win?rollToday(win):wfToday(), wfTag=win=>win?"rolling "+win+"Y":"expanding";
+
+  /* ---- the dashboard's episode machine, with each week's own lines ---- */
+  function detect(p,dd,L){
+    const n=p.length, ent=[]; let ep=null, in75=false;
+    for(let i=0;i<n;i++){
+      if(!L.el[i]) continue;
+      const l75=L.l75[i], l90=L.l90[i], l95=L.l95[i], p50=L.p50[i], peak=p[i]/(1+dd[i]/100);
+      const mk=(z,l)=>({i,z,line:l,peak,close:p[i],dd:dd[i],theo:Math.max(p[i],peak*(1+l/100)),first:i===L.first&&i>0});
+      if(!in75&&dd[i]<=l75){ in75=true; ent.push(mk("P75",l75)); }
+      else if(in75&&dd[i]>p50) in75=false;
+      if(!ep){ if(dd[i]<=l90) ep={P90:0,P95:0}; else continue; }
+      if(dd[i]<=l90&&!ep.P90){ ep.P90=1; ent.push(mk("P90",l90)); }
+      if(dd[i]<=l95&&!ep.P95){ ep.P95=1; ent.push(mk("P95",l95)); }
+      if(dd[i]>l75) ep=null;
+    }
+    return ent;
+  }
+  /* buy at the next week's open; the close of that week if the open is missing or was outside the bar
+     (the generator stores null for those) */
+  function realFill(i,p,o){
+    const j=i+1; if(j>p.length-1) return null;
+    const ov=o[j];
+    return ov!=null&&ov>0?{j,px:ov,fb:false}:{j,px:p[j],fb:true};
+  }
+  function outcome(p,px,k0,i,w,y){
+    if(px==null||i+w>p.length-1) return null;
+    let hi=-Infinity, lo=Infinity; for(let k=k0;k<=i+w;k++){ if(p[k]>hi) hi=p[k]; if(p[k]<lo) lo=p[k]; }
+    const end=(p[i+w]/px-1)*100;
+    return {end,up:Math.max(0,(hi/px-1)*100),down:Math.min(0,(lo/px-1)*100),ann:(Math.pow(1+end/100,1/y)-1)*100};
+  }
+  const ER_H=[[1,52],[3,156],[5,260]], ER_Z=["P75","P90","P95"];
+  const emean=a=>{ let t=0; for(const v of a) t+=v; return a.length?t/a.length:null; };
+  function aggr(list,p,w){
+    if(!list.length) return null;
+    const r=list.map(x=>x.o), path=[];
+    const k0=list[0].k0-list[0].i;
+    for(let k=k0;k<=w;k++){ let t=0; for(const x of list) t+=(p[x.i+k]/x.px-1)*100; path.push(t/list.length); }
+    return {n:r.length, ann:emean(r.map(x=>x.ann)), end:emean(r.map(x=>x.end)), up:emean(r.map(x=>x.up)),
+            win:r.filter(x=>x.end>0).length/r.length*100, path};
+  }
+
+  /* ---- the study for one methodology x window x execution ---- */
+  const CACHE={};
+  /* full=true: the dashboard as it is today (in-progress week included, generator lines), only to prove it is reproduced */
+  function study(meth,win,ex,full){
+    const key=meth+"|"+win+"|"+ex+(full?"|full":""); if(CACHE[key]) return CACHE[key];
+    const i0=windowStart(win); if(i0<0) return null;
+    const M=full?N:NC;
+    let p,o,dd,L,s0,off,lines=null; const ao=A.o||[];
+    if(meth==="IS"){
+      p=A.p.slice(i0,M); o=ao.slice(i0,M); dd=ddOf(p);
+      const srt=dd.slice().sort((x,y)=>x-y), n=p.length;
+      /* Historical: the generator's rule (linear quantile, Python round); windows: the browser's makeView rule */
+      const q=f=>full&&!win?null:win?jsRound1(dashQ(srt,f)):pyRound1(npQ(srt,f));
+      const l75=q(.25)??A.st.p75, l90=q(.10)??A.st.p90, l95=q(.05)??A.st.p95;
+      const p50=jsRound1(dashQ(srt,.5)), f=v=>new Array(n).fill(v);
+      L={el:f(true),l75:f(l75),l90:f(l90),l95:f(l95),p50:f(p50),first:0}; lines={p75:l75,p90:l90,p95:l95,p50};
+      s0=0; off=0;
+    } else {
+      p=A.p.slice(0,M); o=ao.slice(0,M); L=wfL(win); dd=L.dd.slice(0,M); s0=L.first<0?M:Math.max(L.first,i0); off=i0;
+    }
+    const n=p.length, gi=i=>i+(meth==="IS"?i0:0);       /* global week index */
+    const ents=detect(p,dd,L).filter(e=>e.i>=s0);
+    ents.forEach(e=>{
+      if(ex==="line"){ e.px=e.theo; e.k0=e.i; e.xi=e.i; }
+      else { const r=realFill(e.i,p,o); e.px=r?r.px:null; e.k0=r?r.j:null; e.xi=r?r.j:null; e.fb=r?r.fb:false; }
+      e.h={}; ER_H.forEach(([y,w])=>{ e.h[y]=outcome(p,e.px,e.k0,e.i,w,y); });
+      e.g=gi(e.i);
+    });
+    const years=Math.max(0,(tOf(gi(n-1))-tOf(gi(s0)))/DAY/365.25);
+    const zones={};
+    ER_Z.forEach(z=>{
+      const ze=ents.filter(e=>e.z===z), d5=ze.filter(e=>e.h[5]).map(e=>e.h[5].down);
+      const gaps=[]; for(let k=1;k<ze.length;k++) gaps.push((ze[k].i-ze[k-1].i)*7/30.4375);
+      const cells={};
+      ER_H.forEach(([y,w])=>{ cells[y]=aggr(ze.filter(e=>e.h[y]).map(e=>({i:e.i,k0:e.k0,px:e.px,o:e.h[y]})),p,w); });
+      zones[z]={total:ze.length, open:ze.filter(e=>!e.h[1]).length, freq:years>0?ze.length/years*10:null,
+                gap:gaps.length?emean(gaps):null, downAvg:d5.length?emean(d5):null, downWorst:d5.length?Math.min.apply(null,d5):null, cells};
+    });
+    /* benchmark: buy in any week of the same period, with the same execution */
+    const bench={};
+    ER_H.forEach(([y,w])=>{ const list=[];
+      for(let i=s0;i<n;i++){
+        let px,k0; if(ex==="line"){ px=p[i]; k0=i; } else { const r=realFill(i,p,o); if(!r) continue; px=r.px; k0=r.j; }
+        const oc=outcome(p,px,k0,i,w,y); if(oc) list.push({i,k0,px,o:oc});
+      }
+      bench[y]=aggr(list,p,w); });
+    const R={meth,win,ex,i0,s0,off,p,dd,L,lines,ents,zones,bench,years,start:iso(gi(s0)),end:iso(gi(n-1)),last:gi(n-1),first:meth!=="IS"?L.first:0};
+    CACHE[key]=R; return R;
+  }
+
+  /* ---- the dashboard's window view (chips, KPIs and In-Sample chart) ---- */
+  function makeView(years){
+    if(!years) return Object.assign({},A,{i0:0});
+    const i0=windowStart(years); if(i0<0) return null;
+    const p=A.p.slice(i0), n=p.length, dd=ddOf(p);
+    let mi=0; for(let i=1;i<n;i++) if(dd[i]<dd[mi]) mi=i;
+    const sorted=dd.slice().sort((x,y)=>x-y), yrs=(n-1)*7/365.25;
+    const st=Object.assign({},A.st,{cd:jsRound1(dd[n-1]),md:jsRound1(dd[mi]),mdd:monthYear(dateAt(i0+mi)),
+      p75:jsRound1(dashQ(sorted,.25)),p90:jsRound1(dashQ(sorted,.10)),p95:jsRound1(dashQ(sorted,.05)),
+      uw:Math.round(dd.filter(v=>v<-0.1).length/n*100),cagr:jsRound1((Math.pow(p[n-1]/p[0],1/yrs)-1)*100)});
+    return Object.assign({},A,{p,st,years:jsRound1(yrs),win:years,i0});
+  }
+
+  /* ---- state ---- */
+  /* defaults: Historical; the chart opens with In-Sample lines, the Results with Walk-Forward lines and Close Below entries.
+     Each view keeps its own Lines choice (mc: chart, mr: Results); Entry is shared. meth = the active view's.
+     hist: Walk-Forward chart only, draws the lines each week used at the time (off by default).
+     The choices persist while the page is open. */
+  const S={win:0,view:"chart",meth:"IS",ex:"open",mc:"IS",mr:"WF",hist:false};
+  function setView(v){ if(v===S.view) return; if(v==="results"){ S.mc=S.meth; S.meth=S.mr; } else { S.mr=S.meth; S.meth=S.mc; } S.view=v; }
+  const MLAB={WF:"Walk-Forward",IS:"In-Sample"}, XLAB={open:"Close Below",line:"Line Price"};
+  /* hover help for the Lines and Entry controls */
+  const TIPS={
+    lines:"Which P75 / P90 / P95 lines define the entries.",
+    WF:"Each week's lines come only from the weeks before it. Historical: all earlier history (expanding, at least 5 years). 20Y, 15Y, 10Y and 5Y: the last N years before it (rolling), with the drawdown measured from that window's high, as that view looked at the time. No future data; entries never change when new weeks are added.",
+    IS:"The lines come from the whole selected period, including weeks after each entry (look-ahead), so the results are in-sample.",
+    hist:"Shows how P75, P90 and P95 moved over time: each step is the line that week's signal used, known before the week. The dashed lines are today's.",
+    entry:"How each entry is priced.",
+    open:"The week closes at or below the line; the buy is at the next week's open. A price you could actually trade.",
+    line:"Theoretical execution: pays the line's price (running high × line), as a limit order resting on the line would. Not guaranteed, because the signal waits for the weekly close."};
+
+  function erPct(v){ const r=Math.round(v); return (r>0?"+":r<0?"−":"")+Math.abs(r)+"%"; }
+  const pp=v=>(v>=0.05?"+":v<=-0.05?"−":"")+Math.abs(v).toFixed(1)+" pp";
+  const gapTxt=m=>m==null?"—":m<24?m.toFixed(1)+" mo":(m/12).toFixed(1)+" yr";
   function erSpark(path,id){
-    const W=200, H=38, w=path.length-1, lo=Math.min(0,Math.min.apply(null,path)), hi=Math.max(0,Math.max.apply(null,path));
+    const W=200,H=38,w=path.length-1,lo=Math.min(0,Math.min.apply(null,path)),hi=Math.max(0,Math.max.apply(null,path));
     const X=k=>(w?k/w*W:0).toFixed(1), Y=v=>(2+(hi-v)/((hi-lo)||1)*(H-4)).toFixed(1);
     const d=path.map((v,k)=>(k?"L":"M")+X(k)+" "+Y(v)).join("");
     return '<svg class="ddr-spk" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'+
       '<stop offset="0" stop-color="var(--rm-green)" stop-opacity=".26"/><stop offset="1" stop-color="var(--rm-green)" stop-opacity="0"/></linearGradient></defs>'+
       '<line class="z" x1="0" x2="'+W+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><path d="'+d+' L'+W+' '+H+' L0 '+H+' Z" fill="url(#'+id+')"/><path class="l" d="'+d+'"/></svg>';
   }
-  function resultsHTML(st,win){
-    const anns=[]; ER_Z.forEach(z=>ER_H.forEach(([y])=>{ const c=st[z].cells[y]; if(c) anns.push(c.ann); }));
+
+  /* control bar shared by the chart and Results views */
+  /* Entry only changes the Results (and the entry card), so the chart shows Lines only */
+  function ctlBar(view){
+    const b=(attr,k,on)=>'<button type="button" data-'+attr+'="'+k+'" data-tip="'+TIPS[k]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(attr==="meth"?MLAB[k]:XLAB[k])+'</button>';
+    return '<div class="pm-ctl">'+
+      '<div class="pm-seg" role="group" aria-label="Lines"><span class="pm-k" tabindex="0" data-tip="'+TIPS.lines+'">Lines</span>'+
+        b("meth","WF",S.meth==="WF")+b("meth","IS",S.meth==="IS")+'</div>'+
+      (view==="results"||S.meth!=="WF"?'':'<button type="button" class="pm-hist'+(S.hist?' on':'')+'" data-hist="1" data-tip="'+TIPS.hist+'" aria-pressed="'+S.hist+'">Line history</button>')+
+      (view!=="results"?'':'<div class="pm-seg" role="group" aria-label="Entry"><span class="pm-k" tabindex="0" data-tip="'+TIPS.entry+'">Entry</span>'+
+        b("ex","open",S.ex==="open")+b("ex","line",S.ex==="line")+'</div>')+
+      '</div>';
+  }
+  function resultsHTML(R){
+    const anns=[]; ER_Z.forEach(z=>ER_H.forEach(([y])=>{ const c=R.zones[z].cells[y]; if(c) anns.push(c.ann); }));
     const aMin=Math.min.apply(null,anns.concat([0])), aMax=Math.max.apply(null,anns.concat([0]));
     const tint=v=>(0.04+0.12*(v-aMin)/((aMax-aMin)||1)).toFixed(3);
     const kv=(k,v,c)=>'<div class="ddr-kv"><span>'+k+'</span><b class="'+c+'">'+v+'</b></div>';
-    let g='<div class="ddr-ch lead">Zone</div>'+ER_H.map(([y])=>'<div class="ddr-ch">'+y+' year'+(y>1?'s':'')+' after entry</div>').join("");
-    ER_Z.forEach(z=>{ const q=st[z], zc='ddr-z'+z.slice(1);
+    let g='<div class="ddr-ch lead">Zone</div>'+ER_H.map(([y])=>'<div class="ddr-ch">'+y+' year'+(y>1?'s':'')+' after the signal</div>').join("");
+    const cell=(c,zc,id,y,isB,tot)=>{
+      if(!c) return '<div class="ddr-hc '+zc+'"><div class="ddr-hero"><strong class="na">—</strong><span>no complete '+(isB?'week':'entry')+' yet</span></div></div>';
+      const b=R.bench[y], ex=!isB&&b?c.ann-b.ann:null;
+      return '<div class="ddr-hc '+zc+'" style="--tint:'+(isB?'0.03':tint(c.ann))+'"><div class="ddr-top"><div class="ddr-hero"><strong class="'+(c.ann<0?'neg':'')+'">'+erPct(c.ann)+'</strong><span>avg per year</span></div>'+
+        erSpark(c.path,id)+'</div>'+
+        '<div class="ddr-kvs">'+kv("Avg total return",erPct(c.end),c.end<0?"neg":"up")+kv("Avg peak gain",erPct(c.up),"up")+'</div>'+
+        '<div class="ddr-meter'+(c.win<50?' lo':'')+'"><span>Win rate</span><div class="ddr-bar"><i style="width:'+c.win.toFixed(1)+'%"></i></div><b>'+Math.round(c.win)+'%</b></div>'+
+        '<div class="pm-sub"><span>'+(isB?c.n+' weeks':c.n+' of '+tot+' completed')+'</span>'+
+        (ex==null?'':'<span class="'+(ex>=0?'pos':'neg')+'" title="Avg per-year return minus buying in any week of the same period">'+pp(ex)+'/yr vs any week</span>')+'</div></div>';
+    };
+    ER_Z.forEach(z=>{ const q=R.zones[z], zc='ddr-z'+z.slice(1);
       g+='<div class="ddr-zone '+zc+'"><div><h5><b>'+z+'</b><small>'+q.total+' entr'+(q.total===1?'y':'ies')+'</small></h5>'+
-         (q.open?'<div class="ddr-open">'+q.open+' still open · not counted</div>':'')+'</div>'+
-         '<div class="ddr-risk">'+kv("Avg max down",q.downAvg==null?"—":erPct(q.downAvg),"neg")+kv("Max drawdown",q.downWorst==null?"—":erPct(q.downWorst),"neg")+'</div></div>';
-      ER_H.forEach(([y,w])=>{ const c=q.cells[y];
-        if(!c){ g+='<div class="ddr-hc '+zc+'"><div class="ddr-hero"><strong class="na">—</strong><span>no complete entry yet</span></div></div>'; return; }
-        g+='<div class="ddr-hc '+zc+'" style="--tint:'+tint(c.ann)+'"><div class="ddr-top"><div class="ddr-hero"><strong class="'+(c.ann<0?'neg':'')+'">'+erPct(c.ann)+'</strong><span>avg per year</span></div>'+
-           erSpark(c.path,'ddrg'+z+y)+'</div>'+
-           '<div class="ddr-kvs">'+kv("Avg total return",erPct(c.end),c.end<0?"neg":"up")+kv("Avg peak gain",erPct(c.up),"up")+'</div>'+
-           '<div class="ddr-meter'+(c.win<50?' lo':'')+'"><span>Win rate</span><div class="ddr-bar"><i style="width:'+c.win.toFixed(1)+'%"></i></div><b>'+Math.round(c.win)+'%</b></div></div>'; });
+        '<div class="pm-freq">'+(q.freq==null?'—':q.freq.toFixed(1))+' per decade · every '+gapTxt(q.gap)+'</div>'+
+        (q.open?'<div class="ddr-open">'+q.open+' open (under 1 year) · not counted</div>':'')+'</div>'+
+        '<div class="ddr-risk" title="Lowest weekly close within 5 years after the entry, versus the entry price (entries with 5 complete years). It is a loss from the entry price, not a peak-to-trough drawdown.">'+
+        kv("Avg max loss · 5Y",q.downAvg==null?"—":erPct(q.downAvg),"neg")+kv("Worst max loss · 5Y",q.downWorst==null?"—":erPct(q.downWorst),"neg")+'</div></div>';
+      ER_H.forEach(([y])=>{ g+=cell(q.cells[y],zc,'ddrg'+z+y,y,false,q.total); });
     });
-    const src=win?'these '+win+' years':'the full history';
-    const note='P75, P90 and P95 come from '+src+', so they already know how deep this asset fell: a live entry would look worse. Only assets tracked today are included. '+
+    g+='<div class="ddr-zone ddr-zbm"><div><h5><b>Any week</b></h5><div class="pm-freq">benchmark · same period and horizons · '+(R.ex==="open"?'next open':'buys at the weekly close')+'</div></div></div>';
+    ER_H.forEach(([y])=>{ g+=cell(R.bench[y],'ddr-zbm','ddrgB'+y,y,true); });
+    const isWF=R.meth==="WF", fill=R.ex==="open"?"next week's open (Close Below)":"line price";
+    const note=(isWF&&!R.win?'Walk-forward: each week\'s P50/P75/P90/P95 come only from the weeks before it (expanding, 5 years minimum), so no entry uses future prices. ':
+      isWF?'Walk-forward: each week\'s P50/P75/P90/P95 come only from the '+R.win+' years before it, and the drawdown from those years\' high, as the '+R.win+'Y view looked that week, so no entry uses future prices. Signals start once '+R.win+' years of history exist. ':
+      'In-sample: the lines come from '+(R.win?'these '+R.win+' years':'the full history')+', including weeks after each entry, so they use information that was not available at the time. This look-ahead can push the results up or down. ')+
       'A P75 episode ends when the drawdown climbs back above its median; a P90/P95 episode ends above P75. '+
-      'Each entry fills at the line\'s price, as a limit order would; the week\'s close is the first point after it. '+
-      'Values are averages across entries; open entries are not counted. Max down is the deepest close within 5 years after entry. The mini chart is the average return week by week after the entry.';
-    return '<section class="ddr" aria-label="Entry study results"><div class="ddr-grid">'+g+'</div>'+
-      '<div class="ddr-foot" title="'+note+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1" stroke-linecap="round"/></svg>'+
-      '<div><b>In-sample</b> · lines from '+src+' · entry at the line price · averages, open entries excluded · max down within 5 years</div></div></section>';
+      (R.ex==="open"?'Each entry fills at the open of the week after the signal (the close of that week if the open is invalid). ':
+      'Theoretical execution: each entry fills at the line\'s price, as a limit order resting on the line would. That price is not guaranteed, because the signal waits for the weekly close. ')+
+      'Any week = buying in every week of the same eligible period, with the same horizons: '+(R.ex==="open"?'at the next week\'s open, as the signals. ':'at that week\'s close, since an arbitrary week has no line. ')+
+      'Only complete weeks are used; the week in progress is left out until it closes. 1, 3 and 5 years = 52, 156 and 260 weeks after the signal week, the exit at that week\'s close; '+
+      'with Close Below the position is held from the next week\'s open, so each horizon holds a little under 52, 156 or 260 weeks. '+
+      'Returns are annualized over 1, 3 and 5 years. Avg per year = the average of each entry\'s annualized return. '+
+      'Prices are adjusted for dividends and splits (Yahoo adjusted close): past prices are not the prices traded at the time. '+
+      'Each horizon counts only the entries that completed it; open entries are not counted. Max loss = the lowest weekly close within 5 years after the entry versus the entry price, not a peak-to-trough drawdown.';
+    return '<section class="ddr" aria-label="Entry study results"><div class="ddr-head">'+ctlBar("results")+'</div><div class="ddr-grid pm-grid">'+g+'</div>'+
+      '<div class="ddr-foot" title="'+note.replace(/"/g,"&quot;")+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1" stroke-linecap="round"/></svg>'+
+      '<div><b>'+MLAB[R.meth]+'</b> · '+(isWF?(R.win?R.win+'-year lines and high from earlier weeks only':'expanding lines from earlier weeks only'):'lines from '+(R.win?'these '+R.win+' years':'the full history'))+' · '+(R.ex==="line"?'theoretical fill at the line price':'fill at the next week\'s open (Close Below)')+' · '+
+      R.years.toFixed(1)+' years of signals through '+R.end+' · horizons from the signal week · adjusted prices · complete weeks only · averages, open entries excluded · max loss vs entry within 5 years</div></div></section>';
   }
 
-  /* ---- lazy modal + tooltip ---- */
+  /* ---- modal ---- */
   let modal, card, tip;
   function ensureUI(){
     if(modal) return;
     modal=document.createElement("dialog"); modal.className="dd-modal";
     card=document.createElement("div"); card.className="dd-card"; modal.appendChild(card); modal.setAttribute("aria-label","Drawdown map");
     document.body.appendChild(modal);
-    /* inside the dialog so it renders in the top layer, above the modal */
     tip=document.createElement("div"); tip.className="dd-tip"; modal.appendChild(tip);
     modal.addEventListener("click",e=>{ if(e.target===modal) modal.close(); });
     modal.addEventListener("scroll",()=>{tip.style.opacity=0;}); modal.addEventListener("close",()=>{ tip.style.opacity=0; });
   }
-
   let resizeTimer;
-  window.addEventListener("resize",()=>{
-    if(!modal?.open) return;
-    clearTimeout(resizeTimer);
-    resizeTimer=setTimeout(()=>{
-      if(modal.open){ tip.style.opacity=0; render(); }
-    },120);
-  });
+  window.addEventListener("resize",()=>{ if(!modal||!modal.open) return; clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(()=>{ if(modal.open){ tip.style.opacity=0; render(); } },120); });
   function open(key){
     if(!DATA[key]) return;
     ensureUI();
-    ddKey=key;
+    if(key!==KEY){ setAsset(key); tip.style.opacity=0; }
     if(!modal.open) modal.showModal(); modal.scrollTop=0;  /* open first: label layout measures rendered text */
     render();
   }
+
+  function chartLines(R){ return R.meth==="IS"?R.lines:wfT(R.win); }
   function render(){
-    const full=DATA[ddKey];
-    const avail=WINDOWS.map(w=>[w[0],w[1],!w[0]||windowStart(full,w[0])>=0]);
-    const win=avail.some(w=>w[0]===ddWin&&w[2])?ddWin:0;  /* too little history: fall back */
-    const a=makeView(full,win);
-    const tag=win?win+"Y":"Historical";
-    const p=a.p, n=p.length, ath=cummax(p);
-    const dd=p.map((v,i)=>(v/ath[i]-1)*100);
-    const s=a.st, moeda=a.moeda||"";
-    const priceDate=a.price_as_of
-      ? new Date(a.price_as_of).toLocaleString("en-US",{month:"short",day:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"})+" UTC"
-      : "Week of "+a.as_of;
-    const priceMeta=priceDate+" · "+(a.live_src?(a.fonte||"Yahoo")+" + "+a.live_src+" (last price)":(a.fonte||"Yahoo"));
-    const baseMs=Date.parse(a.start+"T00:00:00");
-    /* all-time high of the same weekly series the drawdown is measured against */
-    const athNow=ath[n-1], athIdx=p.indexOf(athNow);
-    const athMeta="Weekly close · week of "+dateAt(baseMs,athIdx).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
+    const avail=WINDOWS.map(w=>[w[0],w[1],!w[0]||windowStart(w[0])>=0]);
+    const win=avail.some(w=>w[0]===S.win&&w[2])?S.win:0;
+    const a=makeView(win), s=a.st, moeda=A.moeda||"", tag=win?win+"Y":"Historical";
+    const R=study(S.meth,win,S.ex), i0=R.i0, pit=S.meth==="WF", roll=pit&&win>0;
+    /* the chart keeps the latest quote. Walk-Forward measures every drawdown and reference price from the
+       all-time high in Historical and from each week's N-year high in a window (Rolling N); In-Sample from the
+       view's own high, as the dashboard does today. */
+    const allDD=pit?wfL(win).dd:null;
+    const cp=pit?A.p.slice(i0):a.p, cdd=pit?allDD.slice(i0):ddOf(a.p), n=cp.length;
+    const lines=chartLines(R);
+    const refP=roll?A.p.slice(rollBase(win)):pit?A.p:a.p, refI0=roll?rollBase(win):pit?0:a.i0;
+    let cd=s.cd, md=s.md, mdd=s.mdd, uw=s.uw;
+    if(pit){ let mi=0; for(let i=1;i<n;i++) if(cdd[i]<cdd[mi]) mi=i;
+      cd=jsRound1(allDD[N-1]); md=jsRound1(cdd[mi]); mdd=monthYear(dateAt(i0+mi)); uw=Math.round(cdd.filter(v=>v<-0.1).length/n*100); }
+    const pctTag=pit?wfTag(win):(win?win+"Y window":"full history");
+    const priceDate=A.price_as_of
+      ? new Date(A.price_as_of).toLocaleString("en-US",{month:"short",day:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"})+" UTC"
+      : "Week of "+A.as_of;
+    const priceMeta=priceDate+" · "+(A.live_src?(A.fonte||"Yahoo")+" + "+A.live_src+" (last price)":(A.fonte||"Yahoo"));
+    /* known data problems that distort this history's percentiles and Results */
+    const crit=(A.dq||[]).filter(d=>d.level==="critical");
+    const dqNote=crit.length?'<div class="dd-dq" role="note"><b>Data quality</b> · '+crit.map(d=>esc(d.text)).join(" ")+'</div>':'';
+    const athNow=Math.max.apply(null,refP), athIdx=refP.indexOf(athNow);
+    const athMeta="Adjusted weekly close · week of "+longDate(refI0+athIdx);
     const winBtns=avail.map(w=>'<button type="button" class="dd-wb'+(w[0]===win?' active':'')+'" data-win="'+w[0]+'"'+
         (w[2]?'':' disabled title="Less than '+w[0]+' years of history"')+'>'+w[1]+'</button>').join("")+
-      '<span class="dd-sep" aria-hidden="true"></span><button type="button" class="dd-wb dd-res'+(ddView==="results"?' active':'')+'" aria-pressed="'+(ddView==="results")+'" title="What happened after the price touched P75, P90 and P95">'+
+      '<span class="dd-sep" aria-hidden="true"></span><button type="button" class="dd-wb dd-res'+(S.view==="results"?' active':'')+'" aria-pressed="'+(S.view==="results")+'" title="What happened after the price touched P75, P90 and P95">'+
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke-linecap="round"/></svg>Results</button>';
-
-    const at=s.cd<=s.p95?3:s.cd<=s.p90?2:s.cd<=s.p75?1:0;
-    const focus=win?'the '+win+'-year high':'the all-time high';
-    const pos=s.cd<0?'below '+focus:'at '+focus;
-    const accent=['var(--rm-cyan)','var(--rm-blue)','var(--rm-yellow)','var(--rm-red)'][at];
-    card.style.setProperty('--dq-accent',accent);
-    card.innerHTML =
+    const at=cd<=lines.p95?3:cd<=lines.p90?2:cd<=lines.p75?1:0;
+    const focus=win?'the '+win+'-year high':'the all-time high', pos=cd<0?'below '+focus:'at '+focus;
+    card.style.setProperty('--dq-accent',['var(--rm-cyan)','var(--rm-blue)','var(--rm-yellow)','var(--rm-red)'][at]);
+    card.innerHTML=
       '<header class="dd-head"><div class="dd-title"><div class="dd-kicker">Drawdown map</div>'+
-        '<span class="nm">'+a.name+'</span><span class="tk">'+a.tk+'</span>'+
-        '<span class="src">'+String(win||a.years)+' years · '+(a.fonte||'Yahoo')+'</span></div>'+
+        '<span class="nm">'+A.name+'</span><span class="tk">'+A.tk+'</span>'+
+        '<span class="src">'+String(win||A.years)+' years · '+(A.fonte||'Yahoo')+'</span></div>'+
       '<div class="dd-win" role="group" aria-label="Analysis window">'+winBtns+'</div>'+
       '<button class="dd-x" aria-label="Close">&times;</button></header>'+
-      '<div class="map-body"><div class="map-top">'+
-      '<section class="map-position"><h5>Current position</h5><strong>'+fmtPct(s.cd)+'</strong><span>'+pos+'</span></section>'+
+      '<div class="map-body">'+dqNote+'<div class="map-top">'+
+      '<section class="map-position"><h5>Current position</h5><strong>'+fmtPct(cd)+'</strong><span>'+pos+'</span></section>'+
       '<div class="dd-chips">'+
-        chip("Last price", moeda+" "+fmtNum(s.pn), "pos", priceMeta)+
-        chip(win?"High · "+tag:"All-time high", moeda+" "+fmtNum(athNow), "warn", athMeta)+
-        chip("Current DD · 5Y", fmtPct(s.cd5), s.cd5<-15?"neg":"warn")+
-        chip("Worst drawdown", fmtPct(s.md),"neg",s.mdd)+
-        chip("P95", fmtPct(s.p95), "")+
-        chip("Time underwater", Math.round(s.uw)+"%", "")+
-        chip("CAGR · 5Y", s.c5!=null?fmtPct(s.c5):"—", s.c5==null?"":s.c5>=0?"pos":"neg")+
-        chip("CAGR · 10Y", s.c10!=null?fmtPct(s.c10):"—", s.c10==null?"":s.c10>=0?"pos":"neg")+
-        chip("CAGR · "+tag, fmtPct(s.cagr), s.cagr>=0?"pos":"neg")+
+        chip("Last price",moeda+" "+fmtNum(s.pn),"pos",priceMeta)+
+        chip(win?"High · "+tag:"All-time high",moeda+" "+fmtNum(athNow),"warn",athMeta)+
+        chip("Current DD · 5Y",fmtPct(s.cd5),s.cd5<-15?"neg":"warn")+
+        chip("Worst drawdown",fmtPct(md),"neg",mdd)+
+        chip("P95 · "+pctTag,fmtPct(lines.p95),"")+
+        chip("Time underwater",Math.round(uw)+"%","")+
+        chip("CAGR · 5Y",s.c5!=null?fmtPct(s.c5):"—",s.c5==null?"":s.c5>=0?"pos":"neg")+
+        chip("CAGR · 10Y",s.c10!=null?fmtPct(s.c10):"—",s.c10==null?"":s.c10>=0?"pos":"neg")+
+        chip("CAGR · "+tag,fmtPct(s.cagr),s.cagr>=0?"pos":"neg")+
       '</div></div>'+
-      '<section class="map-plot"><div class="map-label"><h4>Drawdown from the peak</h4><p>Tap or hover to see weekly prices and drawdowns. Dots mark each Results entry; hover one for its returns.</p></div>'+
-      '<div id="ddMain"></div>'+ddLegend(a,s)+
-      '<div class="map-note"><b>Reading the chart</b> · Green labels show the price implied by each past trough if the same drawdown occurred today. Percentages in parentheses show the change from the current price to each reference level.</div></section></div>';
-    card.querySelector(".dd-x").onclick=()=>modal.close();
-    card.querySelectorAll(".dd-wb[data-win]").forEach(b=>{ b.onclick=()=>{ ddWin=+b.dataset.win; tip.style.opacity=0; render(); }; });
-    card.querySelector(".dd-res").onclick=()=>{ ddView=ddView==="results"?"chart":"results"; tip.style.opacity=0; render(); };
+      '<section class="map-plot"><div class="map-label"><h4>Drawdown from the peak</h4>'+ctlBar("chart")+'</div>'+
+      '<div id="ddMain"></div>'+ddLegend(athNow,cp[n-1],lines,pctTag)+
+      '<div class="map-note"><b>Reading the chart</b> · Green labels show the price implied by each past trough if the same drawdown occurred today, from '+
+      focus+'. '+
+      (roll?'Dashed lines are today\'s rolling '+win+'-year percentiles, from the '+win+'-year high (complete weeks only); each dot sits on the line of its own signal week, as the '+win+'Y view looked that week.':
+       pit?'Dashed lines are today\'s expanding percentiles (complete weeks only); each dot sits on the line of its own signal week.':'Percentages in parentheses show the change from the current price to each reference level.')+
+      (pit&&S.hist?' Solid steps show the lines each week used at the time.':'')+
+      ' Prices are adjusted for dividends and splits; past prices are not the prices traded at the time.</div></section></div>';
+    bind();
     PADR=innerWidth<=700?24:82;
     const host=card.querySelector("#ddMain");
     W=Math.max(410,host.clientWidth);
-    // Measure the header, metrics, legend and note with the chart still empty.
     const available=parseFloat(getComputedStyle(modal).maxHeight)-card.offsetHeight-2;
-    const height=Math.max(innerWidth<=700?240:260, Math.min(500, Math.floor(available)));
-    drawDD(host, a, dd, baseMs, n, height);
-    /* Results: the chart above sizes the section to the modal; the entry study takes its place at
-       the same height, so switching views never adds a scrollbar on desktop. */
-    if(ddView==="results"){
+    const height=Math.max(innerWidth<=700?240:260,Math.min(500,Math.floor(available)));
+    drawDD(host,cp,cdd,i0,n,height,lines,R,athNow);
+    if(S.view==="results"){
       const plot=card.querySelector(".map-plot"), h=plot.offsetHeight, box=document.createElement("div");
-      box.innerHTML=resultsHTML(entryStudy(a,dd),win);
+      box.innerHTML=resultsHTML(R);
       const res=box.firstElementChild; plot.replaceWith(res);
       if(innerWidth>700) res.style.minHeight=h+"px";
+      bind();
     }
   }
+  function bind(){
+    card.querySelector(".dd-x").onclick=()=>modal.close();
+    card.querySelectorAll(".dd-wb[data-win]").forEach(b=>{ b.onclick=()=>{ S.win=+b.dataset.win; tip.style.opacity=0; render(); }; });
+    card.querySelector(".dd-res").onclick=()=>{ setView(S.view==="results"?"chart":"results"); tip.style.opacity=0; render(); };
+    card.querySelectorAll("[data-meth]").forEach(b=>{ b.onclick=()=>{ S.meth=b.dataset.meth; tip.style.opacity=0; render(); }; });
+    card.querySelectorAll("[data-ex]").forEach(b=>{ b.onclick=()=>{ S.ex=b.dataset.ex; tip.style.opacity=0; render(); }; });
+    card.querySelectorAll("[data-hist]").forEach(b=>{ b.onclick=()=>{ S.hist=!S.hist; tip.style.opacity=0; render(); }; });
+    /* hover / focus help above Lines, Entry and each option */
+    card.querySelectorAll("[data-tip]").forEach(el=>{
+      const show=()=>{ tip.innerHTML='<div class="pm-tip">'+el.dataset.tip+'</div>'; tip.style.opacity=1;
+        const r=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
+        let x=r.left+r.width/2-tw/2; x=Math.max(8,Math.min(x,innerWidth-tw-8));
+        let y=r.top-th-8; if(y<8) y=r.bottom+8;
+        tip.style.left=x+"px"; tip.style.top=y+"px"; };
+      const hide=()=>{ tip.style.opacity=0; };
+      el.addEventListener("pointerenter",show); el.addEventListener("focus",show);
+      el.addEventListener("pointerleave",hide); el.addEventListener("blur",hide);
+    });
+  }
   function chip(k,v,cls,meta){ return '<div class="dd-chip"><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
+  function ddLegend(athNow,last,s,tag){
+    const moeda=A.moeda||"";
+    const items=[["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].map(x=>{
+      const px=athNow*(1+x[2]/100), dist=(px/last-1)*100;
+      return '<div class="dd-leg-it" style="--lc:var('+x[1]+')"><span class="sw"></span><span class="lb">'+x[0]+' '+fmtPct(x[2])+' · '+tag+'</span>'+
+        '<span class="px">'+moeda+' '+fmtNum(px)+'</span><span class="ds">('+fmtPct(dist)+')</span></div>'; }).join("");
+    return '<div class="dd-leg">'+items+'</div>';
+  }
 
   /* ---- main underwater chart ---- */
-  function drawDD(host,a,dd,baseMs,n,H){
-    const s=a.st, PADT=14, PADB=40;
-    const minv=Math.min.apply(null,dd), dHi=Math.max(Math.max.apply(null,dd),0);
+  const ZC={P75:"--rm-blue",P90:"--rm-yellow",P95:"--rm-red"};
+  function drawDD(host,p,dd,i0,n,H,s,R,athRef){
+    const PADT=14, PADB=40;
+    let minv=Math.min.apply(null,dd); const dHi=Math.max(Math.max.apply(null,dd),0);
     const domHi=dHi>0?dHi*1.15:0.6, domLo=minv*1.06;
-    const yOf=v=> PADT + (domHi-v)/(domHi-domLo)*(H-PADT-PADB);
+    const yOf=v=>PADT+(domHi-v)/(domHi-domLo)*(H-PADT-PADB);
     const worst=dd.indexOf(minv), yZero=yOf(0).toFixed(2);
     let grid="";
-    for(let g=0; g>=domLo; g-=20){ if(g>domHi) continue; const y=yOf(g).toFixed(1);
-      grid+='<line class="dd-gl" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'"/>'+
-            '<text class="dd-ax" x="'+(PADL-8)+'" y="'+(+y+3.5)+'" text-anchor="end">'+g+'%</text>'; }
-    let xl=""; yearTicks(baseMs,n).forEach(t=>{ const x=xOf(t.i,n).toFixed(1);
-      xl+='<text class="dd-ax" x="'+x+'" y="'+(H-6)+'" text-anchor="middle">'+t.y+'</text>'; });
-    let line=""; for(let i=0;i<n;i++){ line+=(i?"L":"M")+xOf(i,n).toFixed(1)+" "+yOf(dd[i]).toFixed(2)+" "; }
+    for(let g=0;g>=domLo;g-=20){ if(g>domHi) continue; const y=yOf(g).toFixed(1);
+      grid+='<line class="dd-gl" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'"/><text class="dd-ax" x="'+(PADL-8)+'" y="'+(+y+3.5)+'" text-anchor="end">'+g+'%</text>'; }
+    let xl=""; yearTicks(i0,n).forEach(t=>{ xl+='<text class="dd-ax" x="'+xOf(t.i,n).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+t.y+'</text>'; });
+    let line=""; for(let i=0;i<n;i++) line+=(i?"L":"M")+xOf(i,n).toFixed(1)+" "+yOf(dd[i]).toFixed(2)+" ";
     const area="M"+PADL+" "+yZero+" "+dd.map((v,i)=>"L"+xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).join(" ")+" L"+(W-PADR)+" "+yZero+" Z";
     let pct="";
     [["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].forEach(x=>{
       const val=x[2]; if(val<domLo||val>domHi) return; const y=yOf(val).toFixed(1);
       pct+='<line class="dd-pct" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'" stroke="var('+x[1]+')"/>'+
            '<text class="dd-pctx" x="'+(W-PADR+9)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
-    const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1);
-    const cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1);
-    /* Past P95 episodes: from the week the drawdown reaches P95 until it climbs back above P75.
-       When P90 sits less than 5 points above P95 the two lines are nearly the same level, so
-       episodes that reached P90 count too (a near miss of P95 still gets its label).
-       Each trough is labelled with today's price at the same drawdown from the current high
-       (the tooltip's "Same DD today"). The ongoing episode is left out: it is not a past one. */
-    const epThr=(s.p90-s.p95)<5?s.p90:s.p95;
-    const athTop=Math.max.apply(null,a.p), moedaT=a.moeda||"";
+    const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1), cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1);
+    const epThr=(s.p90-s.p95)<5?s.p90:s.p95, athTop=athRef, moedaT=A.moeda||"";
     const troughs=[]; let inEp=false, tMin=-1;
     for(let i=0;i<n;i++){
       if(!inEp){ if(dd[i]<=epThr&&dd[i]<0){ inEp=true; tMin=i; } }
@@ -2735,108 +2977,90 @@ DRAWDOWN_SCRIPT = r"""
     const worstAnchor=worst>n*0.75?"end":worst<n*0.2?"start":"middle";
     const fmtPx=v=>Number(v).toLocaleString("en-US",v>=1000?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
     let todayMarks="";
-    troughs.forEach(t=>{
-      const x=xOf(t,n).toFixed(1), ty=yOf(dd[t]), txt=moedaT+" "+fmtPx(athTop*(1+dd[t]/100));
+    troughs.forEach(t=>{ const x=xOf(t,n).toFixed(1), ty=yOf(dd[t]), txt=moedaT+" "+fmtPx(athTop*(1+dd[t]/100));
       const isWorst=t===worst, anchor=isWorst?worstAnchor:(t>n*0.85?"end":t<n*0.08?"start":"middle");
-      todayMarks+='<text class="dd-today" x="'+x+'" y="'+(ty+(isWorst?29:16)).toFixed(1)+'" data-ty="'+ty.toFixed(1)+'" text-anchor="'+anchor+'">'+txt+'</text>';
-    });
-    /* Results entries: one dot per entry on its line, which is the fill price, coloured by zone */
-    const ents=entryStudy(a,dd).ent, ZC={P75:"--rm-blue",P90:"--rm-yellow",P95:"--rm-red"}, ZL={P75:s.p75,P90:s.p90,P95:s.p95};
+      todayMarks+='<text class="dd-today" x="'+x+'" y="'+(ty+(isWorst?29:16)).toFixed(1)+'" data-ty="'+ty.toFixed(1)+'" text-anchor="'+anchor+'">'+txt+'</text>'; });
+    /* entries of the selected methodology: each dot on its own signal week's line */
+    const ents=R.ents;
     let entMarks="", entHits="";
-    ents.forEach((e,k)=>{ const x=xOf(e.i,n).toFixed(1), y=yOf(ZL[e.z]).toFixed(1);
+    ents.forEach((e,k)=>{ const ci=e.i-R.off, x=xOf(ci,n).toFixed(1), y=yOf(e.line).toFixed(1);
       entMarks+='<circle class="dd-ent" data-k="'+k+'" cx="'+x+'" cy="'+y+'" r="4.5" fill="var('+ZC[e.z]+')"/>';
       entHits+='<circle class="dd-enthit" data-k="'+k+'" cx="'+x+'" cy="'+y+'" r="10"/>'; });
-    host.innerHTML=
-      '<svg class="dd-chart" height="'+H+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
-      '<defs><linearGradient id="ddg" x1="0" y1="'+yZero+'" x2="0" y2="'+yOf(domLo)+'" gradientUnits="userSpaceOnUse">'+
-        '<stop offset="0" stop-color="var(--rm-red)" stop-opacity="0.08"/>'+
-        '<stop offset="1" stop-color="var(--rm-red)" stop-opacity="0.56"/></linearGradient></defs>'+
-      grid+xl+
-      '<path d="'+area+'" fill="url(#ddg)"/>'+
-      '<line class="dd-zero" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+yZero+'" y2="'+yZero+'"/>'+pct+
+    /* Walk-Forward line history: each week's P75/P90/P95 as a step, from the week it applies to */
+    let hist="";
+    if(R.meth==="WF"&&S.hist) [["l75","--rm-blue"],["l90","--rm-yellow"],["l95","--rm-red"]].forEach(([k,col])=>{
+      let d="", on=false, cnt=0;
+      for(let ci=0;ci<n;ci++){ const v=R.L[k][ci+R.off]; if(v==null){ on=false; continue; }
+        const x=xOf(ci,n).toFixed(1), y=yOf(v).toFixed(1); d+=on?"H"+x+"V"+y:"M"+x+" "+y; on=true; cnt++; }
+      if(d) hist+='<path class="dd-hist" data-z="'+k+'" data-n="'+cnt+'" d="'+d+'" stroke="var('+col+')" clip-path="url(#ddClip)"/>'; });
+    host.innerHTML='<svg class="dd-chart" height="'+H+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
+      '<defs><clipPath id="ddClip"><rect x="'+PADL+'" y="'+PADT+'" width="'+(W-PADL-PADR)+'" height="'+(H-PADT-PADB)+'"/></clipPath><linearGradient id="ddg" x1="0" y1="'+yZero+'" x2="0" y2="'+yOf(domLo)+'" gradientUnits="userSpaceOnUse">'+
+        '<stop offset="0" stop-color="var(--rm-red)" stop-opacity="0.08"/><stop offset="1" stop-color="var(--rm-red)" stop-opacity="0.56"/></linearGradient></defs>'+
+      grid+xl+'<path d="'+area+'" fill="url(#ddg)"/>'+
+      '<line class="dd-zero" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+yZero+'" y2="'+yZero+'"/>'+pct+hist+
       '<path class="dd-ln" d="'+line+'"/>'+
-      '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+worstAnchor+'">Worst '+fmtPct(minv)+' · '+s.mdd+'</text>'+
-      todayMarks+entMarks+
-      '<circle class="dd-dot" cx="'+cx+'" cy="'+cy+'" r="4" fill="var(--rm-yellow)"/>'+
-      '<line class="dd-cross" id="ddC" y1="'+PADT+'" y2="'+(H-PADB)+'" style="opacity:0"/>'+
-      '<circle class="dd-hov" id="ddH" r="4.5" style="opacity:0"/>'+
+      '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+worstAnchor+'">Worst '+fmtPct(minv)+' · '+monthYear(dateAt(i0+worst))+'</text>'+
+      todayMarks+entMarks+'<circle class="dd-dot" cx="'+cx+'" cy="'+cy+'" r="4" fill="var(--rm-yellow)"/>'+
+      '<line class="dd-cross" id="ddC" y1="'+PADT+'" y2="'+(H-PADB)+'" style="opacity:0"/><circle class="dd-hov" id="ddH" r="4.5" style="opacity:0"/>'+
       '<text class="dd-hov-date" id="ddD" y="'+(H-21)+'" text-anchor="middle" style="opacity:0"></text>'+
-      '<rect id="ddHit" x="'+PADL+'" y="0" width="'+(W-PADL-PADR)+'" height="'+H+'" fill="transparent" style="cursor:crosshair"/>'+
-      entHits+
-      '</svg>';
-    layoutLabels(host, PADT+12, H-PADB+12);
+      '<rect id="ddHit" x="'+PADL+'" y="0" width="'+(W-PADL-PADR)+'" height="'+H+'" fill="transparent" style="cursor:crosshair"/>'+entHits+'</svg>';
+    layoutLabels(host,PADT+12,H-PADB+12);
     const svg=host.querySelector("svg"), hit=host.querySelector("#ddHit");
     const cross=host.querySelector("#ddC"), hov=host.querySelector("#ddH"), dateLabel=host.querySelector("#ddD");
-    /* "same DD today": the hovered drawdown applied to the current ATH (as in the percentile legend) */
-    const athNow=Math.max.apply(null,a.p), moeda=a.moeda||"";
+    const athNow=athTop, moeda=A.moeda||"";
+    const place=(sx,sy)=>{ const tw=tip.offsetWidth||220, th=tip.offsetHeight||120; let tx=sx+14, ty=sy-th-12;
+      if(tx+tw>window.innerWidth-8) tx=sx-tw-14; tx=Math.max(8,Math.min(tx,window.innerWidth-tw-8));
+      if(ty<8) ty=sy+14; ty=Math.min(ty,innerHeight-th-8); tip.style.opacity=1; tip.style.left=tx+"px"; tip.style.top=ty+"px"; };
     const inspectPoint=ev=>{
-      const r=svg.getBoundingClientRect(); const vx=(ev.clientX-r.left)/r.width*W;
+      const r=svg.getBoundingClientRect(), vx=(ev.clientX-r.left)/r.width*W;
       let i=Math.round((vx-PADL)/(W-PADL-PADR)*(n-1)); i=Math.max(0,Math.min(n-1,i));
       const px=xOf(i,n), py=yOf(dd[i]);
       cross.setAttribute("x1",px); cross.setAttribute("x2",px); cross.style.opacity=1;
       hov.setAttribute("cx",px); hov.setAttribute("cy",py); hov.style.opacity=1;
-      const d=dateAt(baseMs,i);
-      dateLabel.textContent=monthYear(d);
-      dateLabel.setAttribute("x",px);
-      dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle");
-      dateLabel.style.opacity=1;
-      const eq=athNow*(1+dd[i]/100);
+      const d=dateAt(i0+i); dateLabel.textContent=monthYear(d); dateLabel.setAttribute("x",px);
+      dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle"); dateLabel.style.opacity=1;
       tip.innerHTML='<span class="td">'+d.toLocaleDateString("en-US")+'</span>'+
-        '<div class="tr"><span>Price</span><b>'+moeda+' '+fmtNum(a.p[i])+'</b></div>'+
+        '<div class="tr"><span>Adj. close</span><b>'+moeda+' '+fmtNum(p[i])+'</b></div>'+
         '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>'+
-        (athNow>0
-          ? '<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(eq)+'</b></div>'
-          : '');
-      /* anchor the mini card to the hover dot (viewBox -> screen; preserveAspectRatio=none) */
-      const sx=r.left+px/W*r.width, sy=r.top+py/H*r.height;
-      const tw=tip.offsetWidth||120, th=tip.offsetHeight||56;
-      let tx=sx+12, ty=sy-th-10;
-      if(tx+tw>window.innerWidth-8) tx=sx-tw-12;
-      tx=Math.max(8,Math.min(tx,window.innerWidth-tw-8)); /* narrow screens: keep it fully visible */
-      if(ty<8) ty=sy+12; ty=Math.min(ty,innerHeight-th-8);
-      tip.style.opacity=1; tip.style.left=tx+"px"; tip.style.top=ty+"px";
+        '<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(athNow*(1+dd[i]/100))+'</b></div>'+
+        (R.meth==="WF"&&S.hist?'<div class="tr"><span>P75 / P90 / P95 then</span><b>'+(R.L.l95[i+R.off]==null?'no lines yet':[R.L.l75,R.L.l90,R.L.l95].map(a=>a[i+R.off].toFixed(1)).join(" / "))+'</b></div>':'');
+      place(r.left+px/W*r.width-2, r.top+py/H*r.height+2);
     };
-    hit.addEventListener("pointermove",inspectPoint);
-    hit.addEventListener("pointerdown",inspectPoint);
+    hit.addEventListener("pointermove",inspectPoint); hit.addEventListener("pointerdown",inspectPoint);
     const pxf=v=>moeda+" "+Number(v).toLocaleString("en-US",{minimumFractionDigits:v<1?3:2,maximumFractionDigits:v<1?3:2});
     const showEnt=ev=>{
       const k=+ev.currentTarget.dataset.k, e=ents[k]; if(!e) return;
       host.querySelectorAll(".dd-ent.on").forEach(c=>c.classList.remove("on"));
       const dot=host.querySelector('.dd-ent[data-k="'+k+'"]'); if(dot) dot.classList.add("on");
       cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0;
-      const d=dateAt(baseMs,e.i), z1=v=>Math.abs(v).toFixed(1)==="0.0";
-      /* signed one-decimal percent; a value that rounds to 0.0 shows unsigned and neutral */
+      const gi=e.i+(R.meth==="IS"?R.i0:0), z1=v=>Math.abs(v).toFixed(1)==="0.0";
       const sp=v=>(z1(v)?"":v>0?"+":"−")+Math.abs(v).toFixed(1)+"%", cl=v=>z1(v)?"mu":v>0?"pos":"neg";
+      const lineLab=R.meth==="WF"?e.z+" at signal ("+wfTag(R.win)+")":e.z+" ("+(R.win?R.win+"Y window":"full history")+")";
+      const xr=R.ex==="line"?'<div class="er"><span>Execution</span><b>Line price (theoretical)</b></div>'
+        :(e.px==null?'<div class="er"><span>Execution</span><b>Pending · next week not complete</b></div>'
+          :'<div class="er"><span>Execution</span><b>Next open · '+longDate(gi+1)+(e.fb?' (close: open invalid)':'')+'</b></div>');
       let h='<div class="dd-ec" style="--zc:var('+ZC[e.z]+')"><div class="eh"><span class="zp">'+e.z+'</span>'+
-        '<span class="ed">'+d.toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"})+'</span><b class="ep">'+pxf(e.px)+'</b></div>'+
-        '<div class="wc"><span>DD</span><i>'+sp(dd[e.i])+'</i></div>'+
-        '<table><thead><tr><th>Period</th><th>Price</th><th>Total</th><th>Per year</th></tr></thead><tbody>';
+        '<span class="ed">'+longDate(gi)+'</span><b class="ep">'+(e.px==null?'—':pxf(e.px))+'</b></div>'+
+        (e.first?'<div class="pm-init">Initial Entry — Already Below Zone</div><div class="pm-initn">First week with lines for this methodology: the weekly close was already below the zone, which confirms the entry'+
+          (R.ex==="open"?'; executed at the next week\'s open.':'.')+'</div>':'')+
+        '<div class="pm-ecr"><div class="er"><span>'+lineLab+'</span><b>'+fmtPct(e.line)+'</b></div>'+
+        '<div class="er"><span>Line price</span><b>'+pxf(e.theo)+'</b></div>'+
+        '<div class="er"><span>Weekly close · DD</span><b>'+pxf(e.close)+' · <i class="neg">'+sp(e.dd)+'</i></b></div>'+xr+'</div>'+
+        '<table><thead><tr><th>After signal</th><th>Price</th><th>Total</th><th>Per year</th></tr></thead><tbody>';
       ER_H.forEach(([y,w])=>{ const r=e.h[y];
-        h+=r?'<tr><td>'+y+'Y</td><td>'+pxf(a.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
+        h+=r?'<tr><td>'+y+'Y</td><td>'+pxf(R.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
             :'<tr><td>'+y+'Y</td><td class="na">—</td><td class="na">open</td><td class="na">—</td></tr>'; });
-      h+='</tbody></table></div>';
-      tip.innerHTML=h;
-      const r=svg.getBoundingClientRect(), sx=r.left+(+ev.currentTarget.getAttribute("cx"))/W*r.width, sy=r.top+(+ev.currentTarget.getAttribute("cy"))/H*r.height;
-      const tw=tip.offsetWidth||220, th=tip.offsetHeight||120;
-      let tx=sx+14, ty=sy-th-12;
-      if(tx+tw>window.innerWidth-8) tx=sx-tw-14;
-      tx=Math.max(8,Math.min(tx,window.innerWidth-tw-8));
-      if(ty<8) ty=sy+14; ty=Math.min(ty,innerHeight-th-8);
-      tip.style.opacity=1; tip.style.left=tx+"px"; tip.style.top=ty+"px";
+      tip.innerHTML=h+'</tbody></table><div class="pm-adj">Horizons count from the signal week\'s close. Adjusted prices (dividends and splits), not the prices traded at the time.</div></div>';
+      const r=svg.getBoundingClientRect();
+      place(r.left+(+ev.currentTarget.getAttribute("cx"))/W*r.width, r.top+(+ev.currentTarget.getAttribute("cy"))/H*r.height);
     };
     host.querySelectorAll(".dd-enthit").forEach(c=>{
       c.addEventListener("pointerenter",showEnt); c.addEventListener("pointerdown",showEnt);
       c.addEventListener("pointerleave",e=>{ if(e.pointerType==="touch") return; tip.style.opacity=0;
         host.querySelectorAll(".dd-ent.on").forEach(x=>x.classList.remove("on")); });
     });
-    hit.addEventListener("pointerleave",e=>{if(e.pointerType==="touch")return; cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0; tip.style.opacity=0;
-    });
+    hit.addEventListener("pointerleave",e=>{ if(e.pointerType==="touch") return; cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0; tip.style.opacity=0; });
   }
-
-  /* Worst + today's-price labels, in drawing order: each label takes the first spot where its real
-     box clashes with no label already placed and stays inside the plot. It tries below its dot
-     (stepping down), then above it (stepping up), each centred, then shifted right and left.
-     If nothing fits it keeps its first spot. */
   function layoutLabels(host,yMin,yMax){
     const placed=[];
     const clash=b=>placed.some(p=>b.x<p.x+p.width+2&&p.x<b.x+b.width+2&&b.y<p.y+p.height&&p.y<b.y+b.height);
@@ -2845,31 +3069,12 @@ DRAWDOWN_SCRIPT = r"""
       const x0=+el.getAttribute("x"), y0=+el.getAttribute("y"), a0=el.getAttribute("text-anchor");
       const ys=[y0,y0+13,y0+26,y0+39,y0+52];
       if(el.dataset.ty){ const ty=+el.dataset.ty; ys.push(ty-9,ty-22,ty-35,ty-48); }
-      const spots=[];
-      ys.forEach(y=>{ if(y>=yMin&&y<=yMax) spots.push([y,a0,x0],[y,"start",x0+6],[y,"end",x0-6]); });
+      const spots=[]; ys.forEach(y=>{ if(y>=yMin&&y<=yMax) spots.push([y,a0,x0],[y,"start",x0+6],[y,"end",x0-6]); });
       let done=false;
-      for(const sp of spots){
-        el.setAttribute("y",sp[0].toFixed(1)); el.setAttribute("text-anchor",sp[1]); el.setAttribute("x",sp[2].toFixed(1));
-        const bb=el.getBBox();
-        if(!clash(bb)&&inside(bb)){ placed.push(bb); done=true; break; }
-      }
+      for(const sp of spots){ el.setAttribute("y",sp[0].toFixed(1)); el.setAttribute("text-anchor",sp[1]); el.setAttribute("x",sp[2].toFixed(1));
+        const bb=el.getBBox(); if(!clash(bb)&&inside(bb)){ placed.push(bb); done=true; break; } }
       if(!done){ el.setAttribute("y",y0.toFixed(1)); el.setAttribute("text-anchor",a0); el.setAttribute("x",x0.toFixed(1)); placed.push(el.getBBox()); }
     });
-  }
-
-  /* ---- percentile legend: drawdown level -> implied price from the current ATH ---- */
-  function ddLegend(a,s){
-    const p=a.p, athNow=Math.max.apply(null,p), last=p[p.length-1], moeda=a.moeda||"";
-    if(!(athNow>0)||!(last>0)) return "";
-    const items=[["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]]
-      .filter(x=>x[2]!=null&&isFinite(x[2])).map(x=>{
-        const px=athNow*(1+x[2]/100), dist=(px/last-1)*100;
-        return '<div class="dd-leg-it" style="--lc:var('+x[1]+')">'+
-          '<span class="sw"></span><span class="lb">'+x[0]+' '+fmtPct(x[2])+'</span>'+
-          '<span class="px">'+moeda+' '+fmtNum(px)+'</span>'+
-          '<span class="ds">('+fmtPct(dist)+')</span></div>';
-      }).join("");
-    return items?'<div class="dd-leg">'+items+'</div>':"";
   }
 
   /* ---- delegated icon click (capture: beat the row-expand handler) ---- */
@@ -2884,6 +3089,11 @@ DRAWDOWN_SCRIPT = r"""
       e.preventDefault(); e.stopPropagation(); open(document.activeElement.getAttribute("data-dd"));
     }
   }, true);
+  /* test hooks: only when a validation page sets window.DD_TEST=true before this script */
+  if(window.DD_TEST===true) window.DD_TEST={setAsset,open,render,setView,study,wfLines,wfToday,rollLines,rollToday,rollCalc,rollBase,
+    detect,windowStart,makeView,wfL,wfT,wfTag,S,MLAB,XLAB,TIPS,ER_H,ER_Z,WINDOWS,iso,longDate,fmtPct,fmtNum,tOf,PADL,
+    get A(){return A;}, get KEY(){return KEY;}, get N(){return N;}, get NC(){return NC;}, get T0(){return T0;},
+    get W(){return W;}, get PADR(){return PADR;}, get card(){return card;}, get tip(){return tip;}, get modal(){return modal;}};
 })();
 """
 
@@ -3166,6 +3376,7 @@ body.research-v2.profile-field-v3.data-contract-open .data-contract-board{
 @keyframes dqPulse{
   0%,100%{box-shadow:none}25%{box-shadow:inset 0 0 0 999px rgba(67,215,232,.055)}
 }
+@media(min-width:961px){.research-v2.profile-field-v3 .dq-stats.dq-stats7{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:960px){
   .research-v2.profile-field-v3 .dq-head{grid-template-columns:1fr}
   .research-v2.profile-field-v3 .dq-verdict{text-align:left}
@@ -6956,6 +7167,114 @@ def _trim_brazilian_adjustment_breaks(close: pd.Series, key: str) -> pd.Series:
     return close
 
 
+# The Drawdown Map dates week i as start + 7 days * i, so its bars must sit on a regular grid of
+# Monday-labelled weeks. A hole of up to this many weeks is filled; a longer one cuts the history.
+_MAX_FILLED_WEEKS = 4
+# A close unchanged for this many weeks in a row is a stale quote, not a market price.
+_FROZEN_WEEKS = 26
+
+
+def _weekly_bars_from_daily(symbol: str) -> pd.DataFrame:
+    """Monday-labelled weekly OHLCV rebuilt from Yahoo's auto-adjusted daily bars.
+
+    Some Yahoo weekly series start their weeks on another weekday (Tuesday for BBDC4, KLBN4 and UNP,
+    Wednesday for DJI, as of Dec 2026). Their bars are rebuilt here into Monday weeks, like every other series."""
+    daily = yf.Ticker(symbol).history(period="max", interval="1d", auto_adjust=True)
+    if daily is None or daily.empty:
+        raise ValueError(f"no daily data for {symbol}")
+    idx = pd.DatetimeIndex(daily.index)
+    daily.index = idx.tz_localize(None) if idx.tz is not None else idx
+    agg = {k: v for k, v in (("Open", "first"), ("High", "max"), ("Low", "min"), ("Close", "last"),
+                             ("Volume", "sum")) if k in daily.columns}
+    return daily.resample("W-MON", label="left", closed="left").agg(agg).dropna(subset=["Close"])
+
+
+def _dd_weekly_frame(close: pd.Series, key: str, setor: str, anos: int, min_points: int,
+                     high: Optional[pd.Series] = None, low: Optional[pd.Series] = None,
+                     open_: Optional[pd.Series] = None,
+                     volume: Optional[pd.Series] = None) -> Tuple[Optional[pd.DataFrame], dict]:
+    """Weekly bars of the drawdown payload, on a regular grid of Monday-labelled weeks.
+
+    Returns ``(frame, notes)``; the frame is ``None`` when the history is too short. Steps:
+    labels become timezone-naive Monday dates (a 01:00 label is the same day); bars without a
+    positive close are dropped; a hole longer than ``_MAX_FILLED_WEEKS`` weeks drops the history
+    before it when ``min_points`` weeks remain after it; Brazilian adjustment breaks are trimmed;
+    the series keeps the last ``anos`` years; any remaining hole is filled with the previous close
+    and no open, high or low, so every week i is ``start + 7 * i``."""
+    notes: dict = {}
+    cols = {"Close": close, "Open": open_, "High": high, "Low": low, "Volume": volume}
+    parts = {}
+    for name, series in cols.items():
+        if series is None:
+            continue
+        s = pd.Series(series, dtype="float64").copy()
+        idx = pd.DatetimeIndex(s.index)
+        if idx.tz is not None:
+            idx = idx.tz_localize(None)
+        idx = idx.normalize()
+        monday = idx - pd.to_timedelta(idx.weekday, unit="D")
+        if name == "Close" and (monday != idx).any():
+            notes["relabelled"] = int((monday != idx).sum())
+        s.index = monday
+        parts[name] = s[~s.index.duplicated(keep="last")]
+    bars = pd.DataFrame(parts).sort_index()
+    bars = bars[bars["Close"].notna() & (bars["Close"] > 0)]
+    if bars.empty:
+        return None, notes
+    if len(bars) < min_points:
+        return None, notes
+
+    missing = (bars.index.to_series().diff().dt.days // 7 - 1).fillna(0).astype(int)
+    long_holes = missing[missing > _MAX_FILLED_WEEKS]
+    if not long_holes.empty:
+        cut = long_holes.index[-1]
+        tail = bars.loc[cut:]
+        if len(tail) >= min_points:
+            notes["gap_trim"] = {"from": cut.strftime("%Y-%m-%d"), "weeks": int(long_holes.iloc[-1])}
+            bars = tail
+
+    if setor == "Brasil":
+        start = bars.index[0]
+        trimmed = _trim_brazilian_adjustment_breaks(bars["Close"], key)
+        if trimmed.index[0] != start:
+            notes["break_trim"] = True
+            bars = bars.loc[trimmed.index[0]:]
+        if len(bars) < min_points:
+            return None, notes
+    # Keep the last `anos` years (bounds the payload size).
+    cutoff = bars.index[-1] - pd.DateOffset(years=anos)
+    recent = bars[bars.index >= cutoff]
+    if len(recent) >= min_points:
+        bars = recent
+
+    grid = pd.date_range(bars.index[0], bars.index[-1], freq="7D")
+    original = bars.index
+    if len(grid) != len(bars):
+        notes["filled"] = int(len(grid) - len(bars))
+        bars = bars.reindex(grid)
+        bars["Close"] = bars["Close"].ffill()
+        if "Volume" in bars.columns:
+            bars["Volume"] = bars["Volume"].fillna(0.0)
+    bars["Filled"] = ~bars.index.isin(original)
+    return bars, notes
+
+
+def _longest_frozen_run(close: pd.Series, filled: Optional[pd.Series] = None) -> Tuple[int, Optional[pd.Timestamp]]:
+    """Longest run of weeks with the same close as the week before, and the week that close first appeared.
+
+    Weeks filled with the previous close are not counted as frozen."""
+    values = close.to_numpy(dtype=float)
+    same = values[1:] == values[:-1]
+    if filled is not None:
+        same &= ~filled.to_numpy(dtype=bool)[1:]
+    best, best_start, run = 0, None, 0
+    for i, flag in enumerate(same, start=1):
+        run = run + 1 if flag else 0
+        if run > best:
+            best, best_start = run, close.index[i - run]
+    return best, best_start
+
+
 _SCALED_ENTRY_DROP = 0.10
 _MAX_SCALED_ENTRIES = 2
 
@@ -7370,33 +7689,97 @@ def _cagr_span(value: float, title: str) -> str:
             f'{"+" if value > 0 else ""}{_format_percent(value)}</span>')
 
 
+def _dd_week_opens(bars: pd.DataFrame, market24: bool) -> list:
+    """Each week's tradable open for the Results' Close Below entries, or ``None``.
+
+    An open counts only when it is positive and inside the week's low-high range; otherwise the
+    browser buys at that week's close instead. In a market that trades around the clock (crypto,
+    the market-cap indices) the week opens where the previous week closed, so its open is the
+    previous close."""
+    close = bars["Close"].to_numpy(dtype=float)
+    if market24:
+        return [None] + [_round_px(v) for v in close[:-1]]
+    if "Open" not in bars.columns:
+        return [None] * len(bars)
+    out = []
+    for o, h, lo in zip(bars["Open"].to_numpy(dtype=float),
+                        (bars["High"] if "High" in bars.columns else bars["Open"] * math.nan).to_numpy(dtype=float),
+                        (bars["Low"] if "Low" in bars.columns else bars["Open"] * math.nan).to_numpy(dtype=float)):
+        ok = math.isfinite(o) and o > 0
+        if ok and math.isfinite(h) and math.isfinite(lo):
+            ok = lo * (1 - 1e-6) <= o <= h * (1 + 1e-6)
+        out.append(_round_px(o) if ok else None)
+    return out
+
+
+def _complete_weeks(index: pd.DatetimeIndex, market24: bool, today: Optional[date] = None) -> int:
+    """Number of leading weeks that have closed by ``today`` (UTC date of this run).
+
+    A Monday-labelled week closes on Friday, or on Sunday where trading never stops; the
+    week in progress stays out of the Results until it closes."""
+    today = today or datetime.now(timezone.utc).date()
+    days = 7 if market24 else 5
+    limit = pd.Timestamp(today) - pd.Timedelta(days=days)
+    return int((index <= limit).sum())
+
+
+def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> list:
+    """Data-quality notes for one drawdown history: critical ones distort its percentiles and Results."""
+    out = []
+    if data_issue:
+        out.append({"code": "SCALE_BREAK", "level": "critical", "text": str(data_issue)})
+    run, start = _longest_frozen_run(bars["Close"], bars.get("Filled"))
+    if run >= _FROZEN_WEEKS:
+        out.append({"code": "FROZEN_PRICES", "level": "critical",
+                    "text": f"The close stays unchanged for {run} weeks after {start.strftime('%d %b %Y')}: stale quotes, "
+                            "not traded prices. Worst drawdown, percentiles, entries and CAGR are distorted."})
+    if notes.get("gap_trim"):
+        g = notes["gap_trim"]
+        out.append({"code": "GAP_TRIM", "level": "info",
+                    "text": f"History starts {pd.Timestamp(g['from']).strftime('%d %b %Y')}, after {g['weeks']} missing weeks."})
+    if notes.get("filled"):
+        out.append({"code": "WEEKS_FILLED", "level": "info",
+                    "text": f"{notes['filled']} missing week(s) carry the previous close."})
+    if notes.get("daily_rebuilt"):
+        out.append({"code": "WEEKS_REBUILT", "level": "info",
+                    "text": "Yahoo's weekly bars start on another weekday; rebuilt from daily bars into Monday weeks."})
+    elif notes.get("relabelled"):
+        out.append({"code": "WEEKS_RELABELLED", "level": "info",
+                    "text": f"{notes['relabelled']} weekly bar(s) were labelled on another weekday and moved to Monday."})
+    return out
+
+
 def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     anos: int, min_points: int, fonte: str = "Yahoo",
                     buy_threshold: int = 30,
                     high: Optional[pd.Series] = None,
                     low: Optional[pd.Series] = None,
-                    monthly_cap: Optional[int] = None) -> Optional[dict]:
-    """Build one drawdown payload entry from a raw weekly Close series.
+                    monthly_cap: Optional[int] = None,
+                    open_: Optional[pd.Series] = None,
+                    volume: Optional[pd.Series] = None,
+                    market24: bool = False,
+                    data_issue: Optional[str] = None,
+                    notes: Optional[dict] = None,
+                    today: Optional[date] = None) -> Optional[dict]:
+    """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
-    the batched and single-fetch paths so both yield identical entries."""
-    close = close.dropna()
-    close = close[close > 0]
-    if len(close) < min_points:
+    the batched and single-fetch paths so both yield identical entries. The bars
+    sit on a regular grid of Monday weeks (see ``_dd_weekly_frame``)."""
+    price_as_of = close.attrs.get("price_as_of")
+    bars, frame_notes = _dd_weekly_frame(close, key, setor, anos, min_points,
+                                         high=high, low=low, open_=open_, volume=volume)
+    frame_notes.update(notes or {})
+    if bars is None:
         return None
+    close = bars["Close"]
+    high = bars["High"] if "High" in bars.columns else None
+    low = bars["Low"] if "Low" in bars.columns else None
     adjustment = "Native close" if fonte.startswith(("CoinMetrics", "CoinMarketCap")) else "Auto-adjusted close"
-    if setor == "Brasil":
-        original_start = close.index[0]
-        close = _trim_brazilian_adjustment_breaks(close, key)
-        if close.index[0] != original_start:
-            adjustment = "Auto-adjusted + break trim"
-        if len(close) < min_points:
-            return None
-    # Limita à janela dos últimos `anos` (bounda o tamanho do payload).
-    cutoff = close.index[-1] - pd.DateOffset(years=anos)
-    trimmed = close[close.index >= cutoff]
-    if len(trimmed) >= min_points:
-        close = trimmed
+    if frame_notes.get("break_trim"):
+        adjustment = "Auto-adjusted + break trim"
+    if frame_notes.get("gap_trim"):
+        adjustment += " + gap trim"
 
     ath = close.cummax()
     dd = (close / ath - 1.0) * 100.0
@@ -7417,11 +7800,16 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "years": round(years, 1),
         "start": close.index[0].strftime("%Y-%m-%d"),
         "as_of": as_of.strftime("%Y-%m-%d"),
-        "price_as_of": close.attrs.get("price_as_of"),
+        "price_as_of": price_as_of,
         "bars": int(len(close)),
         "requested_years": int(anos),
         "adjustment": adjustment,
         "p": [_round_px(v) for v in close.values],
+        # the Results' Close Below fill: each week's open (None: buy at that week's close)
+        "o": _dd_week_opens(bars, market24),
+        # weeks closed by this run; the Results leave the week in progress out
+        "nc": _complete_weeks(bars.index, market24, today),
+        "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
                                   monthly_cap=monthly_cap),
         "st": {
@@ -7503,6 +7891,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     fixed = {str(a["ticker"]): a for a in assets if a.get("ratio_breaks") or a.get("history_start")}
     # Market-cap indices (TOTAL2/TOTAL3) are not on Yahoo; see cmc_global_history.
     cmc = {str(a["ticker"]): str(a["cmc_global"]) for a in assets if a.get("cmc_global")}
+    # Known data problems (investigated by hand) are flagged in the Drawdown Map and Data Quality.
+    issues = {str(a["ticker"]): str(a["data_issue"]) for a in assets if a.get("data_issue")}
     batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt and s[2] not in cmc],
                             interval="1wk", period="max")
 
@@ -7515,6 +7905,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
             live_src = None
             high = None
             low = None
+            open_ = None
+            volume = None
+            notes = {}
             if sym in cmc:
                 history = cmc_global_history(cmc[sym])["1wk"]
                 close = history["Close"]
@@ -7557,28 +7950,38 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 close = history["Close"]
                 high = history["High"]
                 low = history["Low"]
+                open_ = history["Open"]
+                volume = history["Volume"]
             else:
                 sub = batch.get(sym)
-                if sub is not None and "Close" in sub.columns:
-                    close = sub["Close"]
-                    high = sub.get("High")
-                    low = sub.get("Low")
-                else:
+                if sub is None or "Close" not in sub.columns:
                     # Missing from the batch -> single-ticker retry.
-                    history = yf.Ticker(sym).history(period="max", interval="1wk")
-                    close = history["Close"]
-                    high = history.get("High")
-                    low = history.get("Low")
+                    sub = yf.Ticker(sym).history(period="max", interval="1wk")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+                sub = sub.dropna(subset=["Close"])
+                labels = pd.DatetimeIndex(sub.index)
+                if labels.tz is not None:
+                    labels = labels.tz_localize(None)
+                if (labels.weekday != 0).any():
+                    # Weeks that start on another weekday: rebuild Monday weeks from the daily bars.
+                    sub = _weekly_bars_from_daily(sym)
+                    notes["daily_rebuilt"] = True
+                close = sub["Close"]
+                high = sub.get("High")
+                low = sub.get("Low")
+                open_ = sub.get("Open")
+                volume = sub.get("Volume")
             if sym in fixed:
-                bars = {"Close": close, "High": high, "Low": low}
+                bars = {"Open": open_, "Close": close, "High": high, "Low": low, "Volume": volume}
                 frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym])
                 close, high, low = frame["Close"], frame.get("High"), frame.get("Low")
+                open_, volume = frame.get("Open"), frame.get("Volume")
 
             entry = _build_dd_entry(
                 close, key, name, setor, anos, min_points, fonte, buy_threshold,
-                high=high, low=low, monthly_cap=monthly_cap,
+                high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
+                market24=setor == "Cripto" or sym in cmc, data_issue=issues.get(sym), notes=notes,
             )
             if entry is None:
                 print(f"  [skip] {sym}: histórico curto")
@@ -8633,8 +9036,14 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
                     alerts.append("STALE_DATA")
             except ValueError:
                 alerts.append("AS_OF_UNAVAILABLE")
+            # Drawdown-history notes: critical ones distort the percentiles and the Results.
+            quality = entry.get("dq") or []
+            alerts.extend(item["code"] for item in quality)
+            critical = [item["text"] for item in quality if item.get("level") == "critical"]
 
-            if "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
+            if critical:
+                severity, status = "warn", "Critical data"
+            elif "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
                 severity, status = "warn", "Review"
             elif "FALLBACK_USED" in alerts:
                 severity, status = "info", "Fallback"
@@ -8662,7 +9071,9 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             years = float(entry.get("years", 0.0) or 0.0)
             bars_text = f"{bars} weekly / {years:.1f}y"
             adjustment = str(entry.get("adjustment") or "Not reported")
-            if "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
+            if critical:
+                impact = " ".join(critical)
+            elif "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
                 impact = "Do not treat the latest signal as current without review."
             elif "FALLBACK_USED" in alerts:
                 impact = "Usable with the fallback source disclosed."
@@ -8694,6 +9105,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
     fallback_count = sum("FALLBACK_USED" in item["alerts"] for item in diagnostics)
     short_history_count = sum("SHORT_HISTORY" in item["alerts"] for item in diagnostics)
     inspection_count = sum(item["severity"] == "warn" for item in diagnostics)
+    critical_count = sum(item["status"] == "Critical data" for item in diagnostics)
 
     if missing_count:
         verdict_class = "is-error"
@@ -8756,13 +9168,14 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
         <strong>{escape(verdict_detail)}</strong>
       </div>
     </div>
-    <div class="dq-stats" aria-label="Data quality summary">
+    <div class="dq-stats dq-stats7" aria-label="Data quality summary">
       <div class="dq-stat"><strong>{expected_count}</strong><span>Configured</span></div>
       <div class="dq-stat is-ok"><strong>{rendered_count}</strong><span>Rendered</span></div>
       <div class="dq-stat {'is-error' if missing_count else 'is-ok'}"><strong>{missing_count}</strong><span>Missing</span></div>
       <div class="dq-stat {'is-ok' if dd_ready_count == rendered_count else 'is-warn'}"><strong>{dd_ready_count}</strong><span>DD histories</span></div>
       <div class="dq-stat {'is-info' if fallback_count else 'is-ok'}"><strong>{fallback_count}</strong><span>Fallback sources</span></div>
       <div class="dq-stat {'is-warn' if short_history_count else 'is-ok'}"><strong>{short_history_count}</strong><span>Short histories</span></div>
+      <div class="dq-stat {'is-warn' if critical_count else 'is-ok'}"><strong>{critical_count}</strong><span>Critical data</span></div>
     </div>
     <div class="dq-grid">
       <article class="dq-card {'is-error' if missing_count else 'is-info'}">
