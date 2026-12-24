@@ -151,6 +151,9 @@ def coinmetrics_weekly_price_series(
     # implied cap/supply price) is the close at the END of its labeled UTC day,
     # identical to ReferenceRateUSD at midnight of the following day.
     weekly.attrs["price_as_of"] = (out.index[-1] + pd.Timedelta(days=1)).isoformat() + "Z"
+    weekly.attrs["last_session"] = (
+        out.index.to_series().resample("W-MON", label="left", closed="left").last().dropna().to_dict()
+    )
     return weekly
 
 

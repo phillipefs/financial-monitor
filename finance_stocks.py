@@ -103,7 +103,7 @@ def _compute_rsi_row(df: pd.DataFrame, window: int) -> pd.Series:
     ]].iloc[-1]
 
 
-def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.DataFrame]:
+def rebuilt_adjusted_history(ticker_symbol: str, period: str, *, daily_attempts: int = 1) -> Dict[str, pd.DataFrame]:
     """Weekly and monthly OHLCV rebuilt from Yahoo's raw daily close + dividends.
 
     Only for assets flagged ``rebuild_adjusted``, whose Yahoo auto-adjusted
@@ -114,10 +114,17 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.Da
     close exactly on clean series. Bars mirror Yahoo's: weeks labelled on
     Monday, months on the 1st.
     """
-    raw = yf.Ticker(ticker_symbol).history(period=period, interval="1d", auto_adjust=False)
-    raw = raw[raw["Close"] > 0]
-    if raw.empty:
-        raise ValueError("no price data returned")
+    for attempt in range(daily_attempts):
+        try:
+            raw = yf.Ticker(ticker_symbol).history(period=period, interval="1d", auto_adjust=False)
+            raw = raw[raw["Close"].gt(0) & raw["Close"].lt(float("inf"))]
+            if raw.empty:
+                raise ValueError("no price data returned")
+            break
+        except Exception:
+            if attempt + 1 == daily_attempts:
+                raise
+            time.sleep((attempt + 1) * 5)
     median = raw["Close"].rolling(20, min_periods=1).median()
     ok = (raw["Close"] >= median * 0.5) & (raw["Close"] <= median * 2.0)
     # A dividend booked on a dropped tick moves to the next kept day.
@@ -135,6 +142,7 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str) -> Dict[str, pd.Da
     weekly = adjusted.resample("W-MON", label="left", closed="left").agg(agg)
     monthly = adjusted.resample("MS").agg(agg)
     return {
+        "1d": adjusted,
         "1wk": weekly.dropna(subset=["Close"]),
         "1mo": monthly.dropna(subset=["Close"]),
     }
@@ -281,10 +289,13 @@ def cmc_global_history(metric: str) -> Dict[str, pd.DataFrame]:
     if volume is not None:
         bars["Volume"] = volume / 1e9
         agg["Volume"] = "sum"
-    weekly = bars.resample("W-MON", label="left", closed="left").agg(agg)
+    weekly = bars.resample("W-MON", label="left", closed="left").agg(agg).dropna(subset=["Close"])
+    weekly.attrs["last_session"] = (
+        bars.index.to_series().resample("W-MON", label="left", closed="left").last().dropna().to_dict()
+    )
     monthly = bars.resample("MS").agg(agg)
     return {
-        "1wk": weekly.dropna(subset=["Close"]),
+        "1wk": weekly,
         "1mo": monthly.dropna(subset=["Close"]),
     }
 
@@ -294,7 +305,8 @@ def _last_years(df: pd.DataFrame, years: int) -> pd.DataFrame:
     return df[df.index >= df.index[-1] - pd.DateOffset(years=years)]
 
 
-def fix_price_history(df: Optional[pd.DataFrame], asset: Optional[Dict[str, object]]) -> Optional[pd.DataFrame]:
+def fix_price_history(df: Optional[pd.DataFrame], asset: Optional[Dict[str, object]], *,
+                      monday_weeks: bool = False) -> Optional[pd.DataFrame]:
     """Apply an asset's manual fixes for Yahoo series that change scale without adjustment.
 
     ``ratio_breaks`` maps a break day to a factor: every bar that ends on or
@@ -311,7 +323,10 @@ def fix_price_history(df: Optional[pd.DataFrame], asset: Optional[Dict[str, obje
         return df
     df = df.copy()
     idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) is not None else df.index
-    ends = pd.Series(idx, index=df.index).shift(-1)
+    # The anchored drawdown series knows the end of each Monday week even if
+    # that week is the last in a snapshot or followed by missing observations.
+    ends = (pd.Series(idx - pd.to_timedelta(idx.weekday, unit="D") + pd.Timedelta(weeks=1), index=df.index)
+            if monday_weeks else pd.Series(idx, index=df.index).shift(-1))
     prices = [c for c in ("Open", "High", "Low", "Close") if c in df.columns]
     for day, factor in breaks.items():
         before = (ends <= pd.Timestamp(day)).to_numpy()
@@ -336,6 +351,8 @@ def _download_batch(
     period: str,
     chunk_size: int = 40,
     retries: int = 3,
+    *,
+    timeout: float = 10.0,
 ) -> Dict[str, pd.DataFrame]:
     """Bulk-download OHLCV for many tickers — one HTTP batch per chunk instead of
     one request per ticker.
@@ -353,7 +370,7 @@ def _download_batch(
             try:
                 data = yf.download(
                     chunk, interval=interval, period=period, group_by="ticker",
-                    auto_adjust=True, threads=True, progress=False,
+                    auto_adjust=True, threads=True, progress=False, timeout=timeout,
                 )
                 if data is not None and not data.empty:
                     break
@@ -807,10 +824,10 @@ assets = [
     {"ticker": "BPAC11.SA", "name": "BTG Pactual", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "BRBI11.SA", "name": "BR Partners", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "BRSR6.SA", "name": "Banrisul", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
-    # BBDC4: antes de 29/05/2009 o Yahoo traz cotações em outra escala (semanas com volume zero e
-    # uma queda de 1,76x num único dia). data_issue sinaliza o problema no Drawdown Map e no Data Quality.
+    # BBDC4: houve ruptura de escala no Yahoo em 29/05/2009 sem queda equivalente no COTAHIST.
+    # 01/06 é a primeira segunda-feira que exclui toda a semana da ruptura.
     {"ticker": "BBDC4.SA", "name": "Bradesco", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s",
-     "data_issue": "Before 29 May 2009 Yahoo's prices are on another scale: weeks of zero-volume quotes, then a 1.76x drop in one day. Worst drawdown, percentiles, entries and CAGR are distorted."},
+     "history_start": "2009-06-01"},
     {"ticker": "ITUB4.SA", "name": "Itaú", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "SANB11.SA", "name": "Santander", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "ITSA4.SA", "name": "Itaúsa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
@@ -863,9 +880,9 @@ assets = [
     {"ticker": "EMBJ3.SA", "name": "Embraer", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "MOTV3.SA", "name": "Motiva", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "TOTS3.SA", "name": "Totvs", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Technology", "favorite": "s", "hold": "s"},
-    # B3SA3: antes de 09/05/2011 os preços do Yahoo estão 3x acima (desdobramento sem ajuste).
+    # B3SA3/BVMF3: ruptura de escala no Yahoo em 09/05/2011, com continuidade no COTAHIST.
     {"ticker": "B3SA3.SA", "name": "B3", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s",
-     "data_issue": "Before 9 May 2011 Yahoo's prices are 3x too high (a split Yahoo never adjusted), so the 2011 drop is artificial. Worst drawdown, percentiles, entries and CAGR are distorted."},
+     "history_start": "2011-05-09"},
     {"ticker": "RENT3.SA", "name": "Localiza", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s"},
     {"ticker": "SOJA3.SA", "name": "Boa Safra", "buy": 30, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "Brasil", "industria": "Agribusiness"},
     {"ticker": "KLBN11.SA", "name": "Klabin", "buy": 35, "sell": 70, "ultra": 45, "setor": "Brasil", "industria": "Materials", "favorite": "s"},

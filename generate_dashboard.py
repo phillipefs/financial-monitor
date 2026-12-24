@@ -10,6 +10,7 @@ import math
 import os
 import statistics
 import sys
+from time import perf_counter, sleep
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
@@ -18,6 +19,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import urllib3
+import numpy as np
 import pandas as pd
 import yfinance as yf
 from ta.momentum import RSIIndicator
@@ -34,6 +36,7 @@ from finance_stocks import (
 from onchain import coinmetrics_weekly_price_series
 
 OUTPUT_FILE = Path(__file__).parent / "dashboard.html"
+DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
 SAO_PAULO_TZ = "America/Sao_Paulo"
 
 # Display order for coverage groups.
@@ -2310,6 +2313,7 @@ body:has(.dd-modal[open]){overflow:hidden}
 svg.dd-chart{display:block;width:100%;overflow:visible}
 .dd-gl{stroke:rgba(148,163,184,.10);stroke-width:1}
 .dd-ax{fill:var(--rm-dim);font-size:11px}
+.dd-gap{fill:var(--rm-dim);opacity:.13}
 .dd-ln{fill:none;stroke:var(--rm-red);stroke-width:2;stroke-linejoin:round}
 .dd-zero{stroke:var(--rm-muted);stroke-width:1;opacity:.5}
 .dd-pct{stroke-width:1;stroke-dasharray:5 4;opacity:.72}
@@ -2376,14 +2380,14 @@ svg.dd-chart{display:block;width:100%;overflow:visible}
   .map-body{padding:8px;gap:7px}
   .map-position{justify-content:space-between;gap:6px}
   .map-plot{padding:10px}
-  .map-top h5{font-size:9px;letter-spacing:.07em;max-width:10ch}
+  .map-top h5{font-size:.62rem;letter-spacing:.07em;max-width:10ch}
   .map-position span,.map-label p{font-size:11px}
   .map-position span{max-width:15ch;text-align:right}
   .dd-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
   .dd-chips .dd-chip{grid-column:auto;padding:7px 6px}
-  .dd-chip .k,.dd-leg .dd-leg-it{font-size:10px}
+  .dd-chip .k,.dd-leg .dd-leg-it{font-size:max(.62rem,10px)}
   .dd-chip .v{font-size:12px}
-  .dd-chip .meta{font-size:9px}
+  .dd-chip .meta{font-size:.62rem}
   .dd-pctx{display:none}
   .dd-chart text{font-size:12px}
   #ddHit{touch-action:pan-y}
@@ -2478,8 +2482,16 @@ svg.ddr-spk{display:block;flex:1;min-width:0;width:100%;height:28px;overflow:vis
 .dd-dq b{color:var(--rm-red)}
 /* Results */
 .ddr-head{padding:10px 16px;border-bottom:1px solid var(--ddr-line)}
-@media(min-width:701px){.ddr-grid.pm-grid{grid-template-rows:auto repeat(4,1fr)}}
+@media(min-width:701px){
+  .ddr-grid.pm-grid{grid-template-rows:min-content repeat(4,auto)}
+  .ddr-zone,.ddr-hc{padding-block:5px;gap:3px;line-height:1.25}
+  .ddr-head{padding-block:8px}
+  .ddr-foot{padding-block:6px}
+  .ddr-spk{height:24px}
+}
 .pm-freq{margin-top:2px;font-size:.7rem;color:var(--ddr-mu)}
+.pm-fills{margin:2px 0 0;padding:0;border:0;background:transparent;font:inherit;font-size:.7rem;
+  color:#b4c1d2;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 .pm-sub{display:flex;justify-content:space-between;gap:8px;font-size:.68rem;color:var(--ddr-mu)}
 .pm-sub .pos{color:var(--rm-green)}.pm-sub .neg{color:var(--rm-red)}
 .ddr-zbm{--zc:#8a9ab0}
@@ -2523,7 +2535,7 @@ DRAWDOWN_SCRIPT = r"""
      tradable open (o: null when Yahoo's open is missing or outside the week's range) and the number of
      complete weeks (nc). Week i is start + 7 days * i (the generator keeps a regular Monday grid).
      open(key) makes an asset the active one (A) and clears its caches. */
-  const DATA=window.DD_DATA||{}; let KEY=null, A, N, T0, NC=0;
+  const DATA=window.DD_DATA||{}; let KEY=null, A, N, T0, NC=0, OBS=[];
   const fmtPct=(v,d)=>(d===undefined?(d=1):0,(v>0?"+":"")+Number(v).toFixed(d)+"%");
   const fmtNum=v=>Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
   let W=1000, PADR=82; const PADL=52;
@@ -2540,10 +2552,17 @@ DRAWDOWN_SCRIPT = r"""
     KEY=k; A=DATA[k]; N=A.p.length;
     T0=Date.parse(A.start+"T00:00:00Z");
     NC=Math.max(0,Math.min(N,A.nc==null?N:A.nc));
+    OBS=A.obs?Array.from(A.obs,v=>v==="1"):new Array(N).fill(true);
     WFL=null; WFT=null; Object.keys(CACHE).forEach(x=>delete CACHE[x]); Object.keys(RL).forEach(x=>delete RL[x]);
   }
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
   const longDate=i=>dateAt(i).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric"});
+  const weekOf=i=>"Week of "+longDate(i);
+  function sessionDate(i,offsets){
+    const day=offsets?.[i];
+    if(day==null||day==="-") return weekOf(i);
+    return new Date(tOf(i)+Number(day)*DAY).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric",timeZone:"UTC"});
+  }
   function monthYear(d){ return d.toLocaleDateString("en-US",{month:"short",year:"numeric"}).replace(" ","/"); }
   function cummax(a){ let m=-Infinity,o=new Array(a.length); for(let i=0;i<a.length;i++){ if(a[i]>m)m=a[i]; o[i]=m; } return o; }
   const ddOf=p=>{ const hi=cummax(p); return p.map((v,i)=>(v/hi[i]-1)*100); };
@@ -2558,9 +2577,10 @@ DRAWDOWN_SCRIPT = r"""
   const WINDOWS=[[0,"Historical"],[20,"20Y"],[15,"15Y"],[10,"10Y"],[5,"5Y"]];
   function windowStart(years){
     if(!years) return 0;
-    const last=new Date(tOf(N-1)), cut=Date.UTC(last.getUTCFullYear()-years,last.getUTCMonth(),last.getUTCDate());
+    const cut=minusYears(tOf(N-1),years);
     if(T0>cut+14*DAY) return -1;
     let i0=0; for(let i=0;i<N;i++){ if(tOf(i)<=cut) i0=i; else break; }
+    while(i0>0&&!OBS[i0]) i0--;
     return i0;
   }
   /* pandas DateOffset(years=-y): same day, clipped to the month's last day */
@@ -2583,8 +2603,8 @@ DRAWDOWN_SCRIPT = r"""
     if(WFL) return WFL;
     const dd=ddOf(A.p), el=new Array(N).fill(false), l75=new Array(N).fill(null), l90=l75.slice(), l95=l75.slice(), p50=l75.slice(), srt=[];
     for(let i=0;i<N;i++){
-      if(i>=1){ const v=dd[i-1]; let lo=0,hi=srt.length; while(lo<hi){ const m=(lo+hi)>>1; if(srt[m]<v) lo=m+1; else hi=m; } srt.splice(lo,0,v); }
-      if(i>=1&&T0<=minusYears(tOf(i),5)&&srt.length){
+      if(i>=1&&OBS[i-1]){ const v=dd[i-1]; let lo=0,hi=srt.length; while(lo<hi){ const m=(lo+hi)>>1; if(srt[m]<v) lo=m+1; else hi=m; } srt.splice(lo,0,v); }
+      if(OBS[i]&&i>=1&&T0<=minusYears(tOf(i),5)&&srt.length){
         el[i]=true; l75[i]=pyRound1(npQ(srt,.25)); l90[i]=pyRound1(npQ(srt,.10)); l95[i]=pyRound1(npQ(srt,.05)); p50[i]=jsRound1(npQ(srt,.5));
       }
     }
@@ -2594,8 +2614,13 @@ DRAWDOWN_SCRIPT = r"""
 
   /* today's walk-forward lines: expanding percentiles of every complete week (what a signal this week uses) */
   let WFT=null;
-  function wfToday(){ if(WFT) return WFT; const s=wfLines().dd.slice(0,NC).sort((x,y)=>x-y);
-    WFT={p75:pyRound1(npQ(s,.25)),p90:pyRound1(npQ(s,.10)),p95:pyRound1(npQ(s,.05)),p50:jsRound1(npQ(s,.5))}; return WFT; }
+  function wfToday(){ if(WFT) return WFT;
+    const p=A.p.slice(0,NC).filter((_,i)=>OBS[i]);
+    if(!p.length||T0>minusYears(tOf(NC),5)) return (WFT={status:"insufficient"});
+    const s=ddOf(p).sort((x,y)=>x-y);
+    return (WFT={status:"ready",start:0,end:NC-1,high:Math.max(...p),applies:NC,
+      p75:pyRound1(npQ(s,.25)),p90:pyRound1(npQ(s,.10)),p95:pyRound1(npQ(s,.05)),p50:jsRound1(npQ(s,.5))});
+  }
 
   /* ---- Walk-Forward in an N-year window (Rolling N): each week sees the N-year view as it looked at the
      previous week's close. Its lines are that view's percentiles (the last N years before the week, drawdown
@@ -2606,29 +2631,40 @@ DRAWDOWN_SCRIPT = r"""
   function viewLevels(w){ const s=ddOf(w).sort((x,y)=>x-y), q=f=>jsRound1(dashQ(s,f)); return {p75:q(.25),p90:q(.10),p95:q(.05),p50:q(.5)}; }
   /* windowStart of a view whose last week is `last` (same rule; -1 when the history is shorter than the window;
      strict: the full N years, without the 14-day tolerance) */
-  function wsAt(last,years,strict){ const d=new Date(tOf(last)), cut=Date.UTC(d.getUTCFullYear()-years,d.getUTCMonth(),d.getUTCDate());
-    if(T0>cut+(strict?0:14*DAY)) return -1; let i0=0; for(let i=0;i<=last;i++){ if(tOf(i)<=cut) i0=i; else break; } return i0; }
+  function wsAt(last,years){
+    while(last>=0&&!OBS[last]) last--;
+    if(last<0) return -1;
+    const cut=minusYears(tOf(last),years);
+    if(T0>cut) return -1;
+    let base=Math.min(last,Math.floor((cut-T0)/WK));
+    while(base>=0&&!OBS[base]) base--;
+    return base;
+  }
   /* pure in the prices: a prefix of the series gives the same earlier weeks as the full series (the page checks it) */
   function rollCalc(p,years){
     const n=p.length, el=new Array(n).fill(false), l75=new Array(n).fill(null), l90=l75.slice(), l95=l75.slice(), p50=l75.slice(), dd=new Array(n), base=new Array(n).fill(-1);
-    let hi0=-Infinity, j=0;
+    let hi0=-Infinity;
     for(let i=0;i<n;i++){
       if(p[i]>hi0) hi0=p[i];
-      let b=-1;
-      if(i>=1){ const d=new Date(tOf(i-1)), cut=Date.UTC(d.getUTCFullYear()-years,d.getUTCMonth(),d.getUTCDate());
-        if(T0<=cut){ while(j+1<=i-1&&tOf(j+1)<=cut) j++; b=j; } }
+      const b=wsAt(i-1,years);
       if(b<0){ dd[i]=(p[i]/hi0-1)*100; continue; }
-      const v=viewLevels(p.slice(b,i)); let hi=-Infinity; for(let k=b;k<=i;k++) if(p[k]>hi) hi=p[k];
-      dd[i]=(p[i]/hi-1)*100; el[i]=true; base[i]=b; l75[i]=v.p75; l90[i]=v.p90; l95[i]=v.p95; p50[i]=v.p50;
+      const sample=p.slice(b,i).filter((_,k)=>OBS[b+k]), v=viewLevels(sample);
+      const hi=Math.max(p[i],...sample);
+      dd[i]=(p[i]/hi-1)*100; el[i]=OBS[i]; base[i]=b; l75[i]=v.p75; l90[i]=v.p90; l95[i]=v.p95; p50[i]=v.p50;
     }
     return {el,l75,l90,l95,p50,first:el.indexOf(true),dd,base};
   }
   function rollLines(y){ return RL[y]||(RL[y]=rollCalc(A.p,y)); }
   /* today's Rolling N lines: the N-year view of the complete weeks (what a signal this week uses) */
-  function rollToday(y){ const k="t"+y; if(RL[k]) return RL[k]; let b=wsAt(NC-1,y,true); if(b<0) b=wsAt(NC-1,y);
-    return (RL[k]=viewLevels(A.p.slice(b,NC))); }
+  function rollToday(y){
+    const key="t"+y; if(RL[key]) return RL[key];
+    const b=wsAt(NC-1,y);
+    if(b<0) return (RL[key]={status:"insufficient"});
+    const p=A.p.slice(b,NC).filter((_,i)=>OBS[b+i]);
+    return (RL[key]={status:"ready",start:b,end:OBS.lastIndexOf(true,NC-1),high:Math.max(...p),applies:NC,...viewLevels(p)});
+  }
   /* the N-year high the latest quote is measured from */
-  const rollBase=y=>Math.max(0,rollLines(y).base[N-1]);
+  const rollBase=y=>rollToday(y).start??-1;
   /* Walk-Forward by window: Historical = expanding, an N-year window = Rolling N */
   const wfL=win=>win?rollLines(win):wfLines(), wfT=win=>win?rollToday(win):wfToday(), wfTag=win=>win?"rolling "+win+"Y":"expanding";
 
@@ -2648,77 +2684,100 @@ DRAWDOWN_SCRIPT = r"""
     }
     return ent;
   }
-  /* buy at the next week's open; the close of that week if the open is missing or was outside the bar
-     (the generator stores null for those) */
-  function realFill(i,p,o){
-    const j=i+1; if(j>p.length-1) return null;
-    const ov=o[j];
-    return ov!=null&&ov>0?{j,px:ov,fb:false}:{j,px:p[j],fb:true};
+  const FILL_LABELS={O:"Observed session open",W:"Weekly open fallback",C:"Weekly close fallback",
+    P:"Previous close proxy",I:"Index opening value"};
+  function realFill(i,p,o,obs,types){
+    const j=i+1;
+    if(j>=p.length) return {j:null,px:null,status:"pending"};
+    if(!obs[j]) return {j,px:null,status:"gap"};
+    return {j,px:o[j]??p[j],type:types[j]||(o[j]==null?"C":"O"),status:"filled"};
   }
-  function outcome(p,px,k0,i,w,y){
-    if(px==null||i+w>p.length-1) return null;
-    let hi=-Infinity, lo=Infinity; for(let k=k0;k<=i+w;k++){ if(p[k]>hi) hi=p[k]; if(p[k]<lo) lo=p[k]; }
+  function outcome(p,obs,px,k0,i,w,y){
+    if(px==null||i+w>=p.length||!obs[i+w]) return null;
+    let hi=-Infinity, lo=Infinity;
+    for(let k=k0;k<=i+w;k++) if(obs[k]){ if(p[k]>hi) hi=p[k]; if(p[k]<lo) lo=p[k]; }
     const end=(p[i+w]/px-1)*100;
     return {end,up:Math.max(0,(hi/px-1)*100),down:Math.min(0,(lo/px-1)*100),ann:(Math.pow(1+end/100,1/y)-1)*100};
   }
   const ER_H=[[1,52],[3,156],[5,260]], ER_Z=["P75","P90","P95"];
   const emean=a=>{ let t=0; for(const v of a) t+=v; return a.length?t/a.length:null; };
-  function aggr(list,p,w){
+  function aggr(list,p,obs,w){
     if(!list.length) return null;
     const r=list.map(x=>x.o), path=[];
     const k0=list[0].k0-list[0].i;
-    for(let k=k0;k<=w;k++){ let t=0; for(const x of list) t+=(p[x.i+k]/x.px-1)*100; path.push(t/list.length); }
+    for(let k=k0;k<=w;k++){
+      let total=0,count=0;
+      for(const x of list) if(obs[x.i+k]){ total+=(p[x.i+k]/x.px-1)*100; count++; }
+      path.push(count?total/count:null);
+    }
     return {n:r.length, ann:emean(r.map(x=>x.ann)), end:emean(r.map(x=>x.end)), up:emean(r.map(x=>x.up)),
             win:r.filter(x=>x.end>0).length/r.length*100, path};
   }
 
   /* ---- the study for one methodology x window x execution ---- */
   const CACHE={};
-  /* full=true: the dashboard as it is today (in-progress week included, generator lines), only to prove it is reproduced */
+  function executionCounts(entries){
+    const out={filled:0,pending:0,gap:0,types:{}};
+    for(const e of entries){
+      out[e.status]++;
+      if(e.type) out.types[e.type]=(out.types[e.type]||0)+1;
+    }
+    return out;
+  }
   function study(meth,win,ex,full){
     const key=meth+"|"+win+"|"+ex+(full?"|full":""); if(CACHE[key]) return CACHE[key];
     const i0=windowStart(win); if(i0<0) return null;
     const M=full?N:NC;
-    let p,o,dd,L,s0,off,lines=null; const ao=A.o||[];
+    let p,dd,L,s0,off,lines=null; const offset=meth==="IS"?i0:0;
+    const o=(A.o||[]).slice(offset,M), obs=OBS.slice(offset,M), types=(A.ot||"").slice(offset,M);
     if(meth==="IS"){
-      p=A.p.slice(i0,M); o=ao.slice(i0,M); dd=ddOf(p);
-      const srt=dd.slice().sort((x,y)=>x-y), n=p.length;
+      p=A.p.slice(i0,M); dd=ddOf(p);
+      const srt=dd.filter((_,i)=>obs[i]).sort((x,y)=>x-y), n=p.length;
       /* Historical: the generator's rule (linear quantile, Python round); windows: the browser's makeView rule */
-      const q=f=>full&&!win?null:win?jsRound1(dashQ(srt,f)):pyRound1(npQ(srt,f));
-      const l75=q(.25)??A.st.p75, l90=q(.10)??A.st.p90, l95=q(.05)??A.st.p95;
-      const p50=jsRound1(dashQ(srt,.5)), f=v=>new Array(n).fill(v);
-      L={el:f(true),l75:f(l75),l90:f(l90),l95:f(l95),p50:f(p50),first:0}; lines={p75:l75,p90:l90,p95:l95,p50};
+      const q=f=>!srt.length?null:win?jsRound1(dashQ(srt,f)):pyRound1(npQ(srt,f));
+      const l75=q(.25), l90=q(.10), l95=q(.05), p50=srt.length?jsRound1(dashQ(srt,.5)):null, f=v=>new Array(n).fill(v);
+      L={el:obs,l75:f(l75),l90:f(l90),l95:f(l95),p50:f(p50),first:0};
+      lines=srt.length?{p75:l75,p90:l90,p95:l95,p50,status:"ready"}:{status:"insufficient"};
       s0=0; off=0;
     } else {
-      p=A.p.slice(0,M); o=ao.slice(0,M); L=wfL(win); dd=L.dd.slice(0,M); s0=L.first<0?M:Math.max(L.first,i0); off=i0;
+      p=A.p.slice(0,M); L=wfL(win); dd=L.dd.slice(0,M); s0=L.first<0?M:Math.max(L.first,i0); off=i0;
     }
-    const n=p.length, gi=i=>i+(meth==="IS"?i0:0);       /* global week index */
+    const n=p.length, gi=i=>i+offset;
+    const eligible=i=>obs[i]&&L.el[i];
+    while(s0<n&&!eligible(s0)) s0++;
+    const signalWeeks=[];
+    for(let i=s0;i<n;i++) if(eligible(i)) signalWeeks.push(i);
+    const lastSignal=signalWeeks.at(-1);
+    const fill=(i,px)=>ex==="line"?{j:i,px,type:"L",status:"filled"}:realFill(i,p,o,obs,types);
+    const execute=(e,r)=>Object.assign(e,{px:r.px,k0:r.j,xi:r.j,type:r.type,status:r.status});
     const ents=detect(p,dd,L).filter(e=>e.i>=s0);
     ents.forEach(e=>{
-      if(ex==="line"){ e.px=e.theo; e.k0=e.i; e.xi=e.i; }
-      else { const r=realFill(e.i,p,o); e.px=r?r.px:null; e.k0=r?r.j:null; e.xi=r?r.j:null; e.fb=r?r.fb:false; }
-      e.h={}; ER_H.forEach(([y,w])=>{ e.h[y]=outcome(p,e.px,e.k0,e.i,w,y); });
+      execute(e,fill(e.i,e.theo));
+      e.h={}; ER_H.forEach(([y,w])=>{ e.h[y]=outcome(p,obs,e.px,e.k0,e.i,w,y); });
       e.g=gi(e.i);
     });
-    const years=Math.max(0,(tOf(gi(n-1))-tOf(gi(s0)))/DAY/365.25);
+    const years=lastSignal==null?0:(lastSignal-s0)*7/365.25;
     const zones={};
     ER_Z.forEach(z=>{
       const ze=ents.filter(e=>e.z===z), d5=ze.filter(e=>e.h[5]).map(e=>e.h[5].down);
       const gaps=[]; for(let k=1;k<ze.length;k++) gaps.push((ze[k].i-ze[k-1].i)*7/30.4375);
       const cells={};
-      ER_H.forEach(([y,w])=>{ cells[y]=aggr(ze.filter(e=>e.h[y]).map(e=>({i:e.i,k0:e.k0,px:e.px,o:e.h[y]})),p,w); });
-      zones[z]={total:ze.length, open:ze.filter(e=>!e.h[1]).length, freq:years>0?ze.length/years*10:null,
+      ER_H.forEach(([y,w])=>{ cells[y]=aggr(ze.filter(e=>e.h[y]).map(e=>({i:e.i,k0:e.k0,px:e.px,o:e.h[y]})),p,obs,w); });
+      zones[z]={total:ze.length, open:ze.filter(e=>e.status==="filled"&&e.i+52>=n).length, execution:executionCounts(ze),
+                 missing:Object.fromEntries(ER_H.map(([y,w])=>[y,ze.filter(e=>e.status==="filled"&&e.i+w<n&&!obs[e.i+w]).length])),
+                 freq:years>0?ze.length/years*10:null,
                 gap:gaps.length?emean(gaps):null, downAvg:d5.length?emean(d5):null, downWorst:d5.length?Math.min.apply(null,d5):null, cells};
     });
     /* benchmark: buy in any week of the same period, with the same execution */
-    const bench={};
+    const bench={}, benchmark=signalWeeks.map(i=>execute({i},fill(i,p[i]))), benchMissing={};
     ER_H.forEach(([y,w])=>{ const list=[];
-      for(let i=s0;i<n;i++){
-        let px,k0; if(ex==="line"){ px=p[i]; k0=i; } else { const r=realFill(i,p,o); if(!r) continue; px=r.px; k0=r.j; }
-        const oc=outcome(p,px,k0,i,w,y); if(oc) list.push({i,k0,px,o:oc});
+      benchMissing[y]=benchmark.filter(e=>e.status==="filled"&&e.i+w<n&&!obs[e.i+w]).length;
+      for(const {i,k0,px} of benchmark){
+        const oc=outcome(p,obs,px,k0,i,w,y); if(oc) list.push({i,k0,px,o:oc});
       }
-      bench[y]=aggr(list,p,w); });
-    const R={meth,win,ex,i0,s0,off,p,dd,L,lines,ents,zones,bench,years,start:iso(gi(s0)),end:iso(gi(n-1)),last:gi(n-1),first:meth!=="IS"?L.first:0};
+      bench[y]=aggr(list,p,obs,w); });
+    const R={meth,win,ex,i0,s0,off,p,obs,dd,L,lines,ents,zones,bench,benchMissing,benchmark:executionCounts(benchmark),
+      years,start:lastSignal==null?null:iso(gi(s0)),end:lastSignal==null?null:iso(gi(lastSignal)),last:gi(n-1),first:meth!=="IS"?L.first:0};
     CACHE[key]=R; return R;
   }
 
@@ -2746,23 +2805,32 @@ DRAWDOWN_SCRIPT = r"""
   /* hover help for the Lines and Entry controls */
   const TIPS={
     lines:"Which P75 / P90 / P95 lines define the entries.",
-    WF:"Each week's lines come only from the weeks before it. Historical: all earlier history (expanding, at least 5 years). 20Y, 15Y, 10Y and 5Y: the last N years before it (rolling), with the drawdown measured from that window's high, as that view looked at the time. No future data; entries never change when new weeks are added.",
+    WF:"Each week's lines use earlier observations only. Historical expands after five years. The year windows roll forward from their own high. Source revisions can change past lines and entries.",
     IS:"The lines come from the whole selected period, including weeks after each entry (look-ahead), so the results are in-sample.",
     hist:"Shows how P75, P90 and P95 moved over time: each step is the line that week's signal used, known before the week. The dashed lines are today's.",
     entry:"How each entry is priced.",
-    open:"The week closes at or below the line; the buy is at the next week's open. A price you could actually trade.",
+    open:"Uses the next week's observed opening price when available. Fallback prices and proxies are labeled.",
     line:"Theoretical execution: pays the line's price (running high × line), as a limit order resting on the line would. Not guaranteed, because the signal waits for the weekly close."};
 
   function erPct(v){ const r=Math.round(v); return (r>0?"+":r<0?"−":"")+Math.abs(r)+"%"; }
   const pp=v=>(v>=0.05?"+":v<=-0.05?"−":"")+Math.abs(v).toFixed(1)+" pp";
   const gapTxt=m=>m==null?"—":m<24?m.toFixed(1)+" mo":(m/12).toFixed(1)+" yr";
   function erSpark(path,id){
-    const W=200,H=38,w=path.length-1,lo=Math.min(0,Math.min.apply(null,path)),hi=Math.max(0,Math.max.apply(null,path));
+    const valid=path.filter(v=>v!=null), W=200,H=38,w=path.length-1,lo=Math.min(0,...valid),hi=Math.max(0,...valid);
     const X=k=>(w?k/w*W:0).toFixed(1), Y=v=>(2+(hi-v)/((hi-lo)||1)*(H-4)).toFixed(1);
-    const d=path.map((v,k)=>(k?"L":"M")+X(k)+" "+Y(v)).join("");
+    let d="",area="",segment="",start=0;
+    for(let k=0;k<=path.length;k++){
+      if(path[k]!=null){
+        if(!segment) start=k;
+        segment+=(segment?"L":"M")+X(k)+" "+Y(path[k]);
+      } else if(segment){
+        d+=segment; area+=segment+"L"+X(k-1)+" "+H+"L"+X(start)+" "+H+"Z";
+        segment="";
+      }
+    }
     return '<svg class="ddr-spk" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'+
       '<stop offset="0" stop-color="var(--rm-green)" stop-opacity=".26"/><stop offset="1" stop-color="var(--rm-green)" stop-opacity="0"/></linearGradient></defs>'+
-      '<line class="z" x1="0" x2="'+W+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><path d="'+d+' L'+W+' '+H+' L0 '+H+' Z" fill="url(#'+id+')"/><path class="l" d="'+d+'"/></svg>';
+      '<line class="z" x1="0" x2="'+W+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><path d="'+area+'" fill="url(#'+id+')"/><path class="l" d="'+d+'"/></svg>';
   }
 
   /* control bar shared by the chart and Results views */
@@ -2778,48 +2846,61 @@ DRAWDOWN_SCRIPT = r"""
       '</div>';
   }
   function resultsHTML(R){
+    function fillButton(counts){
+      const entries=Object.entries(FILL_LABELS).filter(([key])=>counts.types[key])
+        .map(([key,label])=>label+" "+counts.types[key]);
+      if(counts.types.L) entries.push("Line price "+counts.types.L);
+      if(counts.pending) entries.push("Pending "+counts.pending);
+      if(counts.gap) entries.push("Excluded (missing execution week) "+counts.gap);
+      const label=counts.filled+" fill"+(counts.filled===1?"":"s");
+      const detail=entries.join(" · ")||"No executions";
+      return '<button class="pm-fills" type="button" data-tip="'+esc(detail)+'" aria-label="'+esc(label+". "+detail)+'">'+label+'</button>';
+    }
     const anns=[]; ER_Z.forEach(z=>ER_H.forEach(([y])=>{ const c=R.zones[z].cells[y]; if(c) anns.push(c.ann); }));
     const aMin=Math.min.apply(null,anns.concat([0])), aMax=Math.max.apply(null,anns.concat([0]));
     const tint=v=>(0.04+0.12*(v-aMin)/((aMax-aMin)||1)).toFixed(3);
     const kv=(k,v,c)=>'<div class="ddr-kv"><span>'+k+'</span><b class="'+c+'">'+v+'</b></div>';
     let g='<div class="ddr-ch lead">Zone</div>'+ER_H.map(([y])=>'<div class="ddr-ch">'+y+' year'+(y>1?'s':'')+' after the signal</div>').join("");
-    const cell=(c,zc,id,y,isB,tot)=>{
-      if(!c) return '<div class="ddr-hc '+zc+'"><div class="ddr-hero"><strong class="na">—</strong><span>no complete '+(isB?'week':'entry')+' yet</span></div></div>';
+    const cell=(c,zc,id,y,isB,tot,missing)=>{
+      const excluded=missing?'<span>'+missing+' missing exit</span>':'';
+      if(!c) return '<div class="ddr-hc '+zc+'"><div class="ddr-hero"><strong class="na">—</strong><span>No complete '+(isB?'weeks':'entries')+'</span></div><div class="pm-sub">'+excluded+'</div></div>';
       const b=R.bench[y], ex=!isB&&b?c.ann-b.ann:null;
       return '<div class="ddr-hc '+zc+'" style="--tint:'+(isB?'0.03':tint(c.ann))+'"><div class="ddr-top"><div class="ddr-hero"><strong class="'+(c.ann<0?'neg':'')+'">'+erPct(c.ann)+'</strong><span>avg per year</span></div>'+
         erSpark(c.path,id)+'</div>'+
         '<div class="ddr-kvs">'+kv("Avg total return",erPct(c.end),c.end<0?"neg":"up")+kv("Avg peak gain",erPct(c.up),"up")+'</div>'+
         '<div class="ddr-meter'+(c.win<50?' lo':'')+'"><span>Win rate</span><div class="ddr-bar"><i style="width:'+c.win.toFixed(1)+'%"></i></div><b>'+Math.round(c.win)+'%</b></div>'+
-        '<div class="pm-sub"><span>'+(isB?c.n+' weeks':c.n+' of '+tot+' completed')+'</span>'+
+        '<div class="pm-sub"><span>'+(isB?c.n+' weeks':c.n+' of '+tot+' fills completed')+'</span>'+excluded+
         (ex==null?'':'<span class="'+(ex>=0?'pos':'neg')+'" title="Avg per-year return minus buying in any week of the same period">'+pp(ex)+'/yr vs any week</span>')+'</div></div>';
     };
     ER_Z.forEach(z=>{ const q=R.zones[z], zc='ddr-z'+z.slice(1);
-      g+='<div class="ddr-zone '+zc+'"><div><h5><b>'+z+'</b><small>'+q.total+' entr'+(q.total===1?'y':'ies')+'</small></h5>'+
+      g+='<div class="ddr-zone '+zc+'"><div><h5><b>'+z+'</b><small>'+q.total+' signal'+(q.total===1?'':'s')+'</small></h5>'+
         '<div class="pm-freq">'+(q.freq==null?'—':q.freq.toFixed(1))+' per decade · every '+gapTxt(q.gap)+'</div>'+
-        (q.open?'<div class="ddr-open">'+q.open+' open (under 1 year) · not counted</div>':'')+'</div>'+
+        fillButton(q.execution)+
+        (q.open?'<div class="ddr-open">'+q.open+' open (under 1 year)</div>':'')+'</div>'+
         '<div class="ddr-risk" title="Lowest weekly close within 5 years after the entry, versus the entry price (entries with 5 complete years). It is a loss from the entry price, not a peak-to-trough drawdown.">'+
         kv("Avg max loss · 5Y",q.downAvg==null?"—":erPct(q.downAvg),"neg")+kv("Worst max loss · 5Y",q.downWorst==null?"—":erPct(q.downWorst),"neg")+'</div></div>';
-      ER_H.forEach(([y])=>{ g+=cell(q.cells[y],zc,'ddrg'+z+y,y,false,q.total); });
+      ER_H.forEach(([y])=>{ g+=cell(q.cells[y],zc,'ddrg'+z+y,y,false,q.execution.filled,q.missing[y]); });
     });
-    g+='<div class="ddr-zone ddr-zbm"><div><h5><b>Any week</b></h5><div class="pm-freq">benchmark · same period and horizons · '+(R.ex==="open"?'next open':'buys at the weekly close')+'</div></div></div>';
-    ER_H.forEach(([y])=>{ g+=cell(R.bench[y],'ddr-zbm','ddrgB'+y,y,true); });
-    const isWF=R.meth==="WF", fill=R.ex==="open"?"next week's open (Close Below)":"line price";
+    g+='<div class="ddr-zone ddr-zbm"><div><h5><b>Any week</b></h5><div class="pm-freq">Benchmark · same period and horizons</div>'+
+      fillButton(R.benchmark)+'</div></div>';
+    ER_H.forEach(([y])=>{ g+=cell(R.bench[y],'ddr-zbm','ddrgB'+y,y,true,R.benchmark.filled,R.benchMissing[y]); });
+    const isWF=R.meth==="WF";
     const note=(isWF&&!R.win?'Walk-forward: each week\'s P50/P75/P90/P95 come only from the weeks before it (expanding, 5 years minimum), so no entry uses future prices. ':
       isWF?'Walk-forward: each week\'s P50/P75/P90/P95 come only from the '+R.win+' years before it, and the drawdown from those years\' high, as the '+R.win+'Y view looked that week, so no entry uses future prices. Signals start once '+R.win+' years of history exist. ':
       'In-sample: the lines come from '+(R.win?'these '+R.win+' years':'the full history')+', including weeks after each entry, so they use information that was not available at the time. This look-ahead can push the results up or down. ')+
       'A P75 episode ends when the drawdown climbs back above its median; a P90/P95 episode ends above P75. '+
-      (R.ex==="open"?'Each entry fills at the open of the week after the signal (the close of that week if the open is invalid). ':
+      (R.ex==="open"?'Close Below uses the observed next-week open when available. Fallback prices and proxies are labeled. ':
       'Theoretical execution: each entry fills at the line\'s price, as a limit order resting on the line would. That price is not guaranteed, because the signal waits for the weekly close. ')+
-      'Any week = buying in every week of the same eligible period, with the same horizons: '+(R.ex==="open"?'at the next week\'s open, as the signals. ':'at that week\'s close, since an arbitrary week has no line. ')+
-      'Only complete weeks are used; the week in progress is left out until it closes. 1, 3 and 5 years = 52, 156 and 260 weeks after the signal week, the exit at that week\'s close; '+
+      'Any week buys in every eligible week with the same horizon rules: '+(R.ex==="open"?'using the same next-week execution prices. ':'at the observed weekly close. ')+
+      'Only complete, observed weeks are eligible. Missing execution weeks exclude the operation; missing exits exclude that horizon. 1, 3 and 5 years = 52, 156 and 260 weeks after the signal week, the exit at that week\'s close; '+
       'with Close Below the position is held from the next week\'s open, so each horizon holds a little under 52, 156 or 260 weeks. '+
       'Returns are annualized over 1, 3 and 5 years. Avg per year = the average of each entry\'s annualized return. '+
       'Prices are adjusted for dividends and splits (Yahoo adjusted close): past prices are not the prices traded at the time. '+
       'Each horizon counts only the entries that completed it; open entries are not counted. Max loss = the lowest weekly close within 5 years after the entry versus the entry price, not a peak-to-trough drawdown.';
     return '<section class="ddr" aria-label="Entry study results"><div class="ddr-head">'+ctlBar("results")+'</div><div class="ddr-grid pm-grid">'+g+'</div>'+
       '<div class="ddr-foot" title="'+note.replace(/"/g,"&quot;")+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1" stroke-linecap="round"/></svg>'+
-      '<div><b>'+MLAB[R.meth]+'</b> · '+(isWF?(R.win?R.win+'-year lines and high from earlier weeks only':'expanding lines from earlier weeks only'):'lines from '+(R.win?'these '+R.win+' years':'the full history'))+' · '+(R.ex==="line"?'theoretical fill at the line price':'fill at the next week\'s open (Close Below)')+' · '+
-      R.years.toFixed(1)+' years of signals through '+R.end+' · horizons from the signal week · adjusted prices · complete weeks only · averages, open entries excluded · max loss vs entry within 5 years</div></div></section>';
+      '<div><b>'+MLAB[R.meth]+'</b> · '+(R.end?R.years.toFixed(1)+' years through Week of '+R.end:'Insufficient calibration history')+
+      ' · '+(R.ex==="line"?'theoretical line price':'Close Below')+' · adjusted prices · observed, complete weeks · max loss vs entry within 5 years</div></div></section>';
   }
 
   /* ---- modal ---- */
@@ -2856,25 +2937,29 @@ DRAWDOWN_SCRIPT = r"""
     const allDD=pit?wfL(win).dd:null;
     const cp=pit?A.p.slice(i0):a.p, cdd=pit?allDD.slice(i0):ddOf(a.p), n=cp.length;
     const lines=chartLines(R);
-    const refP=roll?A.p.slice(rollBase(win)):pit?A.p:a.p, refI0=roll?rollBase(win):pit?0:a.i0;
+    const ready=lines.status==="ready";
+    const refI0=pit&&ready?lines.start:a.i0;
+    const refEnd=pit&&ready?lines.end:N-1;
+    const refP=A.p.slice(refI0,refEnd+1);
     let cd=s.cd, md=s.md, mdd=s.mdd, uw=s.uw;
     if(pit){ let mi=0; for(let i=1;i<n;i++) if(cdd[i]<cdd[mi]) mi=i;
       cd=jsRound1(allDD[N-1]); md=jsRound1(cdd[mi]); mdd=monthYear(dateAt(i0+mi)); uw=Math.round(cdd.filter(v=>v<-0.1).length/n*100); }
     const pctTag=pit?wfTag(win):(win?win+"Y window":"full history");
     const priceDate=A.price_as_of
       ? new Date(A.price_as_of).toLocaleString("en-US",{month:"short",day:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"})+" UTC"
-      : "Week of "+A.as_of;
+      : sessionDate(N-1,A.sd);
     const priceMeta=priceDate+" · "+(A.live_src?(A.fonte||"Yahoo")+" + "+A.live_src+" (last price)":(A.fonte||"Yahoo"));
     /* known data problems that distort this history's percentiles and Results */
     const crit=(A.dq||[]).filter(d=>d.level==="critical");
     const dqNote=crit.length?'<div class="dd-dq" role="note"><b>Data quality</b> · '+crit.map(d=>esc(d.text)).join(" ")+'</div>':'';
-    const athNow=Math.max.apply(null,refP), athIdx=refP.indexOf(athNow);
-    const athMeta="Adjusted weekly close · week of "+longDate(refI0+athIdx);
+    const athNow=pit&&ready?lines.high:Math.max(...refP), athIdx=refP.indexOf(athNow);
+    const athMeta=(pit&&ready?"Complete weeks · ":"Adjusted weekly close · ")+sessionDate(refI0+athIdx,A.sd);
     const winBtns=avail.map(w=>'<button type="button" class="dd-wb'+(w[0]===win?' active':'')+'" data-win="'+w[0]+'"'+
         (w[2]?'':' disabled title="Less than '+w[0]+' years of history"')+'>'+w[1]+'</button>').join("")+
       '<span class="dd-sep" aria-hidden="true"></span><button type="button" class="dd-wb dd-res'+(S.view==="results"?' active':'')+'" aria-pressed="'+(S.view==="results")+'" title="What happened after the price touched P75, P90 and P95">'+
       '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" stroke-linecap="round"/></svg>Results</button>';
-    const at=cd<=lines.p95?3:cd<=lines.p90?2:cd<=lines.p75?1:0;
+    const refDD=(Math.min(1,cp[n-1]/athNow)-1)*100;
+    const at=ready?(refDD<=lines.p95?3:refDD<=lines.p90?2:refDD<=lines.p75?1:0):0;
     const focus=win?'the '+win+'-year high':'the all-time high', pos=cd<0?'below '+focus:'at '+focus;
     card.style.setProperty('--dq-accent',['var(--rm-cyan)','var(--rm-blue)','var(--rm-yellow)','var(--rm-red)'][at]);
     card.innerHTML=
@@ -2888,9 +2973,9 @@ DRAWDOWN_SCRIPT = r"""
       '<div class="dd-chips">'+
         chip("Last price",moeda+" "+fmtNum(s.pn),"pos",priceMeta)+
         chip(win?"High · "+tag:"All-time high",moeda+" "+fmtNum(athNow),"warn",athMeta)+
-        chip("Current DD · 5Y",fmtPct(s.cd5),s.cd5<-15?"neg":"warn")+
+        chip("Current DD · 5Y",s.cd5==null?"—":fmtPct(s.cd5),s.cd5<-15?"neg":"warn")+
         chip("Worst drawdown",fmtPct(md),"neg",mdd)+
-        chip("P95 · "+pctTag,fmtPct(lines.p95),"")+
+        chip("P95 · "+pctTag,ready?fmtPct(lines.p95):"—","",!ready?"Insufficient calibration history":pit?weekOf(lines.applies):"")+
         chip("Time underwater",Math.round(uw)+"%","")+
         chip("CAGR · 5Y",s.c5!=null?fmtPct(s.c5):"—",s.c5==null?"":s.c5>=0?"pos":"neg")+
         chip("CAGR · 10Y",s.c10!=null?fmtPct(s.c10):"—",s.c10==null?"":s.c10>=0?"pos":"neg")+
@@ -2898,8 +2983,7 @@ DRAWDOWN_SCRIPT = r"""
       '</div></div>'+
       '<section class="map-plot"><div class="map-label"><h4>Drawdown from the peak</h4>'+ctlBar("chart")+'</div>'+
       '<div id="ddMain"></div>'+ddLegend(athNow,cp[n-1],lines,pctTag)+
-      '<div class="map-note"><b>Reading the chart</b> · Green labels show the price implied by each past trough if the same drawdown occurred today, from '+
-      focus+'. '+
+      '<div class="map-note"><b>Reading the chart</b> · Green labels show the price implied by past troughs at the reference high. Shaded gaps mark missing weekly closes. '+
       (roll?'Dashed lines are today\'s rolling '+win+'-year percentiles, from the '+win+'-year high (complete weeks only); each dot sits on the line of its own signal week, as the '+win+'Y view looked that week.':
        pit?'Dashed lines are today\'s expanding percentiles (complete weeks only); each dot sits on the line of its own signal week.':'Percentages in parentheses show the change from the current price to each reference level.')+
       (pit&&S.hist?' Solid steps show the lines each week used at the time.':'')+
@@ -2926,7 +3010,7 @@ DRAWDOWN_SCRIPT = r"""
     card.querySelectorAll("[data-meth]").forEach(b=>{ b.onclick=()=>{ S.meth=b.dataset.meth; tip.style.opacity=0; render(); }; });
     card.querySelectorAll("[data-ex]").forEach(b=>{ b.onclick=()=>{ S.ex=b.dataset.ex; tip.style.opacity=0; render(); }; });
     card.querySelectorAll("[data-hist]").forEach(b=>{ b.onclick=()=>{ S.hist=!S.hist; tip.style.opacity=0; render(); }; });
-    /* hover / focus help above Lines, Entry and each option */
+    /* Hover/focus help for chart controls and fill counts. */
     card.querySelectorAll("[data-tip]").forEach(el=>{
       const show=()=>{ tip.innerHTML='<div class="pm-tip">'+el.dataset.tip+'</div>'; tip.style.opacity=1;
         const r=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
@@ -2936,10 +3020,12 @@ DRAWDOWN_SCRIPT = r"""
       const hide=()=>{ tip.style.opacity=0; };
       el.addEventListener("pointerenter",show); el.addEventListener("focus",show);
       el.addEventListener("pointerleave",hide); el.addEventListener("blur",hide);
+      if(el.classList.contains("pm-fills")) el.addEventListener("click",show);
     });
   }
   function chip(k,v,cls,meta){ return '<div class="dd-chip"><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
   function ddLegend(athNow,last,s,tag){
+    if(s.status!=="ready") return '<div class="dd-leg">Insufficient calibration history</div>';
     const moeda=A.moeda||"";
     const items=[["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].map(x=>{
       const px=athNow*(1+x[2]/100), dist=(px/last-1)*100;
@@ -2960,17 +3046,34 @@ DRAWDOWN_SCRIPT = r"""
     for(let g=0;g>=domLo;g-=20){ if(g>domHi) continue; const y=yOf(g).toFixed(1);
       grid+='<line class="dd-gl" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'"/><text class="dd-ax" x="'+(PADL-8)+'" y="'+(+y+3.5)+'" text-anchor="end">'+g+'%</text>'; }
     let xl=""; yearTicks(i0,n).forEach(t=>{ xl+='<text class="dd-ax" x="'+xOf(t.i,n).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+t.y+'</text>'; });
-    let line=""; for(let i=0;i<n;i++) line+=(i?"L":"M")+xOf(i,n).toFixed(1)+" "+yOf(dd[i]).toFixed(2)+" ";
-    const area="M"+PADL+" "+yZero+" "+dd.map((v,i)=>"L"+xOf(i,n).toFixed(1)+" "+yOf(v).toFixed(2)).join(" ")+" L"+(W-PADR)+" "+yZero+" Z";
+    let line="",area="",gaps="",segment="",start=0;
+    for(let i=0;i<=n;i++){
+      if(i<n&&OBS[i0+i]){
+        const x=xOf(i,n).toFixed(1), y=yOf(dd[i]).toFixed(2);
+        if(!segment) start=i;
+        segment+=(segment?"L":"M")+x+" "+y;
+      } else {
+        if(segment){
+          line+=segment;
+          area+=segment+"L"+xOf(i-1,n).toFixed(1)+" "+yZero+"L"+xOf(start,n).toFixed(1)+" "+yZero+"Z";
+          segment="";
+        }
+        if(i<n){
+          const left=xOf(Math.max(0,i-.5),n), right=xOf(Math.min(n-1,i+.5),n);
+          gaps+='<rect x="'+left.toFixed(2)+'" y="'+PADT+'" width="'+(right-left).toFixed(2)+'" height="'+(H-PADT-PADB)+'" class="dd-gap"/>';
+        }
+      }
+    }
     let pct="";
     [["P75","--rm-blue",s.p75],["P90","--rm-yellow",s.p90],["P95","--rm-red",s.p95]].forEach(x=>{
-      const val=x[2]; if(val<domLo||val>domHi) return; const y=yOf(val).toFixed(1);
+      const val=x[2]; if(!Number.isFinite(val)||val<domLo||val>domHi) return; const y=yOf(val).toFixed(1);
       pct+='<line class="dd-pct" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+y+'" y2="'+y+'" stroke="var('+x[1]+')"/>'+
            '<text class="dd-pctx" x="'+(W-PADR+9)+'" y="'+(+y+3.5)+'" fill="var('+x[1]+')">'+x[0]+" "+fmtPct(val)+'</text>'; });
     const wx=xOf(worst,n).toFixed(1), wy=yOf(minv).toFixed(1), cx=xOf(n-1,n).toFixed(1), cy=yOf(dd[n-1]).toFixed(1);
     const epThr=(s.p90-s.p95)<5?s.p90:s.p95, athTop=athRef, moedaT=A.moeda||"";
     const troughs=[]; let inEp=false, tMin=-1;
-    for(let i=0;i<n;i++){
+    for(let i=0;s.status==="ready"&&i<n;i++){
+      if(!OBS[i0+i]) continue;
       if(!inEp){ if(dd[i]<=epThr&&dd[i]<0){ inEp=true; tMin=i; } }
       else { if(dd[i]<dd[tMin]) tMin=i; if(dd[i]>s.p75){ troughs.push(tMin); inEp=false; } }
     }
@@ -2996,7 +3099,7 @@ DRAWDOWN_SCRIPT = r"""
     host.innerHTML='<svg class="dd-chart" height="'+H+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
       '<defs><clipPath id="ddClip"><rect x="'+PADL+'" y="'+PADT+'" width="'+(W-PADL-PADR)+'" height="'+(H-PADT-PADB)+'"/></clipPath><linearGradient id="ddg" x1="0" y1="'+yZero+'" x2="0" y2="'+yOf(domLo)+'" gradientUnits="userSpaceOnUse">'+
         '<stop offset="0" stop-color="var(--rm-red)" stop-opacity="0.08"/><stop offset="1" stop-color="var(--rm-red)" stop-opacity="0.56"/></linearGradient></defs>'+
-      grid+xl+'<path d="'+area+'" fill="url(#ddg)"/>'+
+      grid+xl+gaps+'<path d="'+area+'" fill="url(#ddg)"/>'+
       '<line class="dd-zero" x1="'+PADL+'" x2="'+(W-PADR)+'" y1="'+yZero+'" y2="'+yZero+'"/>'+pct+hist+
       '<path class="dd-ln" d="'+line+'"/>'+
       '<text class="dd-mklbl" x="'+wx+'" y="'+(+wy+16)+'" fill="var(--rm-red)" text-anchor="'+worstAnchor+'">Worst '+fmtPct(minv)+' · '+monthYear(dateAt(i0+worst))+'</text>'+
@@ -3016,14 +3119,15 @@ DRAWDOWN_SCRIPT = r"""
       let i=Math.round((vx-PADL)/(W-PADL-PADR)*(n-1)); i=Math.max(0,Math.min(n-1,i));
       const px=xOf(i,n), py=yOf(dd[i]);
       cross.setAttribute("x1",px); cross.setAttribute("x2",px); cross.style.opacity=1;
-      hov.setAttribute("cx",px); hov.setAttribute("cy",py); hov.style.opacity=1;
+      hov.setAttribute("cx",px); hov.setAttribute("cy",py); hov.style.opacity=OBS[i0+i]?1:0;
       const d=dateAt(i0+i); dateLabel.textContent=monthYear(d); dateLabel.setAttribute("x",px);
       dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle"); dateLabel.style.opacity=1;
-      tip.innerHTML='<span class="td">'+d.toLocaleDateString("en-US")+'</span>'+
+      tip.innerHTML='<span class="td">'+sessionDate(i0+i,A.sd)+'</span>'+(OBS[i0+i]?
         '<div class="tr"><span>Adj. close</span><b>'+moeda+' '+fmtNum(p[i])+'</b></div>'+
         '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>'+
-        '<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(athNow*(1+dd[i]/100))+'</b></div>'+
-        (R.meth==="WF"&&S.hist?'<div class="tr"><span>P75 / P90 / P95 then</span><b>'+(R.L.l95[i+R.off]==null?'no lines yet':[R.L.l75,R.L.l90,R.L.l95].map(a=>a[i+R.off].toFixed(1)).join(" / "))+'</b></div>':'');
+        (s.status==="ready"?'<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(athNow*(1+dd[i]/100))+'</b></div>':'')+
+        (R.meth==="WF"&&S.hist?'<div class="tr"><span>P75 / P90 / P95 then</span><b>'+(R.L.l95[i+R.off]==null?'no lines yet':[R.L.l75,R.L.l90,R.L.l95].map(a=>a[i+R.off].toFixed(1)).join(" / "))+'</b></div>':'')
+        :'<div class="tr"><span>Missing weekly close</span></div>');
       place(r.left+px/W*r.width-2, r.top+py/H*r.height+2);
     };
     hit.addEventListener("pointermove",inspectPoint); hit.addEventListener("pointerdown",inspectPoint);
@@ -3033,23 +3137,23 @@ DRAWDOWN_SCRIPT = r"""
       host.querySelectorAll(".dd-ent.on").forEach(c=>c.classList.remove("on"));
       const dot=host.querySelector('.dd-ent[data-k="'+k+'"]'); if(dot) dot.classList.add("on");
       cross.style.opacity=0; hov.style.opacity=0; dateLabel.style.opacity=0;
-      const gi=e.i+(R.meth==="IS"?R.i0:0), z1=v=>Math.abs(v).toFixed(1)==="0.0";
+      const gi=e.g, z1=v=>Math.abs(v).toFixed(1)==="0.0";
       const sp=v=>(z1(v)?"":v>0?"+":"−")+Math.abs(v).toFixed(1)+"%", cl=v=>z1(v)?"mu":v>0?"pos":"neg";
       const lineLab=R.meth==="WF"?e.z+" at signal ("+wfTag(R.win)+")":e.z+" ("+(R.win?R.win+"Y window":"full history")+")";
-      const xr=R.ex==="line"?'<div class="er"><span>Execution</span><b>Line price (theoretical)</b></div>'
-        :(e.px==null?'<div class="er"><span>Execution</span><b>Pending · next week not complete</b></div>'
-          :'<div class="er"><span>Execution</span><b>Next open · '+longDate(gi+1)+(e.fb?' (close: open invalid)':'')+'</b></div>');
+      const execution=R.ex==="line"?"Line price (theoretical)":e.status==="pending"?"Pending · awaiting next completed week":
+        e.status==="gap"?"Excluded · missing execution week":FILL_LABELS[e.type]+" · "+sessionDate(gi+1,e.type==="C"?A.sd:A.od);
+      const xr='<div class="er"><span>Execution</span><b>'+execution+'</b></div>';
       let h='<div class="dd-ec" style="--zc:var('+ZC[e.z]+')"><div class="eh"><span class="zp">'+e.z+'</span>'+
-        '<span class="ed">'+longDate(gi)+'</span><b class="ep">'+(e.px==null?'—':pxf(e.px))+'</b></div>'+
-        (e.first?'<div class="pm-init">Initial Entry — Already Below Zone</div><div class="pm-initn">First week with lines for this methodology: the weekly close was already below the zone, which confirms the entry'+
-          (R.ex==="open"?'; executed at the next week\'s open.':'.')+'</div>':'')+
+        '<span class="ed">'+sessionDate(gi,A.sd)+'</span><b class="ep">'+(e.px==null?'—':pxf(e.px))+'</b></div>'+
+        (e.first?'<div class="pm-init">Initial Entry — Already Below Zone</div><div class="pm-initn">The first eligible weekly close was already below the zone.</div>':'')+
         '<div class="pm-ecr"><div class="er"><span>'+lineLab+'</span><b>'+fmtPct(e.line)+'</b></div>'+
         '<div class="er"><span>Line price</span><b>'+pxf(e.theo)+'</b></div>'+
         '<div class="er"><span>Weekly close · DD</span><b>'+pxf(e.close)+' · <i class="neg">'+sp(e.dd)+'</i></b></div>'+xr+'</div>'+
         '<table><thead><tr><th>After signal</th><th>Price</th><th>Total</th><th>Per year</th></tr></thead><tbody>';
       ER_H.forEach(([y,w])=>{ const r=e.h[y];
-        h+=r?'<tr><td>'+y+'Y</td><td>'+pxf(R.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
-            :'<tr><td>'+y+'Y</td><td class="na">—</td><td class="na">open</td><td class="na">—</td></tr>'; });
+        const status=e.status==="gap"?"excluded":e.status==="pending"?"pending":e.i+w>=R.p.length?"open":"missing exit";
+        h+=r?'<tr><td>'+y+'Y<br>'+sessionDate(gi+w,A.sd)+'</td><td>'+pxf(R.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
+            :'<tr><td>'+y+'Y</td><td class="na">—</td><td class="na">'+status+'</td><td class="na">—</td></tr>'; });
       tip.innerHTML=h+'</tbody></table><div class="pm-adj">Horizons count from the signal week\'s close. Adjusted prices (dividends and splits), not the prices traded at the time.</div></div>';
       const r=svg.getBoundingClientRect();
       place(r.left+(+ev.currentTarget.getAttribute("cx"))/W*r.width, r.top+(+ev.currentTarget.getAttribute("cy"))/H*r.height);
@@ -3339,7 +3443,7 @@ DATA_CONTRACT_CSS = r"""
 .research-v2.profile-field-v3 .dq-card dd{color:var(--rm-text);font-family:var(--mono);text-align:right}
 .research-v2.profile-field-v3 .dq-chip{
   display:inline-flex;align-items:center;justify-content:center;min-height:20px;padding:3px 8px;
-  border-radius:999px;font-family:var(--mono);font-size:.58rem;font-weight:800;text-transform:uppercase;white-space:nowrap;
+  border-radius:999px;font-family:var(--mono);font-size:.62rem;font-weight:800;text-transform:uppercase;white-space:nowrap;
 }
 .research-v2.profile-field-v3 .dq-chip.ok{color:var(--rm-green);background:rgba(53,208,143,.12);border:1px solid rgba(53,208,143,.28)}
 .research-v2.profile-field-v3 .dq-chip.info{color:var(--rm-cyan);background:rgba(67,215,232,.10);border:1px solid rgba(67,215,232,.25)}
@@ -7145,13 +7249,17 @@ def _round_px(v: float) -> float:
     return round(v, 4)
 
 
+def _brazilian_adjustment_breaks(close: pd.Series) -> pd.Series:
+    returns = close.pct_change()
+    return returns[(returns >= 3.0) | (returns <= -0.95)].dropna()
+
+
 def _trim_brazilian_adjustment_breaks(close: pd.Series, key: str) -> pd.Series:
     """Trim pre-adjustment artifacts from older Brazilian equity histories."""
     if len(close) < 3:
         return close
 
-    returns = close.pct_change()
-    breaks = returns[(returns >= 3.0) | (returns <= -0.95)].dropna()
+    breaks = _brazilian_adjustment_breaks(close)
     if breaks.empty:
         return close
 
@@ -7168,22 +7276,28 @@ def _trim_brazilian_adjustment_breaks(close: pd.Series, key: str) -> pd.Series:
 
 
 # The Drawdown Map dates week i as start + 7 days * i, so its bars must sit on a regular grid of
-# Monday-labelled weeks. A hole of up to this many weeks is filled; a longer one cuts the history.
+# Monday-labelled weeks. Longer gaps in an anchored history are flagged for review.
 _MAX_FILLED_WEEKS = 4
 # A close unchanged for this many weeks in a row is a stale quote, not a market price.
 _FROZEN_WEEKS = 26
+_ZERO_VOLUME_FROZEN_WEEKS = 20
+_DD_REVIEW_MIN_WEEKS = 8
+_DD_REVIEW_FRACTION = 0.05
 
 
-def _weekly_bars_from_daily(symbol: str) -> pd.DataFrame:
-    """Monday-labelled weekly OHLCV rebuilt from Yahoo's auto-adjusted daily bars.
+def _local_dates(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    index = pd.DatetimeIndex(index)
+    return (index.tz_localize(None) if index.tz is not None else index).normalize()
 
-    Some Yahoo weekly series start their weeks on another weekday (Tuesday for BBDC4, KLBN4 and UNP,
-    Wednesday for DJI, as of Dec 2026). Their bars are rebuilt here into Monday weeks, like every other series."""
-    daily = yf.Ticker(symbol).history(period="max", interval="1d", auto_adjust=True)
-    if daily is None or daily.empty:
-        raise ValueError(f"no daily data for {symbol}")
-    idx = pd.DatetimeIndex(daily.index)
-    daily.index = idx.tz_localize(None) if idx.tz is not None else idx
+
+def _week_labels(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    days = _local_dates(index)
+    return days - pd.to_timedelta(days.weekday, unit="D")
+
+
+def _weekly_bars_from_daily(daily: pd.DataFrame) -> pd.DataFrame:
+    """Rebuild Monday weeks when Yahoo labels its weekly bars on another day."""
+    daily = daily.set_axis(_local_dates(daily.index)).sort_index(kind="stable")
     agg = {k: v for k, v in (("Open", "first"), ("High", "max"), ("Low", "min"), ("Close", "last"),
                              ("Volume", "sum")) if k in daily.columns}
     return daily.resample("W-MON", label="left", closed="left").agg(agg).dropna(subset=["Close"])
@@ -7192,35 +7306,47 @@ def _weekly_bars_from_daily(symbol: str) -> pd.DataFrame:
 def _dd_weekly_frame(close: pd.Series, key: str, setor: str, anos: int, min_points: int,
                      high: Optional[pd.Series] = None, low: Optional[pd.Series] = None,
                      open_: Optional[pd.Series] = None,
-                     volume: Optional[pd.Series] = None) -> Tuple[Optional[pd.DataFrame], dict]:
+                     volume: Optional[pd.Series] = None,
+                     anchor: Optional[str] = None) -> Tuple[Optional[pd.DataFrame], dict]:
     """Weekly bars of the drawdown payload, on a regular grid of Monday-labelled weeks.
 
-    Returns ``(frame, notes)``; the frame is ``None`` when the history is too short. Steps:
-    labels become timezone-naive Monday dates (a 01:00 label is the same day); bars without a
-    positive close are dropped; a hole longer than ``_MAX_FILLED_WEEKS`` weeks drops the history
-    before it when ``min_points`` weeks remain after it; Brazilian adjustment breaks are trimmed;
-    the series keeps the last ``anos`` years; any remaining hole is filled with the previous close
-    and no open, high or low, so every week i is ``start + 7 * i``."""
+    With a registered anchor, later gaps and price breaks are reported and the start stays fixed.
+    Without an anchor, use the legacy trims to propose an initial start. Missing weeks carry the
+    previous close on the chart grid and are marked so the study can skip them."""
     notes: dict = {}
-    cols = {"Close": close, "Open": open_, "High": high, "Low": low, "Volume": volume}
-    parts = {}
-    for name, series in cols.items():
-        if series is None:
-            continue
-        s = pd.Series(series, dtype="float64").copy()
-        idx = pd.DatetimeIndex(s.index)
-        if idx.tz is not None:
-            idx = idx.tz_localize(None)
-        idx = idx.normalize()
-        monday = idx - pd.to_timedelta(idx.weekday, unit="D")
-        if name == "Close" and (monday != idx).any():
-            notes["relabelled"] = int((monday != idx).sum())
-        s.index = monday
-        parts[name] = s[~s.index.duplicated(keep="last")]
-    bars = pd.DataFrame(parts).sort_index()
-    bars = bars[bars["Close"].notna() & (bars["Close"] > 0)]
-    if bars.empty:
-        return None, notes
+    parts = {name: series.astype(float) for name, series in
+             {"Close": close, "Open": open_, "High": high, "Low": low, "Volume": volume}.items()
+             if series is not None}
+    # Align by original date before checking for Monday collisions. OHLC columns
+    # from a different feed (crypto highs/lows) do not create close observations.
+    bars = pd.DataFrame({name: series for name, series in parts.items() if series.index.equals(close.index)})
+    for name, series in parts.items():
+        if name not in bars:
+            mapped = series.set_axis(_week_labels(series.index))
+            bars[name] = mapped[~mapped.index.duplicated(keep=False)].reindex(_week_labels(bars.index)).to_numpy()
+    if not _local_dates(bars.index).is_monotonic_increasing:
+        notes["out_of_order"] = True
+    labels = _week_labels(bars.index)
+    notes["relabelled"] = int((_local_dates(bars.index) != labels).sum())
+    bars.index = labels
+    invalid = ~np.isfinite(bars["Close"]) | (bars["Close"] <= 0)
+    notes["invalid_close"] = int(invalid.sum())
+    duplicate = bars.index.duplicated(keep=False)
+    if duplicate.any():
+        collisions = bars.loc[duplicate].groupby(level=0).nunique(dropna=False)
+        conflicts = collisions.index[collisions.gt(1).any(axis=1)]
+        notes["duplicate_weeks"] = len(collisions)
+        notes["conflicting_weeks"] = len(conflicts)
+        bars = bars.loc[~bars.index.isin(conflicts) & ~bars.index.duplicated(keep="first")]
+    bars = bars.loc[np.isfinite(bars["Close"]) & (bars["Close"] > 0)].sort_index()
+    if anchor is not None:
+        start = pd.Timestamp(anchor)
+        bars = bars.loc[start:]
+        if bars.empty:
+            notes["anchor_unavailable"] = anchor
+            return None, notes
+        if bars.index[0] != start:
+            notes["anchor_shifted"] = anchor
     if len(bars) < min_points:
         return None, notes
 
@@ -7228,12 +7354,18 @@ def _dd_weekly_frame(close: pd.Series, key: str, setor: str, anos: int, min_poin
     long_holes = missing[missing > _MAX_FILLED_WEEKS]
     if not long_holes.empty:
         cut = long_holes.index[-1]
-        tail = bars.loc[cut:]
-        if len(tail) >= min_points:
-            notes["gap_trim"] = {"from": cut.strftime("%Y-%m-%d"), "weeks": int(long_holes.iloc[-1])}
-            bars = tail
+        gap = {"from": cut.strftime("%Y-%m-%d"), "weeks": int(long_holes.iloc[-1])}
+        if anchor is not None:
+            notes["long_gap"] = gap
+        elif len(bars.loc[cut:]) >= min_points:
+            notes["gap_trim"] = gap
+            bars = bars.loc[cut:]
 
-    if setor == "Brasil":
+    if setor == "Brasil" and anchor is not None:
+        breaks = _brazilian_adjustment_breaks(bars["Close"])
+        if not breaks.empty:
+            notes["new_break"] = breaks.index[-1].strftime("%Y-%m-%d")
+    elif setor == "Brasil":
         start = bars.index[0]
         trimmed = _trim_brazilian_adjustment_breaks(bars["Close"], key)
         if trimmed.index[0] != start:
@@ -7241,11 +7373,11 @@ def _dd_weekly_frame(close: pd.Series, key: str, setor: str, anos: int, min_poin
             bars = bars.loc[trimmed.index[0]:]
         if len(bars) < min_points:
             return None, notes
-    # Keep the last `anos` years (bounds the payload size).
-    cutoff = bars.index[-1] - pd.DateOffset(years=anos)
-    recent = bars[bars.index >= cutoff]
-    if len(recent) >= min_points:
-        bars = recent
+    if anchor is None:
+        cutoff = bars.index[-1] - pd.DateOffset(years=anos)
+        recent = bars[bars.index >= cutoff]
+        if len(recent) >= min_points:
+            bars = recent
 
     grid = pd.date_range(bars.index[0], bars.index[-1], freq="7D")
     original = bars.index
@@ -7266,7 +7398,8 @@ def _longest_frozen_run(close: pd.Series, filled: Optional[pd.Series] = None) ->
     values = close.to_numpy(dtype=float)
     same = values[1:] == values[:-1]
     if filled is not None:
-        same &= ~filled.to_numpy(dtype=bool)[1:]
+        synthetic = filled.to_numpy(dtype=bool)
+        same &= ~(synthetic[1:] | synthetic[:-1])
     best, best_start, run = 0, None, 0
     for i, flag in enumerate(same, start=1):
         run = run + 1 if flag else 0
@@ -7689,27 +7822,83 @@ def _cagr_span(value: float, title: str) -> str:
             f'{"+" if value > 0 else ""}{_format_percent(value)}</span>')
 
 
-def _dd_week_opens(bars: pd.DataFrame, market24: bool) -> list:
-    """Each week's tradable open for the Results' Close Below entries, or ``None``.
+def _in_price_range(price: pd.Series, high: pd.Series, low: pd.Series) -> pd.Series:
+    return (np.isfinite(price) & np.isfinite(high) & np.isfinite(low) & (price > 0) & (low > 0)
+            & (high >= low) & (price >= low * (1 - 1e-6)) & (price <= high * (1 + 1e-6)))
 
-    An open counts only when it is positive and inside the week's low-high range; otherwise the
-    browser buys at that week's close instead. In a market that trades around the clock (crypto,
-    the market-cap indices) the week opens where the previous week closed, so its open is the
-    previous close."""
-    close = bars["Close"].to_numpy(dtype=float)
+
+def _dd_daily_weeks(daily: pd.DataFrame, asset: dict) -> pd.DataFrame:
+    """First reported open and last close, with an offset from Monday for each session."""
+    daily = daily.set_axis(_local_dates(daily.index)).sort_index(kind="stable")
+    daily = daily.loc[~daily.index.duplicated(keep=False)].copy()
+    for day, factor in (asset.get("ratio_breaks") or {}).items():
+        price_columns = daily.columns.intersection(["Open", "High", "Low", "Close"])
+        daily.loc[daily.index < pd.Timestamp(day), price_columns] *= float(factor)
+    if asset.get("history_start"):
+        daily = daily.loc[pd.Timestamp(asset["history_start"]):]
+    days = daily.index
+    daily = daily.reindex(columns=["Open", "High", "Low", "Close"])
+    daily["Open"] = daily["Open"].where(_in_price_range(daily["Open"], daily["High"], daily["Low"]))
+    daily["Offset"] = days.weekday
+    daily.index = _week_labels(days)
+    first = daily.loc[~daily.index.duplicated(keep="first"), ["Open", "Offset"]]
+    actual = daily.loc[np.isfinite(daily["Close"]) & (daily["Close"] > 0)]
+    last = actual.loc[~actual.index.duplicated(keep="last"), ["Close", "Offset"]]
+    return first.rename(columns={"Offset": "OpenDay"}).join(last.rename(columns={"Offset": "CloseDay"}))
+
+
+def _dd_week_opens(bars: pd.DataFrame, market24: bool, *, index_only: bool = False,
+                   daily_weeks: Optional[pd.DataFrame] = None,
+                   last_sessions: Optional[dict] = None,
+                   weekly_open: bool = True, check_ohlc: bool = True) -> tuple[list, str, str, str, dict]:
+    """Weekly execution candidates, types, session offsets and OHLC diagnostics."""
+    prices = bars.reindex(columns=["Open", "High", "Low", "Close"])
+    close = prices["Close"]
+    observed = ~bars["Filled"]
+    open_ok = _in_price_range(prices["Open"], prices["High"], prices["Low"])
+    notes = {}
+    if check_ohlc:
+        close_ok = _in_price_range(close, prices["High"], prices["Low"])
+        comparable = observed & (prices[["High", "Low"]].notna().any(axis=1) | prices["Open"].notna())
+        invalid = comparable & (~close_ok | (prices["Open"].notna() & ~open_ok))
+        notes["ohlc_compared"] = int(comparable.sum())
+        notes["invalid_ohlc"] = int(invalid.sum())
+
+    close_day = pd.Series(float("nan"), index=bars.index)
+    if last_sessions:
+        offsets = {pd.Timestamp(week): (pd.Timestamp(session) - pd.Timestamp(week)).days
+                   for week, session in last_sessions.items()}
+        close_day = close_day.index.to_series().map(offsets)
+    day = pd.Series(float("nan"), index=bars.index)
+    kind = pd.Series("C", index=bars.index, dtype=object)
+    opening = pd.Series(float("nan"), index=bars.index)
     if market24:
-        return [None] + [_round_px(v) for v in close[:-1]]
-    if "Open" not in bars.columns:
-        return [None] * len(bars)
-    out = []
-    for o, h, lo in zip(bars["Open"].to_numpy(dtype=float),
-                        (bars["High"] if "High" in bars.columns else bars["Open"] * math.nan).to_numpy(dtype=float),
-                        (bars["Low"] if "Low" in bars.columns else bars["Open"] * math.nan).to_numpy(dtype=float)):
-        ok = math.isfinite(o) and o > 0
-        if ok and math.isfinite(h) and math.isfinite(lo):
-            ok = lo * (1 - 1e-6) <= o <= h * (1 + 1e-6)
-        out.append(_round_px(o) if ok else None)
-    return out
+        proxy = observed & observed.shift(1, fill_value=False)
+        opening.loc[proxy] = close.shift(1).loc[proxy]
+        kind.loc[proxy] = "P"
+    else:
+        if weekly_open:
+            opening = prices["Open"].where(open_ok)
+            kind.loc[opening.notna()] = "W"
+        if daily_weeks is not None:
+            daily = daily_weeks.reindex(bars.index)
+            comparable = observed & daily["Close"].notna()
+            same_basis = comparable & ((daily["Close"] / close - 1).abs() <= 0.001)
+            preferred = same_basis & daily["Open"].notna()
+            notes["daily_compared"] = int(comparable.sum())
+            notes["daily_basis_mismatch"] = int((comparable & ~same_basis).sum())
+            close_day.loc[same_basis] = daily.loc[same_basis, "CloseDay"]
+            opening.loc[preferred] = daily.loc[preferred, "Open"]
+            day.loc[preferred] = daily.loc[preferred, "OpenDay"]
+            kind.loc[preferred] = "I" if index_only else "O"
+    kind.loc[~observed] = "-"
+    opening = opening.where(observed)
+
+    def offsets(values: pd.Series) -> str:
+        return "".join(str(int(v)) if pd.notna(v) and 0 <= v <= 6 else "-" for v in values.where(observed))
+
+    return ([_round_px(v) if pd.notna(v) else None for v in opening], "".join(kind),
+            offsets(day), offsets(close_day), notes)
 
 
 def _complete_weeks(index: pd.DatetimeIndex, market24: bool, today: Optional[date] = None) -> int:
@@ -7728,15 +7917,62 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
     out = []
     if data_issue:
         out.append({"code": "SCALE_BREAK", "level": "critical", "text": str(data_issue)})
+    for code, field, message in (
+        ("INVALID_CLOSE", "invalid_close", "invalid closing price(s) excluded"),
+        ("DUPLICATE_WEEK", "duplicate_weeks", "week(s) had duplicate bars"),
+        ("CONFLICTING_WEEK", "conflicting_weeks", "week(s) excluded because source bars disagree"),
+    ):
+        if notes.get(field):
+            out.append({"code": code, "level": "warn", "text": f"{notes[field]} {message}."})
+    for code, field, denominator, message in (
+        ("INVALID_OHLC", "invalid_ohlc", "ohlc_compared", "had a missing or inconsistent weekly OHLC range"),
+        ("DAILY_BASIS_MISMATCH", "daily_basis_mismatch", "daily_compared",
+         "had a last daily close more than 0.1% away from the weekly close. Weekly execution fallback applies"),
+    ):
+        count, compared = notes.get(field, 0), notes.get(denominator, 0)
+        if count:
+            review = count >= _DD_REVIEW_MIN_WEEKS and count >= compared * _DD_REVIEW_FRACTION
+            out.append({"code": code, "level": "warn" if review else "info",
+                        "text": f"{count} of {compared} compared weeks {message}."})
+    if notes.get("anchor_provisional"):
+        out.append({"code": "ANCHOR_REQUIRED", "level": "warn",
+                    "text": f"Provisional start {bars.index[0]:%Y-%m-%d}. Register a reviewed historical anchor."})
+    if notes.get("anchor_shifted"):
+        out.append({"code": "ANCHOR_SHIFTED", "level": "warn",
+                    "text": f"The registered anchor {notes['anchor_shifted']} has no valid quote. "
+                            f"This run starts at the next observed week, {bars.index[0]:%Y-%m-%d}."})
+    if notes.get("out_of_order"):
+        out.append({"code": "UNSORTED_WEEK", "level": "warn", "text": "Source weeks arrived out of order."})
+    if notes.get("weekly_alignment_fallback"):
+        out.append({"code": "WEEKLY_ALIGNMENT_FALLBACK", "level": "warn",
+                    "text": "Daily history unavailable after retries. Yahoo weekly bars are mapped to Monday labels. "
+                            "Their trading interval may differ from the normal daily reconstruction."})
+    elif notes.get("daily_unavailable"):
+        out.append({"code": "DAILY_UNAVAILABLE", "level": "warn",
+                    "text": "Daily history unavailable after retries. Weekly execution prices used where available."})
     run, start = _longest_frozen_run(bars["Close"], bars.get("Filled"))
     if run >= _FROZEN_WEEKS:
         out.append({"code": "FROZEN_PRICES", "level": "critical",
                     "text": f"The close stays unchanged for {run} weeks after {start.strftime('%d %b %Y')}: stale quotes, "
                             "not traded prices. Worst drawdown, percentiles, entries and CAGR are distorted."})
+    if "Volume" in bars:
+        zero = bars["Close"].where(bars["Volume"].eq(0) & ~bars["Filled"])
+        zero_run, zero_start = _longest_frozen_run(zero)
+        if zero_run + 1 >= _ZERO_VOLUME_FROZEN_WEEKS:
+            out.append({"code": "FROZEN_ZERO_VOLUME", "level": "warn",
+                        "text": f"{zero_run + 1} weeks of identical closes and zero reported volume from {zero_start:%d %b %Y}."})
     if notes.get("gap_trim"):
         g = notes["gap_trim"]
+        trim_start = pd.Timestamp(g["from"]).strftime("%d %b %Y")
         out.append({"code": "GAP_TRIM", "level": "info",
-                    "text": f"History starts {pd.Timestamp(g['from']).strftime('%d %b %Y')}, after {g['weeks']} missing weeks."})
+                    "text": f"The initial gap trim starts {trim_start}, after {g['weeks']} missing weeks."})
+    if notes.get("long_gap"):
+        gap = notes["long_gap"]
+        out.append({"code": "LONG_GAP", "level": "warn",
+                    "text": f"{gap['weeks']} missing weeks before {gap['from']}. The registered start is retained."})
+    if notes.get("new_break"):
+        out.append({"code": "ANCHOR_REVIEW", "level": "critical",
+                    "text": f"Possible price scale break in the week of {notes['new_break']}. Review the historical anchor."})
     if notes.get("filled"):
         out.append({"code": "WEEKS_FILLED", "level": "info",
                     "text": f"{notes['filled']} missing week(s) carry the previous close."})
@@ -7760,7 +7996,9 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     market24: bool = False,
                     data_issue: Optional[str] = None,
                     notes: Optional[dict] = None,
-                    today: Optional[date] = None) -> Optional[dict]:
+                    today: Optional[date] = None,
+                    *, anchor: Optional[str] = None, daily_weeks: Optional[pd.DataFrame] = None,
+                    weekly_open: bool = True, missing: Optional[dict] = None) -> Optional[dict]:
     """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
@@ -7768,13 +8006,27 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     sit on a regular grid of Monday weeks (see ``_dd_weekly_frame``)."""
     price_as_of = close.attrs.get("price_as_of")
     bars, frame_notes = _dd_weekly_frame(close, key, setor, anos, min_points,
-                                         high=high, low=low, open_=open_, volume=volume)
+                                         high=high, low=low, open_=open_, volume=volume, anchor=anchor)
     frame_notes.update(notes or {})
     if bars is None:
+        if missing is not None:
+            if frame_notes.get("anchor_unavailable"):
+                missing[key] = ("ANCHOR_UNAVAILABLE", f"Registered anchor {anchor} has no valid closing price.")
+            elif anchor is not None:
+                missing[key] = ("ANCHOR_INSUFFICIENT_HISTORY",
+                                f"Fewer than {min_points} usable weekly closes at or after the registered anchor {anchor}.")
+            else:
+                missing[key] = ("SHORT_HISTORY", f"Fewer than {min_points} usable weekly closes.")
         return None
+    opens, fill_types, open_days, close_days, execution_notes = _dd_week_opens(
+        bars, market24, index_only=setor == "Indices", daily_weeks=daily_weeks,
+        last_sessions=close.attrs.get("last_session"), weekly_open=weekly_open,
+        check_ohlc=not fonte.startswith("CoinMetrics"),
+    )
+    frame_notes.update(execution_notes)
     close = bars["Close"]
-    high = bars["High"] if "High" in bars.columns else None
-    low = bars["Low"] if "Low" in bars.columns else None
+    high = bars["High"].where(np.isfinite(bars["High"])) if "High" in bars.columns else None
+    low = bars["Low"].where(np.isfinite(bars["Low"])) if "Low" in bars.columns else None
     adjustment = "Native close" if fonte.startswith(("CoinMetrics", "CoinMarketCap")) else "Auto-adjusted close"
     if frame_notes.get("break_trim"):
         adjustment = "Auto-adjusted + break trim"
@@ -7791,7 +8043,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     cagr = (float(close.iloc[-1]) / float(close.iloc[0])) ** (1.0 / years) - 1.0
     as_of = pd.Timestamp(close.index[-1])
 
-    return {
+    entry = {
         "name": name,
         "tk": key,
         "moeda": _dd_currency(setor, key),
@@ -7802,11 +8054,12 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "as_of": as_of.strftime("%Y-%m-%d"),
         "price_as_of": price_as_of,
         "bars": int(len(close)),
-        "requested_years": int(anos),
         "adjustment": adjustment,
         "p": [_round_px(v) for v in close.values],
-        # the Results' Close Below fill: each week's open (None: buy at that week's close)
-        "o": _dd_week_opens(bars, market24),
+        # One character per grid week. Session offsets 0–6 are days from Monday; '-' is unknown.
+        "obs": "".join("0" if v else "1" for v in bars["Filled"]),
+        "o": opens,
+        "ot": fill_types,
         # weeks closed by this run; the Results leave the week in progress out
         "nc": _complete_weeks(bars.index, market24, today),
         "dq": _dd_quality(bars, frame_notes, data_issue),
@@ -7826,6 +8079,11 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
             "c10": _window_cagr(close, 10),
         },
     }
+    if any(c != "-" for c in open_days):
+        entry["od"] = open_days
+    if any(c != "-" for c in close_days):
+        entry["sd"] = close_days
+    return entry
 
 
 def _splice_live_price(close: pd.Series, live_price: float) -> pd.Series:
@@ -7844,19 +8102,59 @@ def _splice_live_price(close: pd.Series, live_price: float) -> pd.Series:
     out.loc[week] = float(live_price)
     out = out.sort_index()
     out.attrs = dict(close.attrs)
+    out.attrs["last_session"] = {k: v for k, v in close.attrs.get("last_session", {}).items() if k != week}
     out.attrs["price_as_of"] = now.isoformat(timespec="minutes") + "Z"
     return out
 
 
-def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) -> Dict[str, dict]:
-    """Bulk-download long weekly history for every asset and build the drawdown payload.
+def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
+    remaining = list(dict.fromkeys(symbols))
+    data = {}
+    started = perf_counter()
+    requests = 0
+    for attempt in range(3):
+        if not remaining:
+            break
+        if attempt:
+            sleep(attempt * 5)
+        requests += len(remaining)
+        batch = _download_batch(remaining, interval="1d", period="max", retries=1, timeout=12)
+        # Volume and OHLC availability are checked separately. A usable close is required.
+        valid = {symbol: frame for symbol, frame in batch.items()
+                 if (np.isfinite(frame["Close"]) & (frame["Close"] > 0)).any()}
+        data.update(valid)
+        remaining = [symbol for symbol in remaining if symbol not in valid]
+    print(f"  [dd-timing] Yahoo daily: {perf_counter() - started:.2f}s; "
+          f"{len(data)}/{len(set(symbols))} symbols; {requests} ticker attempts; {len(remaining)} unavailable")
+    return data
+
+
+def _load_dd_anchors() -> tuple[dict[str, str], set[str], dict[str, dict]]:
+    manifest = json.loads(DD_ANCHORS_FILE.read_text(encoding="utf-8"))
+    anchors = manifest["anchors"]
+    for ticker, start in anchors.items():
+        if date.fromisoformat(start).weekday() != 0:
+            raise ValueError(f"Drawdown anchor for {ticker} must be a Monday: {start}")
+    rebuilt = set(manifest["weekly_from_daily"])
+    trims = {ticker: {"break_trim": True} for ticker in manifest["initial_break_trims"]}
+    for ticker, weeks in manifest["initial_gap_trims"].items():
+        trims.setdefault(ticker, {})["gap_trim"] = {"from": anchors[ticker], "weeks": weeks}
+    if not (rebuilt | trims.keys()) <= anchors.keys():
+        raise ValueError("Daily reconstruction and initial trims require a registered drawdown anchor")
+    return anchors, rebuilt, trims
+
+
+def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, *,
+                        missing: Optional[dict] = None, today: Optional[date] = None) -> Dict[str, dict]:
+    """Download the inputs for the single anchored history used by the dashboard.
 
     Returns a dict keyed by the normalized ticker (matching ``df['Ticker']``).
-    Uses one batched download (a few HTTP calls) instead of one request per
-    asset, with a single-fetch fallback for any symbol the batch misses. Only
-    the price series + precomputed stats are stored; the browser derives the ATH
-    (cummax) and drawdown curve from the prices to keep the payload small.
+    Assets without an anchor use the old lookback provisionally. Data Quality
+    reports provisional starts and any unavailable registered starting week.
     """
+    started = perf_counter()
+    anchors, weekly_from_daily, initial_trims = _load_dd_anchors()
+    missing = missing if missing is not None else {}
     # (normalized_key, setor, yahoo_symbol, name, rolling_5y_drawdown,
     # buy_threshold, monthly_cap) for
     # each asset row. The rolling value is calculated with the RSI snapshot
@@ -7867,12 +8165,12 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
         setor = str(r.get("Setor", ""))
         yahoo_symbol = str(r.get("Yahoo_Ticker") or _yahoo_symbol(key, setor))
         raw_dd_5y = r.get("Drawdown_Pct")
-        dd_5y = None if raw_dd_5y is None or pd.isna(raw_dd_5y) else float(raw_dd_5y)
+        dd_5y = None if raw_dd_5y is None or not math.isfinite(float(raw_dd_5y)) else float(raw_dd_5y)
         raw_mcap = r.get("Buy_Mensal")
         monthly_cap = None if raw_mcap is None or pd.isna(raw_mcap) else int(raw_mcap)
         raw_live = r.get("Weekly_Close")
         live_price = (
-            None if raw_live is None or pd.isna(raw_live) or float(raw_live) <= 0
+            None if raw_live is None or not math.isfinite(float(raw_live)) or float(raw_live) <= 0
             else float(raw_live)
         )
         specs.append((
@@ -7888,13 +8186,16 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
     rebuilt = {str(a["ticker"]) for a in assets if a.get("rebuild_adjusted")}
     # Assets with ratio_breaks / history_start get their Yahoo bars rescaled or
     # cut before the drawdown (and the backtest built on it) is computed.
-    fixed = {str(a["ticker"]): a for a in assets if a.get("ratio_breaks") or a.get("history_start")}
+    config = {str(a["ticker"]): a for a in assets}
+    fixed = {sym: a for sym, a in config.items() if a.get("ratio_breaks") or a.get("history_start")}
     # Market-cap indices (TOTAL2/TOTAL3) are not on Yahoo; see cmc_global_history.
     cmc = {str(a["ticker"]): str(a["cmc_global"]) for a in assets if a.get("cmc_global")}
     # Known data problems (investigated by hand) are flagged in the Drawdown Map and Data Quality.
     issues = {str(a["ticker"]): str(a["data_issue"]) for a in assets if a.get("data_issue")}
     batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt and s[2] not in cmc],
                             interval="1wk", period="max")
+    daily_batch = _download_dd_daily([sym for _, setor, sym, *_ in specs
+                                      if setor != "Cripto" and sym not in rebuilt and sym not in cmc])
 
     data: Dict[str, dict] = {}
     total = len(specs)
@@ -7907,10 +8208,15 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
             low = None
             open_ = None
             volume = None
-            notes = {}
+            notes = dict(initial_trims.get(key, {}))
+            if key not in anchors:
+                notes["anchor_provisional"] = True
+            daily_weeks = None
+            weekly_open = True
             if sym in cmc:
                 history = cmc_global_history(cmc[sym])["1wk"]
                 close = history["Close"]
+                close.attrs.update(history.attrs)
                 high = history["High"]
                 low = history["Low"]
                 fonte = cmc_global_source()
@@ -7939,14 +8245,17 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                         high = yahoo_sub.get("High")
                         low = yahoo_sub.get("Low")
                     else:
-                        history = yf.Ticker(sym).history(period="max", interval="1wk")
+                        history = yf.Ticker(sym).history(period="max", interval="1wk", auto_adjust=True)
                         close = history["Close"]
                         high = history.get("High")
                         low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
             elif sym in rebuilt:
-                history = rebuilt_adjusted_history(sym, period="max")["1wk"]
+                histories = rebuilt_adjusted_history(sym, period="max", daily_attempts=3)
+                history = histories["1wk"]
+                daily_weeks = _dd_daily_weeks(histories["1d"], config[sym])
+                weekly_open = False
                 close = history["Close"]
                 high = history["High"]
                 low = history["Low"]
@@ -7954,19 +8263,27 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 volume = history["Volume"]
             else:
                 sub = batch.get(sym)
+                daily = daily_batch.get(sym)
                 if sub is None or "Close" not in sub.columns:
                     # Missing from the batch -> single-ticker retry.
-                    sub = yf.Ticker(sym).history(period="max", interval="1wk")
+                    sub = yf.Ticker(sym).history(period="max", interval="1wk", auto_adjust=True)
                     fonte = "Yahoo fallback"
                     fallbacks += 1
-                sub = sub.dropna(subset=["Close"])
-                labels = pd.DatetimeIndex(sub.index)
-                if labels.tz is not None:
-                    labels = labels.tz_localize(None)
-                if (labels.weekday != 0).any():
+                labels = _local_dates(sub.index[sub["Close"].notna()])
+                if key in weekly_from_daily or (key not in anchors and (labels.weekday != 0).any()):
                     # Weeks that start on another weekday: rebuild Monday weeks from the daily bars.
-                    sub = _weekly_bars_from_daily(sym)
-                    notes["daily_rebuilt"] = True
+                    if daily is None:
+                        fonte = "Yahoo weekly fallback"
+                        notes["weekly_alignment_fallback"] = True
+                        weekly_open = not (labels.weekday != 0).any()
+                    else:
+                        sub = _weekly_bars_from_daily(daily)
+                        notes["daily_rebuilt"] = True
+                        weekly_open = False
+                if daily is not None:
+                    daily_weeks = _dd_daily_weeks(daily, config.get(sym, {}))
+                else:
+                    notes["daily_unavailable"] = True
                 close = sub["Close"]
                 high = sub.get("High")
                 low = sub.get("Low")
@@ -7974,17 +8291,21 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
                 volume = sub.get("Volume")
             if sym in fixed:
                 bars = {"Open": open_, "Close": close, "High": high, "Low": low, "Volume": volume}
-                frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym])
+                frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym],
+                                          monday_weeks=True)
+                close_attrs = close.attrs
                 close, high, low = frame["Close"], frame.get("High"), frame.get("Low")
+                close.attrs.update(close_attrs)
                 open_, volume = frame.get("Open"), frame.get("Volume")
 
             entry = _build_dd_entry(
                 close, key, name, setor, anos, min_points, fonte, buy_threshold,
                 high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
                 market24=setor == "Cripto" or sym in cmc, data_issue=issues.get(sym), notes=notes,
+                today=today, anchor=anchors.get(key), daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
             )
             if entry is None:
-                print(f"  [skip] {sym}: histórico curto")
+                print(f"  [skip] {sym}: {missing[key][1]}")
                 continue
             if setor == "Cripto" and fonte == "CoinMetrics" and high is not None:
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
@@ -8006,9 +8327,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40) 
             print(f"  [ok] ({pos}/{total}) {sym}: {len(entry['p'])} pts ({fonte})")
         except Exception as exc:
             print(f"  [WARN] drawdown {sym}: {exc}")
+            missing[key] = ("DD_SOURCE_ERROR", "Historical prices could not be prepared from the available source.")
 
     if fallbacks:
         print(f"  [batch] drawdown: {fallbacks} via single-fetch fallback")
+    print(f"  [dd-timing] drawdown history: {perf_counter() - started:.2f}s")
     return data
 
 
@@ -8997,10 +9320,35 @@ def _configured_ticker(asset: dict) -> str:
     return ticker
 
 
-def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
+def _dd_week_diagnostics(entry: dict, today: date) -> tuple[str, bool, str]:
+    """Latest observed week, absolute staleness, and execution candidates by week."""
+    obs = entry.get("obs", "1" * len(entry["p"]))
+    start = date.fromisoformat(entry["start"])
+    last = obs.rfind("1")
+    complete = entry.get("nc", len(obs))
+    last_complete = obs.rfind("1", 0, complete)
+    cutoff = today - timedelta(days=7 if entry["grupo"] == "Cripto" else 5)
+    expected = cutoff - timedelta(days=cutoff.weekday())
+    closed_week = start + timedelta(weeks=last_complete)
+    stale = last_complete < 0 or (expected - closed_week).days >= 14
+    week_label = start + timedelta(weeks=last)
+    offsets = entry.get("sd", "")
+    day = offsets[last:last + 1]
+    displayed = (week_label + timedelta(days=int(day))).isoformat() if day.isdigit() else f"Week of {week_label}"
+    types = entry.get("ot", "")[:complete]
+    weekly, closing = types.count("W"), types.count("C")
+    counts = (f"Observed open {types.count('O')} · Fallback {weekly + closing} "
+              f"({weekly} weekly open, {closing} close) · Proxy {types.count('P') + types.count('I')}")
+    return displayed, stale, counts
+
+
+def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None = None,
+                         today: date | None = None) -> str:
     """Build a per-asset, evidence-based data diagnostic for this exact run."""
     configured = [(_configured_ticker(asset), asset) for asset in assets]
     rendered = {str(row["Ticker"]): row for _, row in df.iterrows()}
+    today = today or datetime.now(timezone.utc).date()
+    missing = missing or {}
 
     as_of_dates = []
     for entry in dd_data.values():
@@ -9017,13 +9365,17 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
         alerts = []
         severity = "ok"
         status = "Ready"
+        quality_text = ""
+        execution_counts = "—"
 
         if row is None:
             alerts.append("MISSING_ASSET")
             severity, status = "error", "Missing"
         elif entry is None:
             alerts.append("MISSING_DD_HISTORY")
-            severity, status = "warn", "Review"
+            if ticker in missing:
+                alerts.append(missing[ticker][0])
+            severity, status = ("info", "Limited") if "SHORT_HISTORY" in alerts else ("warn", "Review")
         else:
             source = str(entry.get("fonte", "Yahoo"))
             if "fallback" in source.lower():
@@ -9031,19 +9383,24 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             if float(entry.get("years", 0.0) or 0.0) < 5.0:
                 alerts.append("SHORT_HISTORY")
             try:
-                asset_as_of = date.fromisoformat(str(entry.get("as_of", "")))
-                if reference_date and (reference_date - asset_as_of).days > 14:
+                as_of_text, stale, execution_counts = _dd_week_diagnostics(entry, today)
+                if stale:
                     alerts.append("STALE_DATA")
             except ValueError:
                 alerts.append("AS_OF_UNAVAILABLE")
+                as_of_text = "—"
             # Drawdown-history notes: critical ones distort the percentiles and the Results.
             quality = entry.get("dq") or []
             alerts.extend(item["code"] for item in quality)
             critical = [item["text"] for item in quality if item.get("level") == "critical"]
+            warnings = [item["text"] for item in quality if item.get("level") == "warn"]
+            visible_info = [item["text"] for item in quality if item.get("level") == "info" and
+                            item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC"}]
+            quality_text = " ".join(warnings + visible_info)
 
             if critical:
                 severity, status = "warn", "Critical data"
-            elif "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
+            elif warnings or "STALE_DATA" in alerts or "AS_OF_UNAVAILABLE" in alerts:
                 severity, status = "warn", "Review"
             elif "FALLBACK_USED" in alerts:
                 severity, status = "info", "Fallback"
@@ -9062,11 +9419,10 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             as_of_text = "—"
             bars_text = "—"
             adjustment = "—"
-            impact = "RSI remains usable; historical risk metrics are unavailable."
+            impact = missing[ticker][1] if ticker in missing else "RSI remains usable; historical risk metrics are unavailable."
         else:
             dd_source = str(entry.get("fonte", "Yahoo"))
             source_text = f"{rsi_source} RSI / {dd_source} DD"
-            as_of_text = str(entry.get("as_of") or "—")
             bars = int(entry.get("bars", len(entry.get("p", []))) or 0)
             years = float(entry.get("years", 0.0) or 0.0)
             bars_text = f"{bars} weekly / {years:.1f}y"
@@ -9094,6 +9450,8 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             "adjustment": adjustment,
             "alerts": alerts,
             "impact": impact,
+            "quality_text": quality_text,
+            "execution_counts": execution_counts,
         })
 
     severity_order = {"error": 0, "warn": 1, "info": 2, "ok": 3}
@@ -9129,7 +9487,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
         f", except {' and '.join(sorted(CMC_GLOBAL_TICKERS))}, built from CoinMarketCap and CoinMetrics"
         if CMC_GLOBAL_TICKERS else ""
     )
-    latest_label = reference_date.isoformat() if reference_date else "unavailable"
+    latest_label = f"Week of {reference_date}" if reference_date else "unavailable"
 
     table_rows = []
     for item in diagnostics:
@@ -9149,7 +9507,8 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
             <td><code>{escape(item["as_of"])}</code></td>
             <td>{escape(item["bars"])}</td>
             <td>{escape(item["adjustment"])}</td>
-            <td><code>{escape(alert_text)}</code></td>
+            <td>{escape(item["execution_counts"])}</td>
+            <td><code>{escape(alert_text)}</code><div class="dq-muted">{escape(item["quality_text"])}</div></td>
             <td class="dq-muted">{escape(item["impact"])}</td>
             <td>{action}</td>
           </tr>''')
@@ -9196,7 +9555,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict) -> str:
     </div>
     <div class="dq-table-wrap">
       <table class="dq-table">
-        <thead><tr><th>Asset</th><th>Status</th><th>Source / Series</th><th>As of</th><th>Bars / Horizon</th><th>Adjustment</th><th>Alerts</th><th>Decision impact</th><th></th></tr></thead>
+        <thead><tr><th>Asset</th><th>Status</th><th>Source / Series</th><th>Last observed</th><th>Bars / Horizon</th><th>Adjustment</th><th>Execution by completed week</th><th>Alerts</th><th>Decision impact</th><th></th></tr></thead>
         <tbody>{''.join(table_rows)}</tbody>
       </table>
     </div>
@@ -9309,11 +9668,28 @@ MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff")
                  ("Liquidity", 1, "#75cede"))
 
 
+def _serialize_dd_entries(dd_data: dict, missing: dict) -> tuple[dict, str]:
+    """Keep malformed histories out of both the payload and the matrix's historical columns."""
+    accepted = {}
+    encoded = []
+    for ticker, entry in dd_data.items():
+        try:
+            value = json.dumps(entry, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        except (ValueError, TypeError, OverflowError):
+            missing[ticker] = ("INVALID_DD_PAYLOAD", "Historical data contains a non-finite or invalid value. "
+                               "The RSI snapshot is still available.")
+            continue
+        accepted[ticker] = entry
+        encoded.append(json.dumps(ticker, ensure_ascii=False) + ":" + value)
+    return accepted, "{" + ",".join(encoded) + "}"
+
+
 def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
-                  signal_history: list | None = None) -> str:
-    dd_data = dd_data or {}
-    dd_data_json = json.dumps(dd_data, separators=(",", ":"), ensure_ascii=False)
+                  signal_history: list | None = None, dd_missing: dict | None = None,
+                  today: date | None = None) -> str:
+    dd_missing = dict(dd_missing or {})
+    dd_data, dd_data_json = _serialize_dd_entries(dd_data or {}, dd_missing)
     sector_radar_html = _build_sector_radar(df) if with_sectors else ""
     now = sao_paulo_now().strftime("%d/%m/%Y %H:%M BRT")
     counts = df["Signal"].value_counts().to_dict()
@@ -9327,7 +9703,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     snap_day, snap_hm = now[:5], now[11:16]
 
     executive_rankings = _build_executive_rankings(df)
-    data_contract_html = _build_data_contract(df, dd_data)
+    data_contract_html = _build_data_contract(df, dd_data, dd_missing, today)
     zone_filter_html = _build_zone_filter(df, dd_data)
     cagr_filter_html = _build_cagr_filter(df, dd_data)
     setup_filter_html = _build_setup_filter(df, dd_data)
@@ -9388,7 +9764,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                 <th class="th-c">Backtest</th>
                 <th class="th-sort th-r" data-col="10" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
                 <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
-                <th class="th-sort th-r" data-col="12" title="Annualized growth over the full history, up to 30 years. Hover over a value for the start date.">CAGR Hist</th>
+                <th class="th-sort th-r" data-col="12" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
                 <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
                 <th>Signal</th>
                 <th class="th-sort th-c" data-col="15">Volume</th>
@@ -9675,6 +10051,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 # MAIN
 # ==============================================================
 def main():
+    started = perf_counter()
     print("=" * 60)
     print("  FINANCIAL MONITOR RESEARCH — Dashboard Generator")
     print("=" * 60)
@@ -9695,13 +10072,16 @@ def main():
         print("  [info] History files not persisted locally (set FM_PERSIST_HISTORY=1 to write).")
 
     print("[2/3] Building drawdown history (long weekly series)...")
-    dd_data = build_drawdown_data(df)
+    dd_missing = {}
+    dd_today = datetime.now(timezone.utc).date()
+    dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today)
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
 
     print("[3/3] Generating dashboard HTML...")
-    html = generate_html(df, deltas, dd_data, signal_history=signal_history)
+    html = generate_html(df, deltas, dd_data, signal_history=signal_history, dd_missing=dd_missing, today=dd_today)
     OUTPUT_FILE.write_text(html, encoding="utf-8")
     print(f"  [OK] Saved to: {OUTPUT_FILE}")
+    print(f"  [dd-timing] total generation: {perf_counter() - started:.2f}s; HTML: {OUTPUT_FILE.stat().st_size} bytes")
     print(f"\n  Open in browser: file:///{OUTPUT_FILE.as_posix()}")
     print("=" * 60)
 
