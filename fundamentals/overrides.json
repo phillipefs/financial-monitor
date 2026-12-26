@@ -1,0 +1,248 @@
+{
+ "version": "1.0",
+ "frozen_on": "2026-12-26",
+ "note": "Declared ex ante, before any score was computed. Model assignment follows the business model; no entry is tuned to an expected rating. no_cogs lists are frozen from the income-statement format (expenses by nature, or CVM account 3.02 reported as zero in most years), never inferred at scoring time from missing data.",
+ "tickers": {
+  "SMH": {
+   "model": "na",
+   "na_reason": "ETF (not a company)"
+  },
+  "BTLG11.SA": {
+   "model": "na",
+   "na_reason": "Real estate fund (FII): no model in v1"
+  },
+  "KNRI11.SA": {
+   "model": "na",
+   "na_reason": "Real estate fund (FII): no model in v1"
+  },
+  "HGLG11.SA": {
+   "model": "na",
+   "na_reason": "Real estate fund (FII): no model in v1"
+  },
+  "XPML11.SA": {
+   "model": "na",
+   "na_reason": "Real estate fund (FII): no model in v1"
+  },
+  "BRK-B": {
+   "model": "na",
+   "na_reason": "Conglomerate (insurance, railroad, energy); net income includes equity mark-to-market (ASU 2016-01): no model in v1"
+  },
+  "MSTR": {
+   "model": "na",
+   "na_reason": "Leveraged bitcoin treasury vehicle; net income follows the BTC price (ASU 2023-08): no model in v1"
+  },
+  "JPM": {
+   "model": "bank"
+  },
+  "AXP": {
+   "model": "bank"
+  },
+  "NU": {
+   "model": "bank",
+   "ifdata_name": "NU FINANCEIRA",
+   "identity_note": "Capital from the Brazilian prudential conglomerate (BCB IF.data), as planned; Brazil is the bulk of Nu Holdings' balance sheet"
+  },
+  "ITUB4.SA": {
+   "model": "bank"
+  },
+  "BBAS3.SA": {
+   "model": "bank"
+  },
+  "BBDC4.SA": {
+   "model": "bank"
+  },
+  "SANB11.SA": {
+   "model": "bank"
+  },
+  "BPAC11.SA": {
+   "model": "bank",
+   "cnpj": "30.306.294/0001-45",
+   "identity_note": "Units of Banco BTG Pactual S.A. (CNPJ from CVM registry; ticker absent from the FCA securities file)"
+  },
+  "BRBI11.SA": {
+   "model": "bank"
+  },
+  "BRSR6.SA": {
+   "model": "bank"
+  },
+  "BMEB4.SA": {
+   "model": "bank"
+  },
+  "BEES3.SA": {
+   "model": "bank"
+  },
+  "BGIP4.SA": {
+   "model": "bank"
+  },
+  "BAZA3.SA": {
+   "model": "bank"
+  },
+  "BMGB4.SA": {
+   "model": "bank"
+  },
+  "ABCB4.SA": {
+   "model": "bank"
+  },
+  "CB": {
+   "model": "insurer"
+  },
+  "PGR": {
+   "model": "insurer"
+  },
+  "PSSA3.SA": {
+   "model": "insurer",
+   "variant": "br_no_underwriting"
+  },
+  "BBSE3.SA": {
+   "model": "insurance_holding"
+  },
+  "CXSE3.SA": {
+   "model": "insurance_holding"
+  },
+  "ITSA4.SA": {
+   "model": "holding_lookthrough",
+   "lookthrough": "ITUB4.SA",
+   "lookthrough_evidence": "declared: Itausa's stake in Itau Unibanco is its dominant investment (not machine-verified from structured data)"
+  },
+  "BRAP4.SA": {
+   "model": "holding_lookthrough",
+   "lookthrough": "VALE3.SA",
+   "lookthrough_evidence": "declared: Bradespar's only material investment is Vale (not machine-verified from structured data)"
+  },
+  "V": {
+   "model": "general"
+  },
+  "MA": {
+   "model": "general"
+  },
+  "SPGI": {
+   "model": "general"
+  },
+  "MCO": {
+   "model": "general"
+  },
+  "MSCI": {
+   "model": "general"
+  },
+  "CME": {
+   "model": "general"
+  },
+  "BLK": {
+   "model": "general",
+   "predecessor_ciks": [
+    1364742
+   ],
+   "identity_note": "BlackRock re-registered as a new holding company (new CIK) in 2024; earlier fiscal years from the predecessor CIK"
+  },
+  "IBKR": {
+   "model": "general"
+  },
+  "HOOD": {
+   "model": "general"
+  },
+  "COIN": {
+   "model": "general"
+  },
+  "CRCL": {
+   "model": "general"
+  },
+  "B3SA3.SA": {
+   "model": "general"
+  },
+  "MULT3.SA": {
+   "model": "utility",
+   "variant": "real_assets"
+  },
+  "IGTI11.SA": {
+   "model": "utility",
+   "variant": "real_assets"
+  },
+  "MOTV3.SA": {
+   "model": "utility",
+   "variant": "concession"
+  },
+  "CYRE3.SA": {
+   "cyclical": true
+  },
+  "CURY3.SA": {
+   "cyclical": true
+  },
+  "DIRR3.SA": {
+   "cyclical": true
+  },
+  "EZTC3.SA": {
+   "cyclical": true
+  },
+  "MU": {
+   "cyclical": true
+  },
+  "SNDK": {
+   "cyclical": true
+  },
+  "JBSS32.SA": {
+   "cnpj": "02.916.265/0001-60",
+   "identity_note": "BDR of JBS N.V. since 06/2025; CVM history of JBS S.A. used (stitched identity)"
+  },
+  "ISAE3.SA": {
+   "share_class_group": "ISAE"
+  },
+  "ISAE4.SA": {
+   "share_class_group": "ISAE"
+  },
+  "ENGI11.SA": {
+   "share_class_group": "ENGI"
+  },
+  "ENGI4.SA": {
+   "share_class_group": "ENGI"
+  },
+  "KLBN11.SA": {
+   "share_class_group": "KLBN"
+  },
+  "KLBN4.SA": {
+   "share_class_group": "KLBN"
+  },
+  "SAPR11.SA": {
+   "share_class_group": "SAPR"
+  },
+  "SAPR4.SA": {
+   "share_class_group": "SAPR"
+  },
+  "EQPA3.SA": {
+   "cnpj": "04.895.728/0001-80",
+   "identity_note": "Equatorial Para (CNPJ from CVM registry; ticker absent from the FCA securities file)"
+  },
+  "XOM": {
+   "predecessor_ciks": [
+    34088
+   ],
+   "identity_note": "Exxon Mobil moved to a new holding-company registrant (new CIK) in 2026; history from the predecessor CIK 34088"
+  }
+ },
+ "no_cogs": {
+  "rule": "Frozen 2026-12-26 before any score: GP/A is inapplicable when no standard-taxonomy cost-of-revenue concept (SEC) or a zero CVM account 3.02 is reported in most of the last 10 fiscal years. Known limitation: TM, CDNS, INTU, TMO and ORCL report cost of revenue only under company-specific tags.",
+  "tickers": [
+   "BKNG",
+   "BLK",
+   "CDNS",
+   "CEG",
+   "CME",
+   "COIN",
+   "CRCL",
+   "HOOD",
+   "IBKR",
+   "INTU",
+   "MA",
+   "MCD",
+   "NEE",
+   "ODFL",
+   "OKLO",
+   "ORCL",
+   "TM",
+   "TMO",
+   "TPL",
+   "UNP",
+   "V",
+   "VST"
+  ]
+ }
+}
