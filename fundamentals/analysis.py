@@ -50,7 +50,7 @@ def load_inputs() -> List[dict]:
                     continue
                 recs = B.cvm_records(rows[c.cnpj], index, "rev")
                 ext = {"audit": B.audit_status(parecer, c.cnpj, recs[-1]["fy_end"]), "distress": B.br_distress(cad, fca, c.cnpj, None)}
-                reg = B.bank_reg(c.cnpj, c.name, anomes) if c.model == "bank" else None
+                reg = B.bank_reg_v10(c.cnpj, c.name, anomes) if c.model == "bank" else None
             else:
                 if not c.cik:
                     continue
@@ -59,7 +59,7 @@ def load_inputs() -> List[dict]:
                 ext, reg = {"audit": "not_applicable", "distress": None}, None
                 ifname = ov["tickers"].get(c.ticker, {}).get("ifdata_name")
                 if c.model == "bank" and ifname:
-                    reg = B.bank_reg("00000000000000", ifname, anomes)
+                    reg = B.bank_reg_v10("00000000000000", ifname, anomes)
             if not recs:
                 continue
             out.append({"c": c, "recs": recs, "ext": ext, "reg": reg})

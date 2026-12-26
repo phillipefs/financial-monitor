@@ -68,3 +68,55 @@ def build(extra: dict) -> dict:
 
 def write(extra: dict) -> None:
     (OUT_DIR / "v11_notes.json").write_text(json.dumps(build(extra), ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def compose() -> dict:
+    """Summary, comments and limitations with the computed numbers (calibration, replication, banks, selfcheck)."""
+    def j(name):
+        p = OUT_DIR / name
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    cal, rep, banks, sc, pros = j("results_v11_cal.json"), j("results_v11_rep.json"), j("results_v11_banks.json"), j("selfcheck_v11.json"), j("results_v11_prospective.json")
+    snap = json.loads((OUT_DIR / "snapshot_v11.json").read_text(encoding="utf-8"))["companies"]
+    v10 = json.loads((OUT_DIR.parent / "baseline" / "v1.0" / ".cache" / "fundamentals" / "out" / "snapshot.json").read_text(encoding="utf-8"))["companies"]
+    lad = lambda res, s: {r["spec"]: r for r in res.get("ladder", [])}.get(s, {})
+
+    def rates(res, spec, oc):
+        t = {int(r["rating"]): r for r in res.get("tables", {}).get(spec, {}).get(oc, [])}
+        return " · ".join(f"{k}★ {_pct(t[k]['rate'])}" for k in sorted(t))
+    changed = sum(1 for t, r in snap.items() if r.get("base_model") != "not_company" and str(v10.get(t, {}).get("rating")) != str(r["versions"]["L5"].get("rating")))
+    ce = rep.get("criteria_eval", {})
+    passed = [k for k, v in ce.items() if v.get("pass")]
+    failed = [k for k, v in ce.items() if not v.get("pass")]
+    l0 = {int(r["rating"]): r for r in rep.get("L0_event", [])}
+    summary = [
+        f"<b>Avanços.</b> Na replicação (D 2019–2022, rotulada como não fora da amostra), a v1.1 ordena o desfecho original E_v1.0 assim: {rates(rep, 'L5', 'event')} "
+        f"(v1.0 arquivada: " + " · ".join(f"{k}★ {_pct(l0[k]['rate'])}" for k in sorted(l0)) + "). "
+        f"O desfecho primário novo (evento adverso relevante) fica em {rates(rep, 'L5', 'adverse')}. "
+        f"Spearman com o ROIC futuro: {rep.get('spearman', {}).get('L5', {}).get('rho', float('nan')):.3f} (v1.0 {rep.get('L0_spearman', {}).get('rho', float('nan')):.3f}).",
+        f"<b>Critérios pré-registrados (replicação):</b> atendidos {', '.join(passed) or 'nenhum'}; não atendidos {', '.join(failed) or 'nenhum'}.",
+        f"<b>Classificações.</b> {changed} ativos do dashboard mudaram de estrela em relação à v1.0. As mudanças vêm principalmente do TTM (dados de 12 meses), da regra de juros sem limite comprovável na SEC (ajuste 1), da harmonização de arrendamentos (H2), dos modelos de locação e incorporação e da consistência de capital (NU e BRBI11 passam a N/A).",
+        f"<b>Regressões e pontos de atenção.</b> Mais notas 'limitadas por dados' ou 'Indeterminadas' em empresas sem despesa de juros no XBRL (AAPL, NOW, MELI e outras) e quando o 10-Q omite componentes do balanço; JPM, AXP, NU e BRBI11 sem capital consolidado da holding; paridade entre modelos setoriais ainda não demonstrada; a amostra setorial (locadoras e incorporadoras) é pequena.",
+        f"<b>Validação independente.</b> A única avaliação totalmente fora da amostra é a prospectiva: {pros.get('companies', '—')} empresas com notas gravadas em {pros.get('D', '—')}, leituras em 12, 24 e 36 meses.",
+    ]
+    comments = ["As etapas L1–L5 mostram onde cada mudança aconteceu: L1 isola o pipeline 1.1 (dados), L2 o TTM, L3 os três estados com limites comprováveis, L4 a harmonização e L5 os modelos setoriais."]
+    sel = []
+    for k in ("G2-tag", "G2-pres", "G3"):
+        x = sc.get(k, {})
+        if x:
+            sel.append(f"{k}: {len(x.get('violations', []))} violação(ões) e {len(x.get('limit_cases', []))} caso(s)-limite em {x.get('tests')} testes")
+    selfcheck_comments = ["; ".join(sel) + ".",
+                          "G2-tag e G2-apresentação: casos-limite são remoções da primeira/última aparição de uma tag (continuidade temporal) ou de todos os fatos de uma tag (indistinguível de nunca a ter reportado ou de uma inconsistência entre FS Data Sets e company facts). "
+                          "G3: as violações remanescentes são remoções do passivo de arrendamento operacional com efeito ≤ 0,3 ponto e sem troca de estrela (interação de limites com indicadores relativos)."]
+    limitations = [
+        "A janela 2019–2022 já tinha sido vista na v1.0: os resultados de replicação não são avaliação fora da amostra. A validação plenamente independente é a prospectiva (36 meses).",
+        "O desfecho primário novo (evento adverso relevante) e a decomposição F1–F5 foram definidos depois de ver os resultados da v1.0; por isso só a prospectiva os valida.",
+        "Na SEC não há limite superior comprovável para juros quando a empresa deixa de marcar a despesa; essas notas ficam limitadas ou indeterminadas (ex.: AAPL, NOW, MELI). A estimativa estatística aparece só como informação.",
+        "Capital regulatório: só a holding consolidada conta. JPM e AXP não marcam o CET1 da holding em elementos padrão; NU e BRBI11 só têm dado de conglomerado não comprovadamente da entidade avaliada: ficam N/A. Holdings bancárias dos EUA com dado padrão são poucas (grupo novo com amostra pequena).",
+        "Inconsistências entre as duas fontes oficiais da SEC (FS Data Sets × company facts) existem (ex.: ORCL, LLY); a regra adotada privilegia a apresentação quando há fatos e registra o resto como caso-limite.",
+        "TTM: quando o 10-Q/ITR omite componentes que o 10-K/DFP traz, o campo vira intervalo; o H2 (arrendamento operacional) não é aplicado no TTM sem o passivo trimestral.",
+        "Modelos de locação e incorporação: amostras pequenas (dezenas de empresas); DL/PL e anos de estoque ficaram só informativos por falta de âncoras publicadas adotáveis; distratos não são estruturados.",
+        "Não implementados nesta etapa: DVA/DMPL, IPE, regime especial do BCB, SUSEP SES (seguradoras BR seguem na variante sem subscrição), Notes Data Sets da SEC.",
+        "Paridade entre modelos (utilities, bancos, seguradoras × Geral) não foi demonstrada; a paridade entre países passou no teste de equivalência na calibração.",
+        "Desvios do plano: a regra de CFO_pré das incorporadoras foi corrigida antes da calibração (versão assimétrica); vários ajustes de pipeline da SEC (taxonomia, apresentação com fatos, estrutura da dívida, limites do arrendamento) foram feitos antes do congelamento, guiados pelos testes de propriedade, e estão listados neste relatório.",
+    ]
+    return {"summary": summary, "changes_comments": comments, "selfcheck_comments": selfcheck_comments, "limitations": limitations}

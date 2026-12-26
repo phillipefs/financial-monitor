@@ -147,8 +147,18 @@ def ols_growth(years: List[float], vals: List[float]) -> Optional[float]:
     return float(math.exp(b) - 1)
 
 
-def blend(series: List[float], ttm: Optional[float], cyclical: bool) -> Tuple[Optional[float], dict]:
-    """Section 5.2 level blend with asymmetric (gains-only) outlier exclusion of T."""
+def blend(series: List[float], ttm: Optional[float], cyclical: bool, interval_mode: Optional[str] = None) -> Tuple[Optional[float], dict]:
+    """Section 5.2 level blend with asymmetric (gains-only) outlier exclusion of T.
+
+    v1.1.1: ``interval_mode`` ('inf'/'sup') when the series holds interval bounds: the outlier test depends on the
+    series' median and MAD, so the bound is taken over both outlier states (min in S_inf, max in S_sup)."""
+    if interval_mode is not None:
+        a, ia = blend(series, ttm, cyclical)
+        if a is None:
+            return a, ia
+        b_, ib = _blend_forced(series, ttm, cyclical, not ia["t_outlier"])
+        pick_b = (b_ < a) if interval_mode == "inf" else (b_ > a)
+        return (b_, {**ib, "interval_outlier_state_bound": True}) if pick_b else (a, ia)
     vals = [v for v in series if v is not None]
     if not vals:
         return None, {}
@@ -166,6 +176,21 @@ def blend(series: List[float], ttm: Optional[float], cyclical: bool) -> Tuple[Op
             lvl = w["m10"] * m10 + (w["m3"] + w["t"]) * m3
         else:
             lvl = w["m10"] * m10 + w["m3"] * m3 + w["t"] * t
+    else:
+        w = b["cyclical_short"] if cyclical else b["short"]
+        lvl = (w["m10"] + w["t"]) * m10 if t_outlier else w["m10"] * m10 + w["t"] * t
+    return lvl, {"m10": m10, "m3": m3, "t": t, "t_outlier": t_outlier, "n": n}
+
+
+def _blend_forced(series, ttm, cyclical, t_outlier: bool):
+    vals = [v for v in series if v is not None]
+    n = len(vals)
+    m10, m3 = median(vals), median(vals[-3:])
+    t = vals[-1] if ttm is None else ttm
+    b = G["blend"]
+    if n >= 6:
+        w = b["cyclical_long"] if cyclical else b["long"]
+        lvl = w["m10"] * m10 + (w["m3"] + w["t"]) * m3 if t_outlier else w["m10"] * m10 + w["m3"] * m3 + w["t"] * t
     else:
         w = b["cyclical_short"] if cyclical else b["short"]
         lvl = (w["m10"] + w["t"]) * m10 if t_outlier else w["m10"] * m10 + w["t"] * t
@@ -247,7 +272,12 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
         t, e, c = _num(v.get(pf + "total_assets")), _num(v.get(pf + "equity_total")), _num(v.get(pf + "current_liabilities"))
         if t is None or e is None:
             return None
-        return max(0.0, t - e) if mode == "inf" else 0.0   # total liabilities: strict upper bound
+        if mode != "inf":
+            return 0.0
+        # v1.1.1: leases and long-term provisions that are known are part of total liabilities too, so the joint worst
+        # case never exceeds total liabilities (v1.1 added them on top of a debt bound that already covered them)
+        known = (_num(v.get(pf + "lease_liab")) or 0.0) + (_num(v.get(pf + "lt_provisions")) or 0.0) if feat("provable_bounds") else 0.0
+        return max(0.0, t - e - known)   # total liabilities: strict upper bound
 
     if debt is None and r["source"] == "SEC" and "debt_total" in v:
         debt = debt_bound("")
@@ -269,10 +299,21 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
         both = lease is None and prov is None
         if lease is None:
             lease = bound_other(None, prov, include_current=True) if mode == "inf" else 0.0
+            # v1.1.1: provable bounds of the lease liability when the filing reports them (H2 operating leases)
+            l_ub, l_lb = _num(v.get("lease_liab_ub")), _num(v.get("lease_liab_lb"))
+            if mode == "inf" and l_ub is not None:
+                lease = min(lease, l_ub)
+            if mode == "sup" and l_lb is not None:
+                lease = l_lb
             out["gaps"].append("lease_liab")
         if prov is None:
-            # with both missing, the joint worst case is already covered by the lease bound (they share the residual)
-            prov = (0.0 if both else bound_other(lease, None, include_current=False)) if mode == "inf" else 0.0
+            # with both missing, the joint worst case is already covered by the lease bound when that bound is the whole
+            # residual (then the provision residual below is 0 by construction). v1.1.1: the lease can now be capped by a
+            # provable bound, so the provisions always take the residual left after the lease actually used
+            if feat("provable_bounds"):
+                prov = bound_other(lease, None, include_current=False) if mode == "inf" else 0.0
+            else:
+                prov = (0.0 if both else bound_other(lease, None, include_current=False)) if mode == "inf" else 0.0
             out["gaps"].append("lt_provisions")
     sti, g = _optional(v, "st_investments", mode, 0.0, max(0.0, (ca or 0.0) - (cash or 0.0)))
     if not g and ta is not None and cash is not None and cash + sti > ta:
@@ -295,7 +336,15 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
             ls = _num(v.get(pf + "lease_liab"))
             pr = _num(v.get(pf + "lt_provisions"))
             s = _num(v.get(pf + "st_investments"))
-            ls = (ls if ls is not None else (lease if mode == "inf" else 0.0))
+            for nm, val in (("lease_liab", ls), ("lt_provisions", pr), ("st_investments", s)):
+                if val is None and pf + nm not in out["gaps"]:
+                    out["gaps"].append(pf + nm)     # v1.1.1: opening intervals recorded (relative indicators)
+            if ls is None:
+                l_ub, l_lb = _num(v.get(pf + "lease_liab_ub")), _num(v.get(pf + "lease_liab_lb"))
+                if mode == "inf":
+                    ls = lease if l_ub is None else l_ub         # provable opening bound when reported (v1.1 rule otherwise)
+                else:
+                    ls = l_lb if l_lb is not None else 0.0
             pr = (pr if pr is not None else (prov if mode == "inf" else 0.0))
             s = s if s is not None else (0.0 if mode == "inf" else sti)
         else:
@@ -414,6 +463,10 @@ def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
     return out
 
 
+IC_INTERVAL_GAPS = {"lease_liab", "lt_provisions", "st_investments", "debt_total",
+                    "open_lease_liab", "open_lt_provisions", "open_st_investments", "open_debt_total"}
+
+
 def _h2_applies(r) -> bool:
     return feat("H2") and r["source"] == "SEC" and r.get("taxonomy", "us-gaap") == "us-gaap" and r["fy_end"].year >= 2019
 
@@ -434,7 +487,16 @@ def _adjusted_view(r) -> dict:
         op = _num(v.get(pf + "op_lease_liab"))
         fl = _num(v.get(pf + "lease_liab"))
         if op is None and (pf + "op_lease_liab") in v:
-            v[pf + "lease_liab"] = None                      # gap -> strict upper bound in year_values
+            v[pf + "lease_liab"] = None                      # gap -> bounds in year_values
+            # v1.1.1: provable bounds of the operating lease liability (finance leases known or absent)
+            if fl is not None or pf + "lease_liab" not in r["v"]:
+                lb, ub = _num(v.get(pf + "op_lease_liab_lb")), _num(v.get(pf + "op_lease_liab_ub"))
+                if lb is not None and ub is not None and ub < lb:
+                    ub = None                                 # inconsistent maturity table: no upper bound
+                if lb is not None:
+                    v[pf + "lease_liab_lb"] = (fl or 0.0) + lb
+                if ub is not None:
+                    v[pf + "lease_liab_ub"] = (fl or 0.0) + ub
         elif op is not None:
             v[pf + "lease_liab"] = (fl or 0.0) + op if fl is not None or pf + "lease_liab" not in v else None
     return {**r, "v": v}
@@ -489,6 +551,10 @@ def _general(recs, company, res, mode, ttm_info=None):
         r = _adjusted_view(r0)
         v = r["v"]
         yv = year_values(r, prev, mode)
+        ic_alt, yv2 = None, None
+        if yv["gaps"] and feat("provable_bounds"):
+            yv2 = year_values(r, prev, "sup" if mode == "inf" else "inf")
+            ic_alt = yv2["ic_avg"]
         te, pre = _tax_expense(r), _num(v.get("pretax"))
         tax_hist.append((te, pre))
         window = tax_hist[-3:]
@@ -514,6 +580,7 @@ def _general(recs, company, res, mode, ttm_info=None):
                 intr, ikind = 0.0, "immaterial_debt"
         lease_int = 0.0
         lease_int_nopat = None
+        nopat_extra = 0.0           # v1.1.1: width of the lease-interest interval added to NOPAT when the liability is a gap
         if _h2_applies(r0):
             op_c, op_o = _num(r0["v"].get("op_lease_liab")), _num(r0["v"].get("open_op_lease_liab"))
             rate = _num(r0["v"].get("op_lease_rate"))
@@ -527,6 +594,14 @@ def _general(recs, company, res, mode, ttm_info=None):
                 cost = _num(r0["v"].get("op_lease_cost"))
                 lease_int = abs(cost) if cost is not None else 0.0
                 lease_int_nopat = 0.0
+                nopat_extra = lease_int
+            elif op_c is None and mode == "sup" and feat("provable_bounds") and (r0["v"].get("op_lease_liab", 0.0) is None):
+                # v1.1.1 best case: coverage with no lease interest, NOPAT with the largest interest component (v1.1 used the
+                # NOPAT lower bound in both modes, so the best case was not the best case)
+                cost = _num(r0["v"].get("op_lease_cost"))
+                lease_int = 0.0
+                lease_int_nopat = abs(cost) if cost is not None else 0.0
+                nopat_extra = lease_int_nopat
             ebit_cov = (ebit + lease_int) if ebit is not None else None
             if ebit is not None:
                 ebit = ebit + (lease_int if lease_int_nopat is None else lease_int_nopat)
@@ -537,21 +612,37 @@ def _general(recs, company, res, mode, ttm_info=None):
         if ikind == "bounded":
             bounded.add("coverage")
         nopat = ebit * (1 - t) if (ebit is not None and t is not None) else None
+        # v1.1.1: NOPAT interval (lease-interest component of a missing operating lease liability in [0, cost])
+        if nopat is not None and lease_int_nopat is not None:
+            ebit_raw = ebit - lease_int_nopat
+            nopat_lo, nopat_hi = ebit_raw * (1 - t), (ebit_raw + nopat_extra) * (1 - t)
+        else:
+            nopat_lo = nopat_hi = nopat
         roic = None
+        dens = []
+        clip = lambda x: min(max(x, G["roic_year_clip"][0]), G["roic_year_clip"][1])
         if nopat is not None and yv["ic_avg"] is not None and yv["ao_avg"] is not None:
             denom = max(yv["ic_avg"], lam * yv["ao_avg"])
             if denom > 0:
-                roic = min(max(nopat / denom, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+                roic = clip(nopat / denom)
+                dens.append(denom)
             if roic is not None and yv["gaps"] and feat("provable_bounds"):
                 # interval worst/best case: with a negative NOPAT the smallest denominator is the worst case,
                 # so both bound directions are evaluated (v1.1; fixes a sign non-monotonicity)
-                yv2 = year_values(r, prev, "sup" if mode == "inf" else "inf")
                 if yv2["ic_avg"] is not None and yv2["ao_avg"] is not None:
                     d2 = max(yv2["ic_avg"], lam * yv2["ao_avg"])
                     if d2 > 0:
-                        r2 = min(max(nopat / d2, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+                        r2 = clip(nopat / d2)
                         roic = min(roic, r2) if mode == "inf" else max(roic, r2)
+                        dens.append(d2)
+        roic_lo = roic_hi = roic
+        if roic is not None and feat("provable_bounds") and (len(dens) > 1 or nopat_lo != nopat_hi):
+            cands = [clip(nn / dd) for nn in (nopat_lo, nopat_hi) for dd in dens]
+            roic_lo, roic_hi = min(cands + [roic]), max(cands + [roic])
+        nd_alt = yv2["nd"] if yv2 is not None else None
         roic_usd, ext = ppp_to_usd(roic, r["currency"], r["fy_end"])
+        roic_usd_lo = ppp_to_usd(roic_lo, r["currency"], r["fy_end"])[0]
+        roic_usd_hi = ppp_to_usd(roic_hi, r["currency"], r["fy_end"])[0]
         if ext:
             res["flags"].add("cpi_extrapolated")
         rev = _num(v.get("revenue"))
@@ -618,12 +709,15 @@ def _general(recs, company, res, mode, ttm_info=None):
                               "note": "accrued interest above DRE financial expenses (capitalized interest released through cost of sales?)"})
         years.append({
             "fy": r["fy_end"].strftime("%Y-%m-%d"), "nopat": nopat, "tax_rate": t, "roic": roic, "roic_usd": roic_usd,
+            "nopat_lo": nopat_lo, "nopat_hi": nopat_hi, "roic_usd_lo": roic_usd_lo, "roic_usd_hi": roic_usd_hi,
+            "nd_lo": (min(yv["nd"], nd_alt) if (yv["nd"] is not None and nd_alt is not None) else yv["nd"]),
+            "nd_hi": (max(yv["nd"], nd_alt) if (yv["nd"] is not None and nd_alt is not None) else yv["nd"]),
             "gpa": gpa, "accruals": accr, "fcf": fcf, "ni": ni, "cfo": cfo, "rev": rev, "rev_real": rev_real,
             "nd": yv["nd"], "ebitda": ebitda, "ebit": ebit, "ebit_cov": ebit_cov, "interest": intr, "interest_kind": ikind, "ic_avg": yv["ic_avg"],
             "ao_avg": yv["ao_avg"], "ta": yv["ta"], "eq": yv["eq"], "cash": yv["cash"], "sti": yv["sti"],
             "st_debt": _num(v.get("st_debt")), "net_issuance": net_iss, "capex_gap": capex_gap, "fcf_bounded": fcf_bounded,
             "gaps": yv["gaps"] + (["sbc"] if g_sbc else []) + (["equity_income"] if g_ei else []) + (["dividends_received"] if g_dr else []),
-            "infl_local": infl_local, "denominator": "lambda*AO" if (yv["ic_avg"] is not None and yv["ao_avg"] is not None and yv["ic_avg"] < lam * yv["ao_avg"]) else "IC",
+            "infl_local": infl_local, "ic_avg_alt": ic_alt, "denominator": "lambda*AO" if (yv["ic_avg"] is not None and yv["ao_avg"] is not None and yv["ic_avg"] < lam * yv["ao_avg"]) else "IC",
             # effective vs adjusted cash (v1.1 plan 4.5: both always visible)
             "cfo_effective": cfo, "cfo_h": cfo_h, "cfo_pre": cfo_pre, "capex_reported": None if capex_gap else capex_val,
             "capex_fleet": capex_fleet, "capex_total_adjusted": (None if capex_gap else capex_val) if not fleet_active else ((capex_val + capex_fleet) if not capex_gap else None),
@@ -658,7 +752,8 @@ def _general(recs, company, res, mode, ttm_info=None):
     if any(x is None for x in roic_series):
         ind["roic"] = None
     else:
-        ind["roic"], res["roic_blend"] = blend(roic_series, t_roic, cyc)
+        has_iv = feat("provable_bounds") and any(y.get("roic_usd_lo") != y.get("roic_usd_hi") for y in years)
+        ind["roic"], res["roic_blend"] = blend(roic_series, t_roic, cyc, interval_mode=mode if has_iv else None)
     if company.no_cogs:
         ind["gpa"] = "inapplicable"
     else:
@@ -685,6 +780,13 @@ def _general(recs, company, res, mode, ttm_info=None):
         ind["fcf_nopat_10y"] = None
     else:
         ind["fcf_nopat_10y"] = -math.inf if s_nopat <= 0 else s_fcf / s_nopat
+        if feat("provable_bounds"):
+            # v1.1.1: NOPAT is a denominator here, so its interval is evaluated at both ends (worst in S_inf, best in S_sup)
+            vals = []
+            for key in ("nopat_lo", "nopat_hi"):
+                sn = sum(y[key] for y in years)
+                vals.append(-math.inf if sn <= 0 else s_fcf / sn)
+            ind["fcf_nopat_10y"] = min(vals) if mode == "inf" else max(vals)
     # D3
     nd = last["nd"]
     ta = last["ta"]
@@ -750,8 +852,10 @@ def _general(recs, company, res, mode, ttm_info=None):
     else:
         ind["loss_freq"] = jeffreys(sum(x < 0 for x in nis), n)
     rs = [y["roic_usd"] for y in years]
-    if any(x is None for x in rs) or (feat("provable_bounds") and any(("debt_total" in y["gaps"] or "open_debt_total" in y["gaps"] or y.get("op_lease_gap")) for y in years)):
-        # a relative drawdown is not monotone in bounded inputs: a debt gap year makes it a gap (v1.1)
+    if any(x is None for x in rs) or (feat("provable_bounds") and any((set(y["gaps"]) & IC_INTERVAL_GAPS) or y.get("op_lease_gap") for y in years)):
+        # a relative drawdown is not monotone in bounded inputs: any year whose invested capital is an interval
+        # makes it a gap (v1.1 covered debt gaps only; v1.1.1 extends it to leases, provisions, short-term
+        # investments and opening balances, the G3 violations of v1.1)
         ind["roic_rel_drawdown"] = None
     else:
         med = median(rs)
@@ -775,8 +879,15 @@ def _general(recs, company, res, mode, ttm_info=None):
     if any(x is None for x in nets) or any(x is None for x in ics):
         ind["net_issuance"] = None
     else:
-        s_ic = sum(max(x, 0.0) for x in ics)
-        ind["net_issuance"] = (sum(nets) / s_ic) if s_ic > 0 else (math.inf if sum(nets) > 0 else 0.0)
+        def _ni_ratio(xs):
+            s_ic = sum(max(x, 0.0) for x in xs)
+            return (sum(nets) / s_ic) if s_ic > 0 else (math.inf if sum(nets) > 0 else 0.0)
+        ind["net_issuance"] = _ni_ratio(ics)
+        # v1.1.1: with interval invested capital the worst case is the larger ratio (both bound directions)
+        alt = [y["ic_avg_alt"] if y.get("ic_avg_alt") is not None else y["ic_avg"] for y in years[-k:]]
+        if alt != ics:
+            r2 = _ni_ratio(alt)
+            ind["net_issuance"] = max(ind["net_issuance"], r2) if mode == "inf" else min(ind["net_issuance"], r2)
 
     # Gate inputs
     k5 = years[-min(5, n):]
@@ -831,7 +942,7 @@ def _general(recs, company, res, mode, ttm_info=None):
             gi["liquidity_trap"] = None
         else:
             gi["liquidity_trap"] = bool(fcf_liq < 0 and liq_cash < (stdebt or 0.0) + abs(fcf_liq))
-    res["deterioration"] = _deterioration(years, n)
+    res["deterioration"] = _deterioration(years, n, mode)
     res["roic_latest_usd"] = last["roic_usd"]
     # informative sector indicators (no score): DL/equity, years of inventory
     eqt = last["equity_total"]
@@ -844,25 +955,32 @@ def _general(recs, company, res, mode, ttm_info=None):
     return res
 
 
-def _deterioration(years, n) -> dict:
+def _deterioration(years, n, mode: str = "inf") -> dict:
+    """T8. v1.1.1: with interval inputs the gate is evaluated at its own worst case (S_inf: recent years at their lower
+    bound, prior years at their upper bound; leverage now high, before low) and best case (S_sup: the opposite). v1.1
+    used the S_inf values of every year, so lowering a prior year's ROIC could switch the gate off."""
     r = min(3, n // 2)
     p = min(5, n - r)
     out = {"flag": False, "reason": None}
     if r < 1 or p < 1:
         return out
-    rec = [y["roic_usd"] for y in years[-r:]]
-    pri = [y["roic_usd"] for y in years[-(r + p):-r]]
+    lo_k, hi_k = ("roic_usd_lo", "roic_usd_hi") if mode == "inf" else ("roic_usd_hi", "roic_usd_lo")
+    pick = lambda y, k: y[k] if k in y else y["roic_usd"]
+    rec = [pick(y, lo_k) for y in years[-r:]]
+    pri = [pick(y, hi_k) for y in years[-(r + p):-r]]
     if None not in rec and None not in pri:
         mr, mp = median(rec), median(pri)
         if mp > 0 and mr < G["deterioration"]["ratio"] * mp and (mp - mr) >= G["deterioration"]["min_drop"]:
             out = {"flag": True, "reason": f"ROIC median {mr:.1%} (last {r}y) vs {mp:.1%} (prior {p}y)"}
-    def lev(y):
-        if y["nd"] is None or y["ebitda"] is None:
+    def lev(y, k="nd"):
+        nd = y[k] if k in y else y["nd"]
+        if nd is None or y["ebitda"] is None:
             return None
-        if y["nd"] <= 0:
+        if nd <= 0:
             return 0.0
-        return math.inf if y["ebitda"] <= 0 else y["nd"] / y["ebitda"]
-    a, b = lev(years[-1]), lev(years[-1 - r]) if n > r else None
+        return math.inf if y["ebitda"] <= 0 else nd / y["ebitda"]
+    now_k, before_k = ("nd_hi", "nd_lo") if mode == "inf" else ("nd_lo", "nd_hi")
+    a, b = lev(years[-1], now_k), lev(years[-1 - r], before_k) if n > r else None
     crosses = any(y["fy"][:4] in ("2019",) for y in years[-1 - r:]) if n > r else False
     if a is not None and b is not None and not crosses and math.isfinite(a) and math.isfinite(b) and a - b >= G["deterioration"]["leverage_turns"]:
         out = {"flag": True, "reason": (out["reason"] + "; " if out["reason"] else "") + f"ND/EBITDA {b:.1f}x -> {a:.1f}x"}
@@ -986,7 +1104,7 @@ def _bank(recs, company, res, mode, reg, ttm=None):
     if cap and cap.get("cet1") is not None and cap.get("requirement") is not None:
         ind["capital_buffer"] = cap["cet1"] - cap["requirement"]
         res["capital"] = cap
-    elif (reg or {}).get("pipeline") == "1.1" or "cet1_ratio" in last:
+    elif str((reg or {}).get("pipeline", "")).startswith("1.1") or "cet1_ratio" in last:
         ind["capital_buffer"] = None          # v1.1: no Tier 1 / subsidiary substitutes (entity consistency)
     elif src == "SEC" and _num(last.get("tier1_ratio")) is not None and _num(last.get("tier1_required")) is not None:
         ind["capital_buffer"] = _num(last.get("tier1_ratio")) - _num(last.get("tier1_required"))
@@ -995,6 +1113,13 @@ def _bank(recs, company, res, mode, reg, ttm=None):
         res["flags"].add("capital_tier1_substitute")
     else:
         ind["capital_buffer"] = None
+    nsr = []
+    if ((reg or {}).get("npl_context") or {}).get("not_scored") and not (reg or {}).get("npl"):
+        nsr.append("NPL " + reg["npl_context"]["not_scored"])
+    if (reg or {}).get("capital_context") and not (reg or {}).get("capital"):
+        nsr.append("capital of a partial entity (context only)")
+    if nsr:
+        res["regulatory_not_scored"] = "; ".join(nsr)
     npl = (reg or {}).get("npl")
     if npl and npl.get("npl_eh") is not None:
         ind["npl"] = npl["npl_eh"]

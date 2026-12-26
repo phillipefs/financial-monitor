@@ -61,15 +61,22 @@ DEBT_LT_PARTS = [(US, "LongTermNotesPayable"), (US, "OtherLongTermDebtNoncurrent
 
 
 # class A: same concept (official US-GAAP deprecation -> replacement)
+# v1.1.1: ordered tuples (total concepts first). v1.1 used sets, whose iteration order depends on the
+# process hash seed: the splice chosen for a year could differ between runs (e.g. FTNT 2009-2016 revenue
+# spliced from goods-only revenue in some processes). Goods-only concepts are equivalent to the total only
+# when the year reports no services counterpart (GOODS_ONLY guard below).
 CLASS_A = [
-    {(US, "RevenueFromContractWithCustomerExcludingAssessedTax"), (US, "SalesRevenueNet"), (US, "SalesRevenueGoodsNet")},
-    {(US, "CostOfGoodsAndServicesSold"), (US, "CostOfGoodsSold")},
-    {(US, "InterestPaidNet"), (US, "InterestPaid")},
+    ((US, "RevenueFromContractWithCustomerExcludingAssessedTax"), (US, "SalesRevenueNet"), (US, "SalesRevenueGoodsNet")),
+    ((US, "CostOfGoodsAndServicesSold"), (US, "CostOfGoodsSold")),
+    ((US, "InterestPaidNet"), (US, "InterestPaid")),
     # declared equivalent for its only use (effective tax rate = sum tax / sum pretax): the two US-GAAP pretax
     # subtotals differ by equity-method income
-    {(US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),
-     (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")},
+    ((US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),
+     (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")),
 ]
+# goods-only concept -> its services counterpart: when the counterpart is reported (non-zero) in the year, the
+# goods-only value is a component of the total, not an equivalent (inclusion, plan 6.1)
+GOODS_ONLY = {(US, "SalesRevenueGoodsNet"): (US, "SalesRevenueServicesNet"), (US, "CostOfGoodsSold"): (US, "CostOfServices")}
 
 DURATION = {"revenue", "cogs", "gross_profit", "ebit", "fin_expense", "interest_paid", "pretax", "tax", "ni", "ni_parent",
             "equity_income", "cfo", "cfi", "cff", "provisions", "bank_net_revenue", "noninterest_expense",
@@ -122,9 +129,11 @@ def dictionary_tags() -> set:
 EXTRA_TAGS = [(US, "LongTermDebt"), (US, "LongTermDebtCurrent"), (US, "DebtInstrumentCarryingAmount"),
               (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"),
               (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign"),
-              (US, "IncomeLossFromContinuingOperations")]
+              (US, "IncomeLossFromContinuingOperations"), (US, "SalesRevenueServicesNet"),
+              (US, "LesseeOperatingLeaseLiabilityPaymentsDue")]
 EXTRA_DURATION = {"IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic",
-                  "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign", "IncomeLossFromContinuingOperations"}
+                  "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign", "IncomeLossFromContinuingOperations",
+                  "SalesRevenueServicesNet"}
 
 
 def _all_candidates() -> Dict[Tuple[str, str], bool]:
@@ -301,11 +310,21 @@ def build_book(facts_json: dict) -> Optional[dict]:
 
 
 # ------------------------------------------------------------------ resolution
-def _group_a(tag):
+def _group_a(tag) -> list:
+    """Class-A equivalents of ``tag`` in declared order (deterministic)."""
     for g in CLASS_A:
         if tag in g:
-            return g - {tag}
-    return set()
+            return [c for c in g if c != tag]
+    return []
+
+
+def _goods_only_blocked(alt, cand: dict) -> bool:
+    """A goods-only concept is not an equivalent of the total when its services counterpart is non-zero."""
+    sv = GOODS_ONLY.get(alt)
+    if sv is None:
+        return False
+    h = cand.get(sv)
+    return h is not None and float(h[0][0]) != 0.0
 
 
 def _val(h, track):
@@ -352,20 +371,44 @@ def freeze(book: dict, years: List[dict], presented: Dict[str, set], asof: Optio
     return out
 
 
-def _proven_alt(years: List[dict], tag, alt, stamp: str) -> bool:
-    """Both tags reported for the same period in the same filing, equal within 0.5%."""
+def _common_periods(years: List[dict], tag, alt) -> List[Tuple[str, bool]]:
+    """(fy_end, equal within 0.5%) for every period where both tags are reported (same filing when both appear in one)."""
+    out = []
     for y in years:
         a, b = y["cand"].get(tag), y["cand"].get(alt)
         if a is None or b is None:
             continue
-        for accn, va in a[2].items():
-            vb = b[2].get(accn)
-            if vb is not None and abs(va - vb) <= SPLICE_TOL * max(abs(va), 1.0):
-                return True          # same period, same filing
-        va, vb = a[0][0], b[0][0]
-        if abs(va - vb) <= SPLICE_TOL * max(abs(va), 1.0):
-            return True              # same period, first-filed values equal (different filings)
-    return False
+        same = [(va, b[2][accn]) for accn, va in a[2].items() if accn in b[2]]
+        if same:
+            ok = any(abs(va - vb) <= SPLICE_TOL * max(abs(va), 1.0) for va, vb in same)
+        else:
+            va, vb = a[0][0], b[0][0]
+            ok = abs(va - vb) <= SPLICE_TOL * max(abs(va), 1.0)
+        out.append((y["fy_end"], ok))
+    return out
+
+
+def _proven_alt(years: List[dict], tag, alt, stamp: str) -> bool:
+    """Candidate alternative: equal to the frozen tag within 0.5% in some common period (v1.1 rule; the splice of a
+    given year is then checked locally by _near_ok)."""
+    return any(ok for _, ok in _common_periods(years, tag, alt))
+
+
+def _near_ok(years: List[dict], tag, alt, at: str) -> bool:
+    """v1.1.1: the alternative splices the year ``at`` only if it equals the frozen tag in the common period(s) nearest
+    in time to ``at`` (both sides on a tie). v1.1 accepted any matching period, so a coincidence far away spliced a
+    different concept (CME: cash incl. clearing-house restricted cash, 32x the cash, next to periods where they differ);
+    requiring every period instead rejected legitimate splices (INTC equity before minority interests existed)."""
+    cp = _common_periods(years, tag, alt)
+    if not cp or not at:
+        return False
+    try:
+        t = pd.Timestamp(at)
+    except (ValueError, TypeError):
+        return False
+    dist = [(abs((pd.Timestamp(e) - t).days), ok) for e, ok in cp]
+    dmin = min(d for d, _ in dist)
+    return all(ok for d, ok in dist if d - dmin <= 31)
 
 
 def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Optional[Dict[str, set]] = None,
@@ -378,6 +421,7 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
     if not years:
         return [], None, {}
     fz = frozen or freeze(book, years, presented, asof)
+    fz = {**fz, "_years_ref": years}          # v1.1.1: local splice checks (_near_ok) in helpers
     # taxonomy switch (e.g. US-GAAP -> IFRS): years filed in the other taxonomy use that taxonomy's frozen tags
     tax_of = {}
     for y in years:
@@ -449,7 +493,8 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             # for a common period; otherwise a gap
             for alt in alt_tags(field, tag):
                 h = y[cand_key].get(alt)
-                if h is not None:
+                if h is not None and not _goods_only_blocked(alt, y[cand_key]) and \
+                        (alt in _group_a(tag) or _near_ok(years, tag, alt, y["fy_end"])):
                     x = _val(h, track)
                     return x[0], x[1], f"{alt[0]}:{alt[1]} (spliced: equivalent of {tag[1]})"
         return None, None, None
@@ -549,7 +594,7 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
                 x, fd, src = value(f"agg_{f}", y)
                 put(f, abs(x) if x is not None else None, fd, src)
             else:
-                tot, found, fds = 0.0, [], []
+                tot, found, fds, parts = 0.0, [], [], {}
                 for c in SUM_TAGS[f]:
                     h = y["cand"].get(c)
                     if h is not None:
@@ -557,7 +602,9 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
                         tot += abs(a[0])
                         found.append(c[1])
                         fds.append(a[1] or "")
+                        parts[c] = abs(a[0])
                 put(f, tot if found else None, max(fds) if fds else None, "+".join(found))
+                v["_sumparts_" + f] = parts          # v1.1.1: per-component evidence (see _sum_parts_evidence)
         x, fd, src = value("st_investments", y)
         put("st_investments", x, fd, src)
         tot, found, fds = 0.0, [], []
@@ -595,6 +642,21 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             if any(h is not None for h in hs):
                 xs = [_val(h, track) for h in hs if h is not None]
                 put("op_lease_liab", sum(a[0] for a in xs), max(a[1] or "" for a in xs), "OperatingLeaseLiability current+noncurrent")
+        # v1.1.1 provable bounds when the liability is missing (same filing, same date): every reported part is a
+        # lower bound (both parts = the total, by classification), the undiscounted maturity total an upper bound
+        # (present value <= undiscounted payments, ASC 842-20-50-6)
+        for ck, pf in (("cand", ""), ("cand_open", "open_")):
+            if v.get(pf + "op_lease_liab") is not None:
+                continue
+            parts = [y[ck].get(p) for p in OP_LEASE_PARTS]
+            got = [_val(h, track)[0] for h in parts if h is not None]
+            if got:
+                v[pf + "op_lease_liab_lb"] = sum(abs(x) for x in got)
+                if len(got) == len(OP_LEASE_PARTS):
+                    v[pf + "op_lease_liab_ub"] = v[pf + "op_lease_liab_lb"]
+            ub = y[ck].get((US, "LesseeOperatingLeaseLiabilityPaymentsDue"))
+            if ub is not None and pf + "op_lease_liab_ub" not in v:
+                v[pf + "op_lease_liab_ub"] = abs(_val(ub, track)[0])
         if v.get("inventory_increase") is not None:
             v["inventory_change_cash"] = -v["inventory_increase"]      # cash sign: negative = outflow
             vf["inventory_change_cash"] = vf.get("inventory_increase")
@@ -607,10 +669,42 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             "accn": y["accn"], "v": v, "vf": vf, "prov": prov, "flags": flags,
         })
     _debt_components(recs)
+    _sum_parts_evidence(recs)
     ttm = _ttm(book, years, recs, fz, track, asof)
     if ttm is not None:
         _debt_components([ttm], ref=recs[-1])
     return recs, ttm, fz
+
+
+SUM_PART_FIELDS = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "dividends_received")
+SUM_PART_END_GAP = ("capex", "sbc")     # recurrent components: present last year, absent in the latest = gap
+
+
+def _sum_parts_evidence(recs: List[dict]) -> None:
+    """v1.1.1 G3 rule for optional fields summed from components (no aggregate tag): a component absent in a year
+    while present (non-zero) in both adjacent years, or absent in the latest year after being present (capex, SBC),
+    makes the field a gap. v1.1 summed whatever components were present, so dropping one shrank the total (e.g. VST
+    capex = PP&E + intangibles). First/last-appearance removals remain the documented limit."""
+    n = len(recs)
+    for f in SUM_PART_FIELDS:
+        key = "_sumparts_" + f
+        tags = sorted({t for r in recs for t in (r["v"].get(key) or {})})
+        pres = {t: [((recs[i]["v"].get(key) or {}).get(t) not in (None, 0.0)) for i in range(n)] for t in tags}
+        for i, r in enumerate(recs):
+            parts = r["v"].get(key)
+            if parts is None or r["v"].get(f) is None:
+                continue
+            for t in tags:
+                if parts.get(t) is not None:
+                    continue
+                sand = (i - 1 >= 0 and pres[t][i - 1]) and (i + 1 < n and pres[t][i + 1])
+                end = f in SUM_PART_END_GAP and i == n - 1 and i > 0 and pres[t][i - 1]
+                if sand or end:
+                    r["v"][f] = None
+                    r["flags"].add(f"gap_{f}_component_{t[1]}")
+                    break
+    for r in recs:
+        r["sumparts"] = {f: r["v"].pop("_sumparts_" + f) for f in SUM_PART_FIELDS if ("_sumparts_" + f) in r["v"]}
 
 
 def _debt_components(recs: List[dict], ref: Optional[dict] = None) -> None:
@@ -671,7 +765,8 @@ def _value_open(fz, f, y, track):
     h = y["cand_open"].get(tag)
     if h is None:
         for alt in fz.get("_alts", {}).get(f, []):
-            if y["cand_open"].get(alt) is not None:
+            if y["cand_open"].get(alt) is not None and \
+                    (alt in _group_a(tag) or _near_ok(fz.get("_years_ref") or [], tag, alt, y.get("prev_end") or "")):
                 x = _val(y["cand_open"][alt], track)
                 return x[0], x[1], f"{alt[0]}:{alt[1]} (spliced)"
         return None, None, None
@@ -731,7 +826,8 @@ def _debt_lease(v, vf, prov, y, ck, pf, fz, track, book):
         x = g(st_tag)
         if x is None:
             for alt in fz.get("_alts_debt_st", []):
-                if g(alt) is not None:
+                if g(alt) is not None and (alt in _group_a(st_tag) or _near_ok(fz.get("_years_ref") or [], st_tag, alt,
+                                                                           y.get("fy_end") if ck == "cand" else (y.get("prev_end") or ""))):
                     x = g(alt)
                     break
         first_st = book["tag_first_end"].get(st_tag)
@@ -752,7 +848,8 @@ def _debt_lease(v, vf, prov, y, ck, pf, fz, track, book):
         x = g(lt_tag)
         if x is None:
             for alt in fz.get("_alts_debt_lt", []):
-                if g(alt) is not None:
+                if g(alt) is not None and (alt in _group_a(lt_tag) or _near_ok(fz.get("_years_ref") or [], lt_tag, alt,
+                                                                           y.get("fy_end") if ck == "cand" else (y.get("prev_end") or ""))):
                     x = g(alt)
                     break
         first_lt = book["tag_first_end"].get(lt_tag)
@@ -852,7 +949,11 @@ def _ttm(book, years, recs, fz, track, asof) -> Optional[dict]:
                 parts = SUM_TAGS[f]
                 a = [q["ytd"].get(p) for p in parts]
                 b = [q["ytd_prev"].get(p) for p in parts]
-                if any(x is not None for x in a):
+                seen = {t for t, x in ((last.get("sumparts") or {}).get(f) or {}).items() if x not in (None, 0.0)}
+                if any(x is not None for x in a) and any(q["ytd"].get(t) is None or q["ytd_prev"].get(t) is None for t in seen):
+                    v[f] = None                     # v1.1.1: a component of the latest FY missing in the quarter: gap
+                    flags.add(f"ttm_gap_{f}_component")
+                elif any(x is not None for x in a):
                     ytd = sum(abs(_val(x, track)[0]) for x in a if x is not None)
                     ytdp = sum(abs(_val(x, track)[0]) for x in b if x is not None)
                     fy = last["v"].get(f)
@@ -870,7 +971,8 @@ def _ttm(book, years, recs, fz, track, asof) -> Optional[dict]:
         if (a is None or b is None) and key in single_fields():
             for alt in [c for c in single_fields()[key] if c != tag]:
                 if q["ytd"].get(alt) is not None and q["ytd_prev"].get(alt) is not None and \
-                        (alt in _group_a(tag) or _proven_alt(years, tag, alt, "9999")):
+                        not _goods_only_blocked(alt, q["ytd"]) and not _goods_only_blocked(alt, q["ytd_prev"]) and \
+                        (alt in _group_a(tag) or _near_ok(years, tag, alt, years[-1]["fy_end"])):
                     a, b, tag = q["ytd"][alt], q["ytd_prev"][alt], alt
                     break
         if a is None or b is None or fy is None:
@@ -892,7 +994,7 @@ def _ttm(book, years, recs, fz, track, asof) -> Optional[dict]:
     if v.get("inventory_increase") is not None:
         v["inventory_change_cash"] = -v["inventory_increase"]
     # balances at the quarter end and twelve months earlier
-    pseudo = {"cand": q["bal"], "cand_open": q["bal_prev"], "prev_end": "x"}
+    pseudo = {"cand": q["bal"], "cand_open": q["bal_prev"], "prev_end": "x", "fy_end": q["q_end"]}
     vf: dict = {}
     for f in BAL_FIELDS + ("st_investments", "op_lease_liab"):
         tag = fz.get(f)
@@ -900,7 +1002,7 @@ def _ttm(book, years, recs, fz, track, asof) -> Optional[dict]:
             h = q[key].get(tag) if tag else None
             if h is None and tag is not None:
                 for alt in [c for c in single_fields().get(f, []) if c != tag]:
-                    if q[key].get(alt) is not None and (alt in _group_a(tag) or _proven_alt(years, tag, alt, "9999")):
+                    if q[key].get(alt) is not None and (alt in _group_a(tag) or _near_ok(years, tag, alt, years[-1]["fy_end"])):
                         h = q[key][alt]
                         break
             v[pf + f] = _val(h, track)[0] if h is not None else None

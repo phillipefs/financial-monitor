@@ -276,3 +276,140 @@ def freeze_v11(criteria: dict, calibration_summary: dict, commit: bool = True) -
             _git("tag", "-a", "fundamentals-v1.1", sha, "-m", f"Fundamentals v1.1 frozen {stamp}. spec {manifest['spec_sha256'][:16]}")
         out["commit"] = sha
     return out
+
+
+# ====================================================================== v1.1.1: canonical hashes and provenance
+TEXT_SUFFIXES = {".py", ".json", ".md", ".txt", ".csv", ".html", ".sha256"}
+
+
+def sha256_norm(path: Path) -> str:
+    """Content hash with line endings normalized to LF for text files (equals the hash of the git blob of a
+    file stored with LF), raw bytes otherwise. v1.1 hashed working-tree bytes (CRLF on Windows), which a
+    checkout of the tag cannot reproduce."""
+    b = Path(path).read_bytes()
+    if Path(path).suffix.lower() in TEXT_SUFFIXES:
+        b = b.replace(b"\r\n", b"\n")
+    return hashlib.sha256(b).hexdigest()
+
+
+def code_files() -> List[str]:
+    return sorted(p.name for p in PKG_DIR.iterdir() if p.suffix in (".py", ".json") and p.is_file())
+
+
+def code_hash_norm(files: Optional[List[str]] = None, blobs: Optional[Dict[str, bytes]] = None) -> str:
+    """sha256 over (name, normalized sha256) of every top-level .py/.json of the package (or of given blobs)."""
+    h = hashlib.sha256()
+    for n in (files or (sorted(blobs) if blobs else code_files())):
+        if blobs is not None:
+            d = hashlib.sha256(blobs[n].replace(b"\r\n", b"\n")).hexdigest()
+        else:
+            d = sha256_norm(PKG_DIR / n)
+        h.update(n.encode())
+        h.update(d.encode())
+    return h.hexdigest()
+
+
+def git_head() -> Optional[str]:
+    try:
+        return _git("rev-parse", "HEAD")
+    except Exception:
+        return None
+
+
+def package_dirty() -> List[str]:
+    """Paths under fundamentals/ that differ from HEAD (untracked included)."""
+    try:
+        out = _git("status", "--porcelain", "--", "fundamentals")
+    except Exception:
+        return ["<git unavailable>"]
+    return [ln[3:] for ln in out.splitlines() if ln.strip()]
+
+
+def provenance(version: str = "v1.1.1", spec_file: str = "methodology_v1_1_1.json") -> dict:
+    """Recorded in every v1.1.1 output: which spec and code produced it, and whether that code was committed."""
+    dirty = package_dirty()
+    return {"methodology_version": version, "spec_file": spec_file, "spec_sha256": sha256_norm(PKG_DIR / spec_file),
+            "code_sha256": code_hash_norm(), "git_head": git_head(), "package_clean": not dirty, "package_dirty": dirty[:20],
+            "hash_rule": "sha256 of LF-normalized text (= git blob content)",
+            "computed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+def _blobs_at(ref: str) -> Dict[str, bytes]:
+    names = _git("ls-tree", "--name-only", ref, "fundamentals/").split()
+    out = {}
+    for full in names:
+        n = full.split("/", 1)[1] if "/" in full else full
+        if "/" in n or not n.endswith((".py", ".json")):
+            continue
+        r = subprocess.run(["git", "show", f"{ref}:{full}"], cwd=REPO_DIR, capture_output=True)
+        out[n] = r.stdout
+    return out
+
+
+def freeze_v111(criteria: dict, calibration_summary: dict, commit: bool = True) -> dict:
+    """Freeze v1.1.1 before its replication/prospective runs. The spec is finalized (frozen_on, criteria)
+    BEFORE any hash is computed; hashes are LF-normalized; the manifest records the tag to verify against."""
+    spec_path = PKG_DIR / "methodology_v1_1_1.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    spec["frozen_on"] = stamp[:10]
+    spec["validation_v111"]["criteria"] = criteria
+    spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+    FREEZE_DIR.mkdir(parents=True, exist_ok=True)
+    manifest = {"version": "v1.1.1", "frozen_at": stamp, "tag": "fundamentals-v1.1.1",
+                "spec_file": "methodology_v1_1_1.json", "spec_sha256": sha256_norm(spec_path),
+                "code_sha256": code_hash_norm(), "code_files": code_files(), "hash_rule": "sha256 of LF-normalized text (= git blob content)",
+                "criteria": criteria, "calibration_summary": calibration_summary,
+                "v1_1_freeze_manifest_sha256": sha256_norm(freeze_manifest_path("v1.1")),
+                "baseline_v1_0_manifest": json.loads((BASELINE_DIR / "v1.0" / "manifest.json").read_text(encoding="utf-8"))["meta"]["manifest_sha256"]}
+    path = freeze_manifest_path("v1.1.1")
+    path.write_text(json.dumps(manifest, indent=1, default=str), encoding="utf-8")
+    out = {"manifest": str(path), **{k: manifest[k] for k in ("frozen_at", "spec_sha256", "code_sha256")}}
+    if commit:
+        files = [str(p.relative_to(REPO_DIR)) for p in sorted(PKG_DIR.iterdir())
+                 if p.is_file() and p.suffix in (".py", ".json")] + [str(path.relative_to(REPO_DIR))]
+        _git("add", *files)
+        _git("commit", "-m", "fix(fundamentals): v1.1.1 corrective release frozen before its validation runs\n\n"
+             "Technical audit of v1.1: regulatory entity consistency (BB code on NU, NPL age), SEC filings missing from company "
+             "facts (FS Data Sets supplement), deterministic class-A splicing, operating-lease evidence and bounds (G3), "
+             "confidence by determination, LF-normalized hashes and provenance, C3 as planned, paired comparison.\n"
+             f"spec sha256 {manifest['spec_sha256']} | code sha256 {manifest['code_sha256']}\n\n" + CO_AUTHOR)
+        sha = _git("rev-parse", "HEAD")
+        if not _tag_exists("fundamentals-v1.1.1"):
+            _git("tag", "-a", "fundamentals-v1.1.1", sha, "-m", f"Fundamentals v1.1.1 frozen {stamp}. spec {manifest['spec_sha256'][:16]} code {manifest['code_sha256'][:16]}")
+        out["commit"] = sha
+    return out
+
+
+def verify_freeze(version: str = "v1.1.1") -> dict:
+    """Recompute the manifest's spec and code hashes from the tag's git blobs and from the working tree."""
+    m = json.loads(freeze_manifest_path(version).read_text(encoding="utf-8"))
+    tag = m.get("tag") or f"fundamentals-{version}"
+    blobs = _blobs_at(tag)
+    spec_name = m.get("spec_file", "methodology_v1_1.json")
+    spec_blob = hashlib.sha256(blobs.get(spec_name, b"").replace(b"\r\n", b"\n")).hexdigest()
+    names = m.get("code_files") or sorted(blobs)
+    code_tag = code_hash_norm(blobs={n: blobs.get(n, b"") for n in names})
+    code_wt = code_hash_norm(files=names)
+    differing = [n for n in names if (PKG_DIR / n).exists() and
+                 hashlib.sha256(blobs.get(n, b"").replace(b"\r\n", b"\n")).hexdigest() != sha256_norm(PKG_DIR / n)]
+    return {"version": version, "tag": tag, "manifest_spec": m["spec_sha256"], "tag_spec": spec_blob,
+            "spec_ok_vs_tag": spec_blob == m["spec_sha256"], "manifest_code": m["code_sha256"], "tag_code": code_tag,
+            "code_ok_vs_tag": code_tag == m["code_sha256"], "worktree_code": code_wt,
+            "worktree_matches_tag": code_wt == code_tag, "files_changed_since_tag": differing}
+
+
+def audit_v11_hashes() -> dict:
+    """v1.1 consistency audit (read-only): the v1.1 manifest hashed working-tree bytes (CRLF), so neither hash
+    can be reproduced from the tag; the snapshot was built before the freeze; notes11.py changed after it."""
+    m = json.loads(freeze_manifest_path("v1.1").read_text(encoding="utf-8"))
+    blobs = _blobs_at("fundamentals-v1.1")
+    spec_blob = blobs.get("methodology_v1_1.json", b"")
+    return {"manifest_spec_sha256": m["spec_sha256"],
+            "spec_tag_blob_sha256": hashlib.sha256(spec_blob).hexdigest(),
+            "spec_tag_blob_lf_normalized_sha256": hashlib.sha256(spec_blob.replace(b"\r\n", b"\n")).hexdigest(),
+            "manifest_code_sha256": m["code_sha256"],
+            "code_from_tag_blobs_sha256": code_hash_norm(blobs=blobs),
+            "reproducible_from_tag": {"spec": hashlib.sha256(spec_blob.replace(b"\r\n", b"\n")).hexdigest() == m["spec_sha256"],
+                                      "code": code_hash_norm(blobs=blobs) == m["code_sha256"]},
+            "frozen_at": m["frozen_at"]}

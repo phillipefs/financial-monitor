@@ -145,12 +145,68 @@ def latest_ifdata_quarter() -> int:
     return 202412
 
 
-def bank_reg(cnpj: str, name: str, anomes: int) -> dict:
-    root = _cnpj_root(cnpj)
+NPL_MAX_AGE_MONTHS = 15     # v1.1.1: staleness threshold of the v1.0 plan (13: data older than 15 months is stale)
+
+
+def _am_ts(am: int) -> pd.Timestamp:
+    return pd.Timestamp(year=am // 100, month=am % 100, day=1) + pd.offsets.MonthEnd(0)
+
+
+def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Timestamp] = None) -> dict:
+    """Regulatory indicators of a bank (BCB IF.data) with entity consistency (v1.1 adjustment 2, extended in
+    v1.1.1 to every regulatory indicator, not only capital).
+
+    ``cnpj`` None = entity without a Brazilian CNPJ (foreign holding): name search only, always 'partial'.
+    Capital and the E-H non-performing share enter the score only when the measured conglomerate is led by
+    (or includes) the rated entity; otherwise they are context. The E-H share (Res. 2.682, IF.data report 8)
+    ended in 2024-12 with Res. CMN 4.966: an observation older than NPL_MAX_AGE_MONTHS before ``ref`` is not
+    scored (gap); the Res. 4.966 measures (report 16) are shown as context only."""
+    root = _cnpj_root(cnpj) if cnpj else None
+    ref = pd.Timestamp(ref) if ref is not None else pd.Timestamp.now().normalize()
     codes = REG.conglomerates_for_root(root, anomes, name_hint=name)
+    out = {"codes": codes, "pipeline": "1.1.1"}
+    consistent = codes.get("match") in ("leader", "member")
+    if codes.get("prudential"):
+        cap = REG.bank_capital(codes["prudential"], anomes)
+        if cap is not None:
+            cap["entity_consistency"] = "consistent" if consistent else "partial"
+            cap["rated_root"], cap["conglomerate_leader_root"], cap["match"] = root, codes.get("leader_root"), codes.get("match")
+        if consistent:
+            out["capital"] = cap
+        else:
+            out["capital_context"] = cap
+        cq = REG.bank_credit_quality_4966(codes["prudential"], anomes) if anomes >= 202503 else None
+        if cq is not None:
+            out["credit_quality_4966_context"] = cq
+    npl = None
+    if codes.get("financial"):
+        npl = REG.bank_npl(codes["financial"], anomes)
+    elif codes.get("prudential"):
+        npl = REG.bank_npl(codes["prudential"], anomes)
+    if npl is not None:
+        age = (ref.year - npl["anomes"] // 100) * 12 + (ref.month - npl["anomes"] % 100)
+        npl["age_months"] = age
+        npl["entity_consistency"] = "consistent" if consistent else "partial"
+        if not consistent:
+            npl["not_scored"] = "measured entity is not shown to be the rated one (context only)"
+        elif age > NPL_MAX_AGE_MONTHS:
+            npl["not_scored"] = (f"E-H data-base {npl['anomes']} is {age} months old (> {NPL_MAX_AGE_MONTHS}); the E-H series "
+                                 "(Res. 2.682) ended in 2024-12 with Res. CMN 4.966")
+        if npl.get("not_scored"):
+            out["npl_context"] = npl
+        else:
+            out["npl"] = npl
+    return out
+
+
+def bank_reg_v10(cnpj: str, name: str, anomes: int) -> dict:
+    """v1.0/v1.1 behaviour, kept unchanged for the archived v1.0 code paths (documented defects: placeholder
+    root '00000000' = Banco do Brasil; first-word name fallback; NPL without entity or age check)."""
+    root = _cnpj_root(cnpj)
+    codes = REG.conglomerates_for_root_v10(root, anomes, name_hint=name)
     if codes.get("prudential") is None:
         for alt in (name.split()[0],):
-            codes = REG.conglomerates_for_root(root, anomes, name_hint=alt)
+            codes = REG.conglomerates_for_root_v10(root, anomes, name_hint=alt)
     out = {"codes": codes, "pipeline": "1.1"}
     if codes.get("prudential"):
         cap = REG.bank_capital(codes["prudential"], anomes)
@@ -226,7 +282,7 @@ def build_snapshot(tickers: Optional[List[str]] = None, verbose: bool = True, wr
                     continue
                 ext = {"audit": audit_status(parecer, c.cnpj, recs[-1]["fy_end"]),
                        "distress": br_distress(cad, fca_hist, c.cnpj, None)}
-                reg = bank_reg(c.cnpj, c.name, anomes) if c.model == "bank" else None
+                reg = bank_reg_v10(c.cnpj, c.name, anomes) if c.model == "bank" else None
                 if c.model == "bank" and recs[-1]["template"] != "bank":
                     base["notes"].append("bank model on a non-bank CVM template")
             else:
@@ -245,7 +301,7 @@ def build_snapshot(tickers: Optional[List[str]] = None, verbose: bool = True, wr
                 reg = None
                 ifname = load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("ifdata_name")
                 if c.model == "bank" and ifname:
-                    reg = bank_reg("00000000000000", ifname, anomes)
+                    reg = bank_reg_v10("00000000000000", ifname, anomes)
             res = rate_company(c, recs, ext, reg)
             res.update(base)
             res["audit"] = ext.get("audit")
@@ -334,10 +390,10 @@ def company_data(c: Company, ctx: dict):
         return cd, None
     if not c.cik:
         return None, "no SEC CIK"
-    facts = SEC.company_facts(c.cik)
+    facts = SEC.company_facts_supplemented(c.cik)          # v1.1.1: + FS Data Sets for filings missing from company facts
     books = []
     for pc in tuple(load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("predecessor_ciks", [])):
-        pf = SEC.company_facts(pc)
+        pf = SEC.company_facts_supplemented(pc)
         if pf:
             b = SR.build_book(pf)
             if b:
@@ -361,10 +417,13 @@ def company_data(c: Company, ctx: dict):
         ifname = load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("ifdata_name")
         reg = {"pipeline": "1.1"}
         if ifname:
-            r = bank_reg("00000000000000", ifname, ctx["anomes"])     # foreign holding: BR conglomerate is partial
-            reg.update({k: v for k, v in r.items() if k != "capital"})
+            # foreign holding: no Brazilian CNPJ -> name search only; the BR conglomerate is at most 'partial'
+            r = bank_reg(None, ifname, ctx["anomes"])
+            reg.update({k: v for k, v in r.items() if k not in ("capital", "npl")})
             if r.get("capital"):
                 reg["capital_context"] = {**r["capital"], "entity_consistency": "partial"}
+            if r.get("npl"):
+                reg["npl_context"] = {**r["npl"], "entity_consistency": "partial"}
         reg["fdic_context"] = REG.fdic_subsidiaries_cet1((subs or {}).get("name") or c.name)
         cd.reg_fn = lambda D, _r=reg: _r
     return cd, None

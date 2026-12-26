@@ -60,7 +60,40 @@ def values(anomes: int, tipo: int, report: str, codes: List[str]) -> List[dict]:
     return out
 
 
-def conglomerates_for_root(root: str, anomes: int, name_hint: Optional[str] = None) -> Dict[str, Optional[str]]:
+def conglomerates_for_root(root: Optional[str], anomes: int, name_hint: Optional[str] = None) -> Dict[str, Optional[str]]:
+    """Prudential and financial conglomerate codes for a CNPJ root, with how they were matched.
+
+    match: 'leader' (the root leads the conglomerate), 'member' (the root is an institution of it),
+    'name' (only a name match: the measured entity is not shown to be the rated one).
+
+    v1.1.1: ``root`` is None for an entity without a Brazilian CNPJ (foreign holding): only the name is
+    searched. v1.1 passed the placeholder root '00000000', which is Banco do Brasil's real CNPJ root, so a
+    foreign holding was matched as 'leader' of BB's conglomerate (C0080329)."""
+    prud = fin = match = leader = name_found = None
+    if root:
+        for x in cadastro(anomes):
+            if x.get("CnpjInstituicaoLider") == root:
+                prud = prud or x.get("CodConglomeradoPrudencial")
+                fin = fin or x.get("CodConglomeradoFinanceiro")
+                match, leader = "leader", root
+        if prud is None:
+            for x in cadastro(anomes):
+                if x.get("CodInst") == root:
+                    prud = prud or x.get("CodConglomeradoPrudencial")
+                    fin = fin or x.get("CodConglomeradoFinanceiro")
+                    match, leader = "member", x.get("CnpjInstituicaoLider")
+    if prud is None and name_hint:
+        hits = [x for x in cadastro(anomes) if name_hint.upper() in str(x.get("NomeInstituicao", "")).upper()
+                and x.get("CodConglomeradoPrudencial")]
+        if len({x.get("CodConglomeradoPrudencial") for x in hits}) == 1:      # unambiguous name match only
+            x = hits[0]
+            prud, fin = x.get("CodConglomeradoPrudencial"), x.get("CodConglomeradoFinanceiro")
+            match, leader, name_found = "name", x.get("CnpjInstituicaoLider"), x.get("NomeInstituicao")
+    return {"prudential": prud, "financial": fin, "match": match, "leader_root": leader, "rated_root": root,
+            "name_matched": name_found}
+
+
+def conglomerates_for_root_v10(root: str, anomes: int, name_hint: Optional[str] = None) -> Dict[str, Optional[str]]:
     """Prudential and financial conglomerate codes for a CNPJ root, with how they were matched.
 
     match: 'leader' (the root leads the conglomerate), 'member' (the root is an institution of it),
@@ -134,6 +167,23 @@ def bank_npl(code: str, anomes: int, max_back: int = 12) -> Optional[dict]:
         return None
     return {"npl_eh": bad / dom, "anomes": am, "stale": am != anomes,
             "source": f"BCB IF.data {am} report 8 {code} (E-H / AA-H)"}
+
+
+def bank_credit_quality_4966(code: str, anomes: int) -> Optional[dict]:
+    """v1.1.1, context only: problem assets and delinquency shares of the prudential conglomerate's portfolio
+    (IF.data report 16, published from 2025 under Res. CMN 4.966). Not equivalent to the E-H share of
+    Res. 2.682 (report 8, last quarter 2024-12): never scored."""
+    rows = [x for x in values(anomes, 1, "16", [code]) if x.get("CodInst") == code]
+    if not rows:
+        return None
+    col = lambda name: next((float(x["Saldo"]) for x in rows if str(x.get("NomeColuna", "")).strip().startswith(name)
+                             and x.get("Saldo") is not None), None)
+    total, prob, delinq = col("Total Geral"), col("Ativos problem"), col("Inadimpl")
+    if not total:
+        return None
+    return {"problem_assets_share": (prob / total) if prob is not None else None,
+            "delinquency_share": (delinq / total) if delinq is not None else None, "anomes": anomes,
+            "source": f"BCB IF.data {anomes} report 16 {code} (Res. CMN 4.966; context only, not equivalent to E-H)"}
 
 
 # ------------------------------------------------------------------ v1.1: FDIC (context only)

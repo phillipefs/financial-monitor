@@ -219,6 +219,34 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
         reasons.append("TTM required but incomplete")
     if "ebit_derived" in flags or "interest_net_lower_bound" in flags or "pretax_derived" in flags:
         reasons.append("derived/approximate fields: " + ", ".join(sorted(f for f in flags if f in ("ebit_derived", "interest_net_lower_bound", "pretax_derived"))))
+    if feat("confidence_v111"):
+        # v1.1.1: confidence cannot exceed what the determination allows. The v1.0 rule only looked at history and
+        # coverage, and coverage counts bounded indicators and presumed gates as observed, so an 'Indeterminate'
+        # rating could show High confidence.
+        def cap_to(level, why):
+            nonlocal c
+            if conf_rank[c] > conf_rank[level]:
+                c = level
+            reasons.append(why)
+        if gap >= 2:
+            cap_to("Low", f"indeterminate: missing data spans {stars}-{stars_max} stars")
+        elif gap == 1:
+            cap_to("Medium", "data-limited: missing data could raise the rating by one star")
+        crit = []
+        presumed = sorted({l["code"] for l in limiters if l["kind"] == "data" and l["code"] not in ("score", "requirements")})
+        if presumed:
+            crit.append("gate presumed from missing input: " + ", ".join(presumed))
+        core_b = sorted(set(core) & set(bounded)) if bounded else []
+        if core_b:
+            crit.append("core indicator only bounded: " + ", ".join(core_b))
+        if gap_dims & {"D1", "D3"}:
+            crit.append("gap in " + "/".join(sorted(gap_dims & {"D1", "D3"})))
+        if "ttm_gap" in flags:
+            crit.append("TTM required but incomplete")
+        if met_inf.get("regulatory_not_scored"):
+            crit.append("regulatory indicator not scored: " + met_inf["regulatory_not_scored"])
+        if crit:
+            cap_to("Medium", "critical data missing (" + "; ".join(crit) + ")")
     nearest = min(cuts.values(), key=lambda k: abs(k - s_r))
     out.update({
         "rating": stars, "rating_max": stars_max, "display": display, "limiters": limiters,

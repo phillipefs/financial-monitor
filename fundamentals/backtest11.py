@@ -38,6 +38,10 @@ ALL_YEARS = list(range(2012, 2026))
 SECT = load_spec("sectors_common.json")
 
 
+
+# output file prefix: "bt11" = archived v1.1 runs (never overwritten), "bt111" = v1.1.1
+PREFIX = "bt11"
+
 def sector_from_sic(sic: int) -> str:
     for lo, hi, s in SECT["sic"]:
         if lo <= sic <= hi:
@@ -180,7 +184,7 @@ def run_br(years: Optional[List[int]] = None, limit: Optional[int] = None, verbo
                 am = (D.year if D is not None else 2026) * 100 + 6
                 if (_c, am) not in reg_cache:
                     try:
-                        reg_cache[(_c, am)] = B.bank_reg(_c, _n, am)
+                        reg_cache[(_c, am)] = B.bank_reg(_c, _n, am, ref=D)
                     except Exception:
                         reg_cache[(_c, am)] = {"pipeline": "1.1"}
                 return reg_cache[(_c, am)]
@@ -195,7 +199,7 @@ def run_br(years: Optional[List[int]] = None, limit: Optional[int] = None, verbo
         if verbose and i % 100 == 0:
             print(f"BR {i}/{len(cnpjs)} rows={len(out)} {time.time() - t0:.0f}s", flush=True)
     df = pd.DataFrame(out)
-    df.to_pickle(WORK_DIR / f"bt11_br_{tag}.pkl")
+    df.to_pickle(WORK_DIR / f"{PREFIX}_br_{tag}.pkl")
     return df
 
 
@@ -214,7 +218,7 @@ def _us_worker(args) -> List[dict]:
                 continue
             if not banks and (sic in (6770, 6798, 9995) or (6000 <= sic <= 6799 and not (6300 <= sic <= 6411) and not (6200 <= sic <= 6299))):
                 continue
-            facts = SEC.company_facts(cik)
+            facts = SEC.company_facts_supplemented(cik)      # v1.1.1: + FS Data Sets supplement
             if not facts:
                 continue
             book = SR.build_book(facts)
@@ -269,9 +273,9 @@ def run_us(years: Optional[List[int]] = None, workers: int = 10, limit: Optional
     df = pd.DataFrame(out)
     if "error" in df.columns:
         errs = df[df["error"].notna()]
-        errs.to_csv(WORK_DIR / f"bt11_us{'_banks' if banks else ''}_{tag}_errors.csv", index=False)
+        errs.to_csv(WORK_DIR / f"{PREFIX}_us{'_banks' if banks else ''}_{tag}_errors.csv", index=False)
         df = df[df["error"].isna()].drop(columns=["error"])
-    df.to_pickle(WORK_DIR / f"bt11_us{'_banks' if banks else ''}_{tag}.pkl")
+    df.to_pickle(WORK_DIR / f"{PREFIX}_us{'_banks' if banks else ''}_{tag}.pkl")
     return df
 
 
@@ -285,7 +289,7 @@ def prospective(D: pd.Timestamp, workers: int = 8) -> pd.DataFrame:
     finally:
         PROSPECTIVE_D = None
     df = pd.concat([br, us], ignore_index=True)
-    df.to_pickle(WORK_DIR / "bt11_prospective.pkl")
+    df.to_pickle(WORK_DIR / f"{PREFIX}_prospective.pkl")
     return df
 
 

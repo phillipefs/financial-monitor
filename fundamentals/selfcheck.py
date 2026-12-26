@@ -90,7 +90,7 @@ def run(sample: int = 0, removals: int = 3, verbose: bool = True) -> dict:
                 if not recs:
                     continue
                 ext = {"audit": B.audit_status(parecer, c.cnpj, recs[-1]["fy_end"]), "distress": B.br_distress(cad, fca, c.cnpj, None)}
-                reg = B.bank_reg(c.cnpj, c.name, anomes) if c.model == "bank" else None
+                reg = B.bank_reg_v10(c.cnpj, c.name, anomes) if c.model == "bank" else None
             else:
                 if not c.cik:
                     continue

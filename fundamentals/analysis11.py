@@ -12,12 +12,14 @@ from .backtest import wilson
 from .config import WORK_DIR
 
 SEED = 20261226
+ROIC_WINDOW_FIX = False   # v1.1.1: True (Spearman of the ladder/adoption on the ROIC window, not the event window)
+PREFIX = "bt11"          # "bt111" for v1.1.1 runs (archived v1.1 files are never overwritten)
 PPP_BRL = 2.5          # sample filter only (harmonized size, plan 8): R$ per US$ (PPP order of magnitude)
 
 
 def load(tag: str, banks: bool = False) -> pd.DataFrame:
     frames = []
-    for name in ([f"bt11_us_banks_{tag}.pkl"] if banks else [f"bt11_br_{tag}.pkl", f"bt11_us_{tag}.pkl"]):
+    for name in ([f"{PREFIX}_us_banks_{tag}.pkl"] if banks else [f"{PREFIX}_br_{tag}.pkl", f"{PREFIX}_us_{tag}.pkl"]):
         p = WORK_DIR / name
         if p.exists():
             frames.append(pd.read_pickle(p))
@@ -242,7 +244,7 @@ def power_mdd(n1: int, n2: int, p: float, alpha: float = 0.05, power: float = 0.
     return float(z * math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2)))
 
 
-def ladder_summary(df, years, track="pit", outcomes=("event", "adverse")) -> pd.DataFrame:
+def ladder_summary(df, years, track="pit", outcomes=("event", "adverse"), roic_years=None) -> pd.DataFrame:
     rows = []
     for spec in sorted(df["spec"].unique()):
         r = {"spec": spec}
@@ -257,13 +259,14 @@ def ladder_summary(df, years, track="pit", outcomes=("event", "adverse")) -> pd.
             r[f"{oc}_monotone"] = monotone(t)
             for _, x in t.iterrows():
                 r[f"{oc}_{int(x['rating'])}"] = round(x["rate"], 4)
-        sp = spearman_ci(df, years, track, spec, reps=0)
+        sp = spearman_ci(df, roic_years or years, track, spec, reps=0)
         r["spearman"] = sp.get("rho")
+        r["spearman_years"] = list(roic_years or years)
         rows.append(r)
     return pd.DataFrame(rows)
 
 
-def adoption_rule(df, years, track="pit") -> dict:
+def adoption_rule(df, years, track="pit", roic_years=None) -> dict:
     """Plan 4.4: L4 (H1-H3) vs L3 and L5 (sector models) vs L4, on calibration."""
     out = {}
     for new, old, subset in (("L4", "L3", None), ("L5", "L4", ("rental", "homebuilder"))):
@@ -290,8 +293,8 @@ def adoption_rule(df, years, track="pit") -> dict:
                 res[scope]["liquidity_detection_new"] = det(sev_n)
                 res[scope]["liquidity_detection_old"] = det(sev_o)
                 res[scope]["liquidity_cases"] = sev_n[["id", "D", "rating", "F1", "F3", "model"]].to_dict("records")
-        sp_new = spearman_ci(df, years, track, new, reps=0).get("rho")
-        sp_old = spearman_ci(df, years, track, old, reps=0).get("rho")
+        sp_new = spearman_ci(df, roic_years or years, track, new, reps=0).get("rho")
+        sp_old = spearman_ci(df, roic_years or years, track, old, reps=0).get("rho")
         res["spearman_new"], res["spearman_old"] = sp_new, sp_old
         crit = [res["universe"]["monotone_new"] or not res["universe"]["monotone_old"],
                 (sp_new is not None and sp_old is not None and sp_new >= sp_old - 0.02)]
@@ -332,7 +335,7 @@ def stage_results(tag: str, years: Tuple[int, int], roic_years: Tuple[int, int],
     v10r = _v10(roic_years)
     res = {"tag": tag, "years": list(years), "rows": int(len(df)), "companies": int(df["id"].nunique()),
            "companies_by_country": df.groupby("country")["id"].nunique().to_dict()}
-    res["ladder"] = _records(ladder_summary(df, years))
+    res["ladder"] = _records(ladder_summary(df, years, roic_years=roic_years if ROIC_WINDOW_FIX else None))
     t0 = rate_table(v10.assign(spec="L0"), years, "event", "pit", "L0", reps=reps)
     res["L0_event"] = _records(t0)
     res["L0_spearman"] = spearman_ci(v10r.assign(spec="L0"), roic_years, "pit", "L0", reps=reps)
@@ -383,7 +386,7 @@ def stage_results(tag: str, years: Tuple[int, int], roic_years: Tuple[int, int],
     if 5 in t.index and 4 in t.index:
         res["power_mdd_5v4"] = power_mdd(int(t.loc[5, "n"]), int(t.loc[4, "n"]), float(t.loc[4, "rate"]))
     if tag == "cal":
-        res["adoption"] = adoption_rule(df, years)
+        res["adoption"] = adoption_rule(df, years, roic_years=roic_years if ROIC_WINDOW_FIX else None)
     return res
 
 
@@ -419,8 +422,21 @@ def evaluate_criteria(res: dict, crit: dict) -> dict:
     out["C1_adverse_monotone"] = {"value": {k: l5.get(f"adverse_{k}") for k in range(1, 6)}, "pass": _truth(l5.get("adverse_monotone"))}
     out["C2_eventv10_monotone"] = {"value": {k: l5.get(f"event_{k}") for k in range(1, 6)}, "pass": _truth(l5.get("event_monotone"))}
     t = {r["rating"]: r for r in res["tables"]["L5"]["adverse"]}
-    r5 = t.get(5, {}).get("rate")
-    out["C3_5star_adverse"] = {"value": r5, "pass": r5 is not None and r5 <= crit["C3_value"]}
+    r5, hi5, n5 = t.get(5, {}).get("rate"), t.get(5, {}).get("wilson_hi"), t.get(5, {}).get("n")
+    if crit.get("C3_statistic") == "wilson_hi":
+        # v1.1 plan 11: the upper bound of the CI must be below the target (v1.1.1)
+        out["C3_5star_adverse"] = {"value": hi5, "point": r5, "n": n5, "statistic": "upper 95% Wilson bound",
+                                   "pass": hi5 is not None and hi5 < crit["C3_value"]}
+    else:
+        out["C3_5star_adverse"] = {"value": r5, "pass": r5 is not None and r5 <= crit["C3_value"]}
+    out["C3_as_planned_v11"] = {"value": hi5, "point": r5, "n": n5, "target": crit["C3_value"], "statistic": "upper 95% Wilson bound < target (plan 11)",
+                                "pass": hi5 is not None and hi5 < crit["C3_value"]}
+    out["C3_as_frozen_v11"] = {"value": r5, "target": crit["C3_value"], "statistic": "point estimate <= target (v1.1 freeze)",
+                               "pass": r5 is not None and r5 <= crit["C3_value"]}
+    te = {r["rating"]: r for r in res["tables"]["L5"]["event"]}
+    e5 = te.get(5, {})
+    out["C3_v10_original"] = {"value": e5.get("rate"), "wilson_hi": e5.get("wilson_hi"), "n": e5.get("n"), "target": 0.05,
+                              "statistic": "E_v1.0 5-star rate < 5% (v1.0 plan 11.12)", "pass": e5.get("rate") is not None and e5["rate"] < 0.05}
     sp = res["spearman"]["L5"].get("rho")
     out["C4_spearman"] = {"value": sp, "pass": sp is not None and crit.get("C4_value") is not None and sp >= crit["C4_value"]}
     stb = res["stability"]["L5"].get("within_one_star")
@@ -431,3 +447,93 @@ def evaluate_criteria(res: dict, crit: dict) -> dict:
     tm = lg.get("tost_models", {})
     out["C7_parity_models"] = {"value": tm, "pass": bool(tm) and all(_truth(x.get("equivalent")) for k, x in tm.items() if k in ("utility", "bank", "insurer"))}
     return out
+
+
+# ====================================================================== v1.1.1: paired comparison (audit item 8)
+def _rows(kind: str, years: Tuple[int, int], tag: str) -> pd.DataFrame:
+    """PIT rows of one version: 'v1.0' (archived bt_*), 'v1.1' (archived bt11_*) or 'v1.1.1' (bt111_*), spec L5."""
+    if kind == "v1.0":
+        d = _v10(years)
+        d = d[d["track"] == "pit"].copy()
+    else:
+        global PREFIX
+        keep = PREFIX
+        PREFIX = "bt11" if kind == "v1.1" else "bt111"
+        try:
+            d = load(tag)
+        finally:
+            PREFIX = keep
+        if d.empty:
+            return d
+        d = d[(d["track"] == "pit") & (d["spec"] == "L5")].copy()
+    d["D"] = d["D"].astype(int)
+    d["id"] = d["id"].astype(str)
+    d["rated"] = d["rating"].apply(lambda x: isinstance(x, (int, np.integer)))
+    return d[d["D"].between(*years)].drop_duplicates(["id", "D"])
+
+
+def _star_rates(d: pd.DataFrame, star_col: str, outcome: str, obs_col: str) -> list:
+    out = []
+    x = d[d[obs_col].astype(bool)] if obs_col in d else d
+    for k, g in x.groupby(star_col):
+        n, e = len(g), int(g[outcome].sum())
+        lo, hi = wilson(e, n)
+        out.append({"rating": int(k), "n": n, "companies": int(g["id"].nunique()), "events": e,
+                    "rate": e / n if n else None, "wilson_lo": lo, "wilson_hi": hi})
+    return out
+
+
+def _mono(rows: list) -> bool:
+    r = [x["rate"] for x in sorted(rows, key=lambda x: x["rating"])]
+    return len(r) >= 2 and all(r[i] > r[i + 1] for i in range(len(r) - 1))
+
+
+def paired(a_kind: str, b_kind: str, tag: str, years: Tuple[int, int], roic_years: Tuple[int, int]) -> dict:
+    """Ratings of version A and B on the same (company, D) pairs, with the same outcomes (taken from B's
+    pipeline, or A's when B is v1.0), isolating coverage changes (entries/exits) from methodology changes."""
+    A, B = _rows(a_kind, years, tag), _rows(b_kind, years, tag)
+    if A.empty or B.empty:
+        return {"available": False}
+    cols = ["id", "D", "rating", "s_inf", "rated"]
+    oc = B if b_kind != "v1.0" else A
+    outc = [c for c in ("event", "observed", "adverse", "observed11", "roic5") if c in oc.columns]
+    m = A[cols].merge(B[cols], on=["id", "D"], how="outer", suffixes=("_a", "_b"), indicator=True)
+    m = m.merge(oc[["id", "D"] + outc], on=["id", "D"], how="left")
+    m["rated_a"] = m["rated_a"].eq(True)
+    m["rated_b"] = m["rated_b"].eq(True)
+    both = m[m["rated_a"] & m["rated_b"]].copy()
+    only_a = m[m["rated_a"] & ~m["rated_b"]].copy()
+    only_b = m[~m["rated_a"] & m["rated_b"]].copy()
+    for d in (both, only_a, only_b):
+        for c in ("rating_a", "rating_b"):
+            if c in d:
+                d[c] = pd.to_numeric(d[c], errors="coerce")
+    res = {"available": True, "a": a_kind, "b": b_kind, "years": list(years), "outcome_source": b_kind if b_kind != "v1.0" else a_kind,
+           "pairs_rated_both": int(len(both)), "companies_both": int(both["id"].nunique()),
+           "rated_a_only": int(len(only_a)), "rated_b_only": int(len(only_b)),
+           "rated_a_total": int(m["rated_a"].sum()), "rated_b_total": int(m["rated_b"].sum())}
+    for outcome, obs in (("event", "observed"), ("adverse", "observed11")):
+        if outcome not in both:
+            continue
+        ra = _star_rates(both.assign(r=both["rating_a"]), "r", outcome, obs)
+        rb = _star_rates(both.assign(r=both["rating_b"]), "r", outcome, obs)
+        fa = _star_rates(m[m["rated_a"]].assign(r=pd.to_numeric(m.loc[m["rated_a"], "rating_a"], errors="coerce")).dropna(subset=["r", outcome]), "r", outcome, obs)
+        fb = _star_rates(m[m["rated_b"]].assign(r=pd.to_numeric(m.loc[m["rated_b"], "rating_b"], errors="coerce")).dropna(subset=["r", outcome]), "r", outcome, obs)
+        res[outcome] = {"a_full": fa, "a_paired": ra, "b_paired": rb, "b_full": fb,
+                        "monotone": {"a_full": _mono(fa), "a_paired": _mono(ra), "b_paired": _mono(rb), "b_full": _mono(fb)},
+                        "exits_rate": float(only_a[only_a[obs].astype(bool)][outcome].mean()) if obs in only_a and len(only_a[only_a[obs].astype(bool)]) else None,
+                        "entries_rate": float(only_b[only_b[obs].astype(bool)][outcome].mean()) if obs in only_b and len(only_b[only_b[obs].astype(bool)]) else None}
+    # same-sample Spearman (both versions' S_inf against the same future ROIC)
+    from scipy.stats import spearmanr
+    sp = both[both["D"].between(*roic_years) & both["roic5"].notna() & both["s_inf_a"].notna() & both["s_inf_b"].notna()] if "roic5" in both else pd.DataFrame()
+    if len(sp) >= 10:
+        res["spearman_paired"] = {"n": int(len(sp)), "a": float(spearmanr(sp["s_inf_a"], sp["roic5"]).correlation),
+                                  "b": float(spearmanr(sp["s_inf_b"], sp["roic5"]).correlation)}
+    # transition matrix A star -> B star on the common sample
+    tm = pd.crosstab(both["rating_a"].astype(int), both["rating_b"].astype(int))
+    res["transition"] = {int(i): {int(j): int(tm.loc[i, j]) for j in tm.columns} for i in tm.index}
+    res["same_star"] = float((both["rating_a"] == both["rating_b"]).mean()) if len(both) else None
+    if a_kind == "v1.0" and "event" in A.columns and b_kind != "v1.0":
+        ev = A[["id", "D", "event"]].merge(B[["id", "D", "event"]], on=["id", "D"], suffixes=("_a", "_b")).dropna()
+        res["outcome_agreement_event"] = float((ev["event_a"].astype(int) == ev["event_b"].astype(int)).mean()) if len(ev) else None
+    return res

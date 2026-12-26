@@ -898,8 +898,11 @@ OPTIONAL_SEC = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "divid
                 "open_lt_provisions", "da")
 
 
+TRAILING_RUN_GAP = True     # v1.1.1
+
+
 def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap: Iterable[str] = (),
-                        none_to_zero: bool = True, end_gap: Iterable[str] = ()) -> None:
+                        none_to_zero: bool = True, end_gap: Iterable[str] = (), paired: Optional[dict] = None) -> None:
     """G3 evidence rule for optional components without a reconciling total.
 
     A year where the component is absent is a *gap* when the component is present
@@ -914,22 +917,60 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
     """
     zero_is_gap = set(zero_is_gap)
     end_gap = set(end_gap)
+    paired = paired or {}
     n = len(records)
+
+    def upstream_gap(i, f):
+        # v1.1.1: a gap already established upstream (e.g. a missing component of a summed field) stays a gap
+        return any(fl == f"gap_{f}" or fl.startswith(f"gap_{f}_component") for fl in records[i]["flags"])
 
     def present(i, f):
         val = records[i]["v"].get(f)
-        return val not in (None, 0.0)
+        # a year known to be a gap is evidence that the component exists (v1.1 counted it as absent, so two
+        # adjacent holes made each other 'not sandwiched' and both became zero)
+        return val not in (None, 0.0) or (val is None and upstream_gap(i, f))
 
     for f in fields:
+        pes0 = paired.get(f)
+        pes0 = [pes0] if isinstance(pes0, tuple) else (pes0 or [])
+        for i, r in enumerate(records):        # v1.1.1 first pass: within-year evidence before presence is computed
+            if pes0 and r["v"].get(f) is None:
+                for pe in pes0:
+                    j = i + pe[1]
+                    if 0 <= j < n and records[j]["v"].get(pe[0]) not in (None, 0.0) and (len(pe) < 3 or pe[2](records[j])):
+                        r["v"][f] = None
+                        r["flags"].update({f"gap_{f}", f"gap_{f}_within_year_evidence"})
+                        break
         pres = [present(i, f) for i in range(n)]
         for i, r in enumerate(records):
             val = r["v"].get(f, None)
+            if val is None and upstream_gap(i, f):
+                r["v"][f] = None
+                continue
             sandwiched = (i > 0 and pres[i - 1]) and (i + 1 < n and pres[i + 1])
             if f in end_gap and i == n - 1 and i > 0 and pres[i - 1]:
                 sandwiched = True    # v1.1: stock-like component present last year, absent in the latest one -> gap
+            if f in end_gap and TRAILING_RUN_GAP and i > 0 and any(pres[:i]) and \
+                    all(records[k]["v"].get(f) in (None, 0.0) and not pres[k] for k in range(i, n)) and val is None:
+                sandwiched = True    # v1.1.1: the whole trailing run of absence after the last presence (plan A5.6:
+                #                      present in the window -> absence is a gap); v1.1 looked one year back only
+            # v1.1.1 within-year evidence: a paired field reported non-zero in the same (offset 0) or the previous
+            # (offset -1) record shows the component exists (e.g. operating lease cost without the liability)
+            pes = paired.get(f)
+            pes = [pes] if isinstance(pes, tuple) else (pes or [])
+            within = False
             if val is None:
-                if sandwiched or not none_to_zero:
+                for pe in pes:
+                    j = i + pe[1]
+                    if 0 <= j < n and records[j]["v"].get(pe[0]) not in (None, 0.0) and (len(pe) < 3 or pe[2](records[j])):
+                        within = True
+                        break
+            if val is None:
+                if sandwiched or within or not none_to_zero:
                     r["flags"].add(f"gap_{f}")
+                    r["v"][f] = None             # explicit gap (an absent key would read as 'not applicable')
+                    if within:
+                        r["flags"].add(f"gap_{f}_within_year_evidence")
                 else:
                     r["v"][f] = 0.0
                     r["prov"][f] = (r["prov"].get(f, "") + " absent (not sandwiched by presence) -> zero").strip()

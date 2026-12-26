@@ -4,7 +4,7 @@ L1: v1.0 spec on pipeline 1.1 (no v1.1 feature)
 L2: + TTM
 L3: + three evidence states and provable bounds
 L4: + harmonization H1-H3 and the effective-cash liquidity gate
-L5: + rental / homebuilder models = v1.1
+L5: + rental / homebuilder models = v1.1 (v1.1.1: methodology_v1_1_1.json, corrective release)
 """
 from __future__ import annotations
 
@@ -20,20 +20,25 @@ LADDER = ("L1", "L2", "L3", "L4", "L5")
 
 
 def get(name: str) -> dict:
+    """Ladder specs. v1.1.1: L5 is methodology_v1_1_1.json (v1.1 parameters, corrective features); L2-L4 derive
+    from it with the v1.1 features switched off as before. 'v1.1' returns the frozen v1.1 spec (reference only:
+    run on the v1.1.1 pipeline it is not the archived v1.1)."""
     if name in ("v1.0", "L1"):
         return load_spec("methodology_v1.json")
-    v11 = load_spec("methodology_v1_1.json")
-    if name in ("v1.1", "L5"):
-        return v11
-    s = copy.deepcopy(v11)
+    if name == "v1.1":
+        return load_spec("methodology_v1_1.json")
+    v111 = load_spec("methodology_v1_1_1.json")
+    if name in ("v1.1.1", "L5"):
+        return v111
+    s = copy.deepcopy(v111)
     feats = {"ttm": True, "three_state": False, "provable_bounds": False, "harmonization": [],
-             "sector_models": False, "liquidity_trap": False}
+             "sector_models": False, "liquidity_trap": False, "confidence_v111": False}
     if name in ("L3", "L4"):
-        feats.update({"three_state": True, "provable_bounds": True})
+        feats.update({"three_state": True, "provable_bounds": True, "confidence_v111": True})
     if name == "L4":
         feats.update({"harmonization": ["H1", "H2", "H3"], "liquidity_trap": True})
     s["features"] = feats
-    s["version"] = f"1.1-{name}"
+    s["version"] = f"1.1.1-{name}"
     return s
 
 

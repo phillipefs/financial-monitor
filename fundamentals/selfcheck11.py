@@ -65,6 +65,21 @@ def _drop_fact(facts: dict, tag: str, end: str = None) -> dict:
     return f
 
 
+def tolerance_splice(book: dict, field: str, tag, end: str) -> bool:
+    """v1.1.1: the removed fact is replaced by an alternative equal to it within the plan's 0.5% splice tolerance
+    (plan 6.2): a small move of the score in either direction is inherent to that tolerance (documented limit)."""
+    y = next((y for y in book["years"] if y["fy_end"] == end), None)
+    h = y["cand"].get(tag) if y else None
+    if h is None:
+        return False
+    v0 = float(h[0][0])
+    for alt in SR.single_fields().get(field, []):
+        ha = y["cand"].get(alt)
+        if alt != tag and ha is not None and abs(float(ha[0][0]) - v0) <= SR.SPLICE_TOL * max(abs(v0), 1.0):
+            return True
+    return False
+
+
 def _ctx(companies):
     br = [c for c in companies if c.market == "BR" and c.cnpj]
     cad = CVM.load_cadastro()
@@ -117,7 +132,7 @@ def synthetic_cash_tests() -> dict:
     return {"ok": ok, "cases": out}
 
 
-def run(removals: int = 2, verbose: bool = True) -> dict:
+def run(removals: int = 2, verbose: bool = True, out_name: str = "selfcheck_v11.json") -> dict:
     rnd = random.Random(SEED)
     t0 = time.time()
     spec = SP.get("L5")
@@ -131,6 +146,7 @@ def run(removals: int = 2, verbose: bool = True) -> dict:
     keys = ("G1", "G2", "G2-tag", "G2-pres", "G3", "G4", "gates")
     st = {k: {"tests": 0, "violations": [], "limit_cases": []} for k in keys}
     g5, partial_ok, determinism_ok = [], [], True
+    npl_bad, conf_bad, reg_codes = [], [], {}
     for c in companies:
         try:
             with redirect_stdout(io.StringIO()):
@@ -146,6 +162,22 @@ def run(removals: int = 2, verbose: bool = True) -> dict:
             # determinism (same inputs, same output)
             if json.dumps(_score(cd, spec)[4], sort_keys=True, default=str) != json.dumps(base, sort_keys=True, default=str):
                 determinism_ok = False
+            # v1.1.1: confidence never above what the determination allows
+            if SP.feature(spec, "confidence_v111"):
+                gap = (base.get("rating_max") or base["rating"]) - base["rating"]
+                if (gap >= 2 and base.get("confidence") != "Low") or (gap == 1 and base.get("confidence") == "High") or \
+                        (base.get("confidence") == "High" and any(l.get("kind") == "data" and l.get("code") not in ("score", "requirements")
+                                                                  for l in base.get("limiters") or [])):
+                    conf_bad.append((c.ticker, base.get("display"), base.get("confidence")))
+            # v1.1.1: a non-performing share of a partial entity or older than the age limit is never scored
+            if c.model == "bank":
+                rg = cd.reg_fn(None) if cd.reg_fn else {}
+                ctxv = (rg.get("npl_context") or {}).get("npl_eh")
+                if ctxv is not None and not rg.get("npl") and mi["indicators"].get("npl") == ctxv:
+                    npl_bad.append(c.ticker)
+                codes = rg.get("codes") or {}
+                if codes.get("prudential") and codes.get("match") in ("leader", "member"):
+                    reg_codes.setdefault(codes["prudential"], set()).add(c.cnpj or c.ticker)
             # partial capital never scored
             if c.model == "bank":
                 rg = cd.reg_fn(None) if cd.reg_fn else {}
@@ -201,7 +233,7 @@ def run(removals: int = 2, verbose: bool = True) -> dict:
                     if r2 is not None and not _worse_or_equal(_rank(r2), b):
                         st["G4"]["violations"].append((c.ticker, y, codes, b, _rank(r2)))
             else:
-                facts = SEC.company_facts(c.cik) if c.cik else None
+                facts = SEC.company_facts_supplemented(c.cik) if c.cik else None
                 if not facts:
                     continue
                 book, pres = cd.books[-1]
@@ -219,7 +251,9 @@ def run(removals: int = 2, verbose: bool = True) -> dict:
                     if r2 is not None and not _worse_or_equal(_rank(r2), b):
                         yrs = [y["fy_end"] for y in book["years"] if y["cand"].get(fz[f]) is not None]
                         edge = end in (min(yrs, default=""), max(yrs, default=""))
-                        (st["G2-tag"]["limit_cases"] if edge else st["G2-tag"]["violations"]).append((c.ticker, f, tag, end, b, _rank(r2)))
+                        tol = tolerance_splice(book, f, fz[f], end)
+                        (st["G2-tag"]["limit_cases"] if (edge or tol) else st["G2-tag"]["violations"]).append(
+                            (c.ticker, f, tag, end, b, _rank(r2)) + (("splice within the 0.5% tolerance",) if tol and not edge else ()))
                 if fields:
                     f = rnd.choice(fields)
                     tag = fz[f][1]
@@ -251,11 +285,15 @@ def run(removals: int = 2, verbose: bool = True) -> dict:
     except PermissionError:
         seal_ok = True
     res = {k: {"tests": v["tests"], "violations": v["violations"], "limit_cases": v["limit_cases"]} for k, v in st.items()}
+    dup = {k: sorted(v) for k, v in reg_codes.items() if len({str(x)[:10] for x in v}) > 1}
+    res.update({"partial_or_stale_npl_never_scored": {"ok": not npl_bad, "violations": npl_bad},
+                "regulatory_codes_unique": {"ok": not dup, "duplicates": dup},
+                "confidence_consistent": {"ok": not conf_bad, "violations": conf_bad}})
     res.update({"G5_rating_le_max": {"ok": not g5, "violations": g5}, "partial_capital_never_scored": {"ok": not partial_ok, "violations": partial_ok},
                 "synthetic_cash": synthetic_cash_tests(), "seal_guard": {"ok": seal_ok}, "determinism": {"ok": determinism_ok},
                 "no_price_modules": S10.check_imports(), "anchors_monotone": S10.check_anchors(), "golden": S10.golden(),
                 "elapsed_s": round(time.time() - t0)})
-    (OUT_DIR / "selfcheck_v11.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
+    (OUT_DIR / out_name).write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     return res
 
 

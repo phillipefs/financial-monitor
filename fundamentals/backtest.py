@@ -205,7 +205,7 @@ def run_br(limit: Optional[int] = None, verbose: bool = True) -> pd.DataFrame:
                 key = (_cnpj, am)
                 if key not in reg_cache:
                     try:
-                        reg_cache[key] = B.bank_reg(_cnpj, _name, am)
+                        reg_cache[key] = B.bank_reg_v10(_cnpj, _name, am)
                     except Exception:
                         reg_cache[key] = {}
                 return reg_cache[key]

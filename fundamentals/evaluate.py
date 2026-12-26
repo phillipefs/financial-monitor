@@ -85,8 +85,13 @@ def records_at(cd: CompanyData, D: Optional[pd.Timestamp], track: str) -> Tuple[
     if len(taxes) > 1:
         for r in all_recs:
             r["flags"].add("taxonomy_switch")
+    asc842 = lambda r: r.get("taxonomy", "us-gaap") == "us-gaap" and r["fy_end"].year >= 2019
     C.apply_evidence_rule(all_recs, OPTIONAL_SEC_11, zero_is_gap=("capex", "da"),
-                          end_gap=("sbc", "op_lease_liab", "lease_liab", "da", "capex", "lt_provisions"))
+                          end_gap=("sbc", "op_lease_liab", "lease_liab", "da", "capex", "lt_provisions"),
+                          paired={"op_lease_liab": [("op_lease_cost", 0, asc842), ("op_lease_liab_lb", 0, asc842),
+                                                    ("op_lease_liab_ub", 0, asc842)],
+                                  "open_op_lease_liab": [("op_lease_cost", -1, asc842), ("open_op_lease_liab_lb", 0, asc842),
+                                                         ("open_op_lease_liab_ub", 0, asc842)]})
     recs, info = MT.available(all_recs, D, track)
     ttm_info = {"required": False, "rec": None}
     if recs:
@@ -115,10 +120,12 @@ def _ttm_evidence(ttm: dict, last: dict) -> None:
                 continue
             if v.get(key) is None:
                 ref = lv.get(f if not key.startswith("open_") else f)
-                if ref in (None, 0.0):
+                last_gap = ref is None and any(fl == f"gap_{f}" or fl.startswith(f"gap_{f}_component") for fl in last["flags"])
+                if ref in (None, 0.0) and not last_gap:
                     v[key] = 0.0
                 else:
-                    ttm["flags"].add(f"ttm_gap_{key}")
+                    ttm["flags"].add(f"ttm_gap_{key}")     # v1.1.1: a gap in the latest FY is not 'had none'
+                    v[key] = None
 
 
 def rate(cd: CompanyData, D: Optional[pd.Timestamp], track: str, specs: Dict[str, dict],
