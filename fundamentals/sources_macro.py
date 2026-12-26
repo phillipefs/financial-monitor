@@ -31,11 +31,12 @@ SOURCES = {
 
 
 def _ua() -> str:
-    return load_dotenv_value("FM_SEC_USER_AGENT") or "financial-monitor"
+    # v1.1: the SEC contact (FM_SEC_USER_AGENT) is sent only to the SEC; other services get a generic client name
+    return "financial-monitor"
 
 
 def _fred(url: str) -> Dict[str, float]:
-    text = requests.get(url, timeout=60, headers={"User-Agent": _ua()}).text
+    text = requests.get(url, timeout=180, headers={"User-Agent": _ua()}).text
     out = {}
     for row in csv.DictReader(io.StringIO(text)):
         key = list(row.keys())[1]
@@ -82,3 +83,24 @@ if __name__ == "__main__":
     for k, v in p["series"].items():
         keys = sorted(v["data"])
         print(k, v["freq"], len(keys), keys[0], keys[-1])
+
+
+# ------------------------------------------------------------------ v1.1: policy rates (statistical estimates only)
+POLICY = {"BRL": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.4189/dados?formato=json&dataInicial=01/01/2005",
+          "USD": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2005-01-01&endDate=2026-12-31"}
+
+
+def build_policy_rates() -> dict:
+    """Monthly policy rates (% a.a.): Selic accumulated in the month, annualized (BCB SGS 4189); Fed funds (FRED).
+    Used only by the informative statistical interest estimate; never by a rating."""
+    import requests
+    out = {"note": "Informative statistical estimates only; ratings never use policy rates.", "series": {}}
+    r = requests.get(POLICY["BRL"], timeout=120, headers={"User-Agent": _ua()})
+    out["series"]["BRL"] = {"source": POLICY["BRL"], "data": {f"{x['data'][6:10]}-{x['data'][3:5]}": float(x["valor"]) / 100 for x in r.json()}}
+    rows = requests.get(POLICY["USD"], timeout=180, headers={"User-Agent": _ua()}).json().get("refRates", [])
+    acc: Dict[str, list] = {}
+    for x in rows:
+        acc.setdefault(x["effectiveDate"][:7], []).append(float(x["percentRate"]) / 100)
+    out["series"]["USD"] = {"source": POLICY["USD"] + " (NY Fed EFFR, monthly mean)", "data": {k: sum(v) / len(v) for k, v in sorted(acc.items())}}
+    (PKG_DIR / "policy_rates.json").write_text(json.dumps(out, indent=0), encoding="utf-8")
+    return out

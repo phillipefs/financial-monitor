@@ -7,6 +7,14 @@ backtest [br|us|all]      point-in-time validation (PIT and REV tracks)
 analysis                  sensitivity, redundancy, inflation (perpetual inventory), lambda, restatements
 report                    HTML report -> .cache/fundamentals/out/report.html
 cpi                       rebuild fundamentals/cpi_monthly.json from official sources
+
+v1.1 (pipeline 1.1; ladder L1..L5, L5 = v1.1):
+build11 [--tickers T ...] snapshot of the dashboard universe for every ladder rung -> snapshot_v11.json
+selfcheck11               v1.1 property tests (G1-G5, G2-tag, G2-presentation, sign/identity tests, seal)
+backtest11 br|us|banks [--years Y0 Y1] [--tag T]   point-in-time validation (sealed years need the freeze)
+analysis11 [--tag T]      results with CIs, parity, decomposition, adoption rule -> results_v11_<tag>.json
+report11                  v1.0 x v1.1 comparison report -> report_v11.html
+baseline-verify           recompute every hash of the three permanent copies of the v1.0 baseline
 """
 from __future__ import annotations
 
@@ -28,6 +36,17 @@ def main(argv=None) -> int:
     sub.add_parser("analysis")
     sub.add_parser("report")
     sub.add_parser("cpi")
+    b11 = sub.add_parser("build11")
+    b11.add_argument("--tickers", nargs="*")
+    sub.add_parser("selfcheck11")
+    bt11 = sub.add_parser("backtest11")
+    bt11.add_argument("market", choices=("br", "us", "banks"))
+    bt11.add_argument("--years", nargs=2, type=int, default=[2012, 2015])
+    bt11.add_argument("--tag", default="cal")
+    an11 = sub.add_parser("analysis11")
+    an11.add_argument("--tag", default="cal")
+    sub.add_parser("report11")
+    sub.add_parser("baseline-verify")
     a = ap.parse_args(argv)
     if a.cmd == "build":
         from . import build
@@ -64,6 +83,35 @@ def main(argv=None) -> int:
     elif a.cmd == "cpi":
         from . import sources_macro
         sources_macro.build()
+    elif a.cmd == "build11":
+        from . import build
+        p = build.add_interest_estimates(build.build_snapshot_v11(a.tickers, write=False))
+        from .config import OUT_DIR
+        (OUT_DIR / "snapshot_v11.json").write_text(json.dumps(p, indent=1, default=str, ensure_ascii=False), encoding="utf-8")
+        print(f"{len(p['companies'])} assets written to snapshot_v11.json")
+    elif a.cmd == "selfcheck11":
+        from . import selfcheck11
+        r = selfcheck11.run()
+        print(json.dumps({k: (v["tests"], len(v["violations"]), len(v["limit_cases"])) if isinstance(v, dict) and "tests" in v else v.get("ok") if isinstance(v, dict) else v for k, v in r.items()}, default=str))
+    elif a.cmd == "backtest11":
+        from . import backtest11
+        years = list(range(a.years[0], a.years[1] + 1))
+        if a.market == "br":
+            backtest11.run_br(years=years, tag=a.tag)
+        else:
+            backtest11.run_us(years=years, banks=a.market == "banks", tag=a.tag)
+    elif a.cmd == "analysis11":
+        from . import analysis11
+        from .config import OUT_DIR
+        yrs = {"cal": ((2012, 2015), (2012, 2013)), "rep": ((2019, 2022), (2019, 2020))}.get(a.tag, ((2012, 2015), (2012, 2013)))
+        res = analysis11.stage_results(a.tag, *yrs)
+        (OUT_DIR / f"results_v11_{a.tag}.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
+    elif a.cmd == "report11":
+        from . import report11
+        print(report11.write())
+    elif a.cmd == "baseline-verify":
+        from . import baseline
+        print(json.dumps(baseline.verify_v10(), indent=1))
     return 0
 
 

@@ -255,24 +255,24 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
     else:
         out_gap_debt = False
 
-    def bound_other(lease_known, prov_known):
-        # strict upper bound for unidentified debt-like liabilities: all liabilities
-        # (TA - equity) not already classified; current liabilities are excluded only
-        # when known (they can hold no long-term provisions).
+    def bound_other(lease_known, prov_known, include_current: bool):
+        # strict upper bound for unidentified debt-like liabilities: all liabilities (TA - equity) not already
+        # classified. Long-term provisions cannot sit in current liabilities (excluded when known); lease
+        # liabilities have a current portion, so their bound keeps current liabilities (v1.1 correction).
         if ta is None or eq is None:
             return 0.0 if mode == "sup" else float(abs(ta or 0.0))
-        return max(0.0, ta - eq - (cl or 0.0) - (debt or 0.0) - (lease_known or 0.0) - (prov_known or 0.0))
+        return max(0.0, ta - eq - (0.0 if include_current else (cl or 0.0)) - (debt or 0.0) - (lease_known or 0.0) - (prov_known or 0.0))
 
     lease = _num(v.get("lease_liab"))
     prov = _num(v.get("lt_provisions"))
     if lease is None or prov is None:
-        u = bound_other(lease, prov)
+        both = lease is None and prov is None
         if lease is None:
-            lease = u if mode == "inf" else 0.0
+            lease = bound_other(None, prov, include_current=True) if mode == "inf" else 0.0
             out["gaps"].append("lease_liab")
-            u = 0.0 if mode == "inf" else u
         if prov is None:
-            prov = u if mode == "inf" else 0.0
+            # with both missing, the joint worst case is already covered by the lease bound (they share the residual)
+            prov = (0.0 if both else bound_other(lease, None, include_current=False)) if mode == "inf" else 0.0
             out["gaps"].append("lt_provisions")
     sti, g = _optional(v, "st_investments", mode, 0.0, max(0.0, (ca or 0.0) - (cash or 0.0)))
     if not g and ta is not None and cash is not None and cash + sti > ta:
@@ -289,6 +289,8 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
         d = debt if not pf else _debt(v, pf)
         if d is None and pf and r["source"] == "SEC" and (pf + "debt_total") in v:
             d = debt_bound(pf)
+            if d is not None and pf + "debt_total" not in out["gaps"]:
+                out["gaps"].append(pf + "debt_total")
         if pf:
             ls = _num(v.get(pf + "lease_liab"))
             pr = _num(v.get(pf + "lt_provisions"))
@@ -324,6 +326,7 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
 
 def compute(records: List[dict], company, asof: Optional[pd.Timestamp] = None, track: str = "rev",
             mode: str = "inf", ttm: Optional[dict] = None, reg: Optional[dict] = None) -> dict:
+    """``ttm``: {'required': bool, 'rec': TTM record or None} (v1.1; ignored unless the spec enables TTM)."""
     recs, avail_info = available(records, asof, track)
     lo, hi = G["valid_fy_days"]
     recs = [r for r in recs if r.get("days") is None or lo <= r["days"] <= hi]
@@ -343,19 +346,147 @@ def compute(records: List[dict], company, asof: Optional[pd.Timestamp] = None, t
     for r in recs:
         res["flags"] |= set(r.get("flags", ()))
     if model in ("bank",):
-        return _bank(recs, company, res, mode, reg)
+        return _bank(recs, company, res, mode, reg, ttm)
     if model in ("insurer", "insurance_holding"):
-        return _insurer(recs, company, res, mode)
+        return _insurer(recs, company, res, mode, ttm)
     return _general(recs, company, res, mode, ttm)
 
 
-def _general(recs, company, res, mode, ttm):
+def feat(name: str) -> bool:
+    """v1.1 feature switches of the active spec (absent in v1.0 -> False)."""
+    f = M.get("features") or {}
+    if name in ("H1", "H2", "H3"):
+        return name in (f.get("harmonization") or [])
+    return bool(f.get(name))
+
+
+def _interest_reps(src: str) -> List[str]:
+    """Representations of interest for coverage, in order (pipeline 1.1: expense basis, A4)."""
+    if feat("H3"):
+        return ["interest_incurred", "fin_expense", "interest_paid"] if src == "SEC" else ["interest_paid", "interest_accrued", "fin_expense"]
+    return ["fin_expense", "interest_paid"] if src == "SEC" else ["interest_accrued", "interest_paid", "fin_expense"]
+
+
+def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
+    """Per-year interest for coverage and its evidence kind.
+
+    The representation is frozen from the latest record (first one present). A year without
+    it: with provable bounds (v1.1) the CVM DRE financial expenses are an upper bound of
+    interest on debt (worst case; 'bounded'); the SEC has no upper bound (None in S_inf), and
+    net interest expense is a lower bound (best case, S_sup only). Without provable bounds
+    (v1.0 spec) the next representation is used as a value, as in the PoC."""
+    src = recs[-1]["source"]
+    reps = _interest_reps(src)
+    last = recs[-1]["v"]
+    ff = recs[-1].get("frozen_fields")
+    frozen = None
+    if ff is not None:
+        # SEC v1.1: the presented concept is frozen even when its values are missing (no switching to cash interest)
+        frozen = next((r for r in reps if r in ff), None)
+    if frozen is None:
+        frozen = next((r for r in reps if _num(last.get(r)) is not None), None)
+    if frozen is None:
+        frozen = next((r for r in reps if any(_num(x["v"].get(r)) is not None for x in recs)), reps[0])
+    out = []
+    for r in recs:
+        v = r["v"]
+        val = _num(v.get(frozen))
+        if frozen == "interest_incurred" and val is None and _num(v.get("fin_expense")) is not None:
+            cap = _num(v.get("interest_capitalized"))
+            val = _num(v.get("fin_expense")) + (cap or 0.0) if (cap is not None or _num(last.get("interest_capitalized")) is None) else None
+        if val is not None:
+            out.append((abs(val), "observed"))
+            continue
+        if feat("provable_bounds"):
+            if src == "CVM" and frozen != "fin_expense" and _num(v.get("fin_expense")) is not None:
+                ub = abs(_num(v.get("fin_expense")))
+                out.append((ub if mode == "inf" else 0.0, "bounded"))
+            elif mode == "sup":
+                lb = _num(v.get("fin_expense_lower"))
+                out.append((lb if lb is not None else 0.0, "best_case"))
+            else:
+                out.append((None, "missing"))
+        else:
+            alt = next((abs(_num(v.get(x))) for x in reps if _num(v.get(x)) is not None), None)
+            if alt is None and _num(v.get("fin_expense_lower")) is not None:
+                alt = _num(v.get("fin_expense_lower"))
+            out.append((alt, "observed" if alt is not None else "missing"))
+    return out
+
+
+def _h2_applies(r) -> bool:
+    return feat("H2") and r["source"] == "SEC" and r.get("taxonomy", "us-gaap") == "us-gaap" and r["fy_end"].year >= 2019
+
+
+def _adjusted_view(r) -> dict:
+    """Record view with H2 (operating leases in debt) folded into the lease liability."""
+    if not _h2_applies(r):
+        return r
+    if r.get("kind") == "ttm" and _num(r["v"].get("op_lease_liab")) is None:
+        # quarterly filings often omit the operating lease liability: the TTM stays on the unadjusted, consistent
+        # basis (no lease in debt and no lease cost added back), flagged
+        r["flags"].add("ttm_h2_not_applied")
+        return r
+    v = dict(r["v"])
+    for pf in ("", "open_"):
+        if pf == "open_" and (pf + "total_assets") not in v:
+            continue
+        op = _num(v.get(pf + "op_lease_liab"))
+        fl = _num(v.get(pf + "lease_liab"))
+        if op is None and (pf + "op_lease_liab") in v:
+            v[pf + "lease_liab"] = None                      # gap -> strict upper bound in year_values
+        elif op is not None:
+            v[pf + "lease_liab"] = (fl or 0.0) + op if fl is not None or pf + "lease_liab" not in v else None
+    return {**r, "v": v}
+
+
+def _ttm_quantities(ttm_rec, last_year, company, mode, tax_rate):
+    """TTM flows and quarter-end balances (plan 5.3). Returns dict or None."""
+    if ttm_rec is None:
+        return None
+    r = _adjusted_view(ttm_rec)
+    v = r["v"]
+    yv = year_values(r, None, mode)
+    ebit = _num(v.get("ebit"))
+    ni, cfo = _num(v.get("ni")), _num(v.get("cfo"))
+    nopat = ebit * (1 - tax_rate) if (ebit is not None and tax_rate is not None) else None
+    roic = None
+    if nopat is not None and yv["ic_avg"] is not None and yv["ao_avg"] is not None:
+        denom = max(yv["ic_avg"], LAMBDA * yv["ao_avg"])
+        if denom > 0:
+            roic = min(max(nopat / denom, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+    roic_usd, _ = ppp_to_usd(roic, r["currency"], r["fy_end"])
+    rev, gp = _num(v.get("revenue")), _num(v.get("gross_profit"))
+    if gp is None and rev is not None and _num(v.get("cogs")) is not None:
+        c = _num(v.get("cogs"))
+        gp = rev + c if r["source"] == "CVM" else rev - c
+    gpa = (gp / yv["ta_avg"]) if (gp is not None and yv["ta_avg"]) else None
+    da = _num(v.get("da"))
+    ei = _num(v.get("equity_income")) or 0.0
+    dr = _num(v.get("dividends_received")) or 0.0
+    ebitda = (ebit + (da or 0.0) - ei + dr) if (ebit is not None and (da is not None or mode == "inf")) else None
+    if _h2_applies(r) and ebitda is not None and "ttm_h2_not_applied" not in r.get("flags", set()):
+        ebitda += abs(_num(v.get("op_lease_cost")) or 0.0)
+    capex = _num(v.get("capex"))
+    sbc = _num(v.get("sbc")) or 0.0
+    fcf_eff = (cfo - capex - sbc) if (cfo is not None and capex is not None) else None
+    return {"roic_usd": roic_usd, "gpa": gpa, "ebitda": ebitda, "nd": yv["nd"], "cash": yv["cash"], "sti": yv["sti"],
+            "st_debt": _num(v.get("st_debt")), "cfo": cfo, "ni": ni, "fcf_eff": fcf_eff, "ta": yv["ta"],
+            "q_end": r["fy_end"].strftime("%Y-%m-%d")}
+
+
+def _general(recs, company, res, mode, ttm_info=None):
     ind = res["indicators"]
     lam = LAMBDA
     years = []
     prev = None
     tax_hist = []
-    for i, r in enumerate(recs):
+    bounded, integrity = set(), []
+    interest = _interest_series(recs, mode)
+    h1 = feat("H1")
+    model = company.model
+    for i, r0 in enumerate(recs):
+        r = _adjusted_view(r0)
         v = r["v"]
         yv = year_values(r, prev, mode)
         te, pre = _tax_expense(r), _num(v.get("pretax"))
@@ -374,12 +505,52 @@ def _general(recs, company, res, mode, ttm):
         else:
             t = min(max(t, G["tax_rate_clip"][0]), G["tax_rate_clip"][1])
         ebit = _num(v.get("ebit"))
+        intr, ikind = interest[i]
+        if intr is None and _h2_applies(r0):
+            # financial debt (excluding operating leases) immaterial (A5.4: <= 2% of assets): financial interest = 0
+            fd = _debt(r0["v"])
+            ta_ = _num(r0["v"].get("total_assets"))
+            if fd is not None and ta_ and fd <= G["debt_materiality_assets"] * ta_:
+                intr, ikind = 0.0, "immaterial_debt"
+        lease_int = 0.0
+        lease_int_nopat = None
+        if _h2_applies(r0):
+            op_c, op_o = _num(r0["v"].get("op_lease_liab")), _num(r0["v"].get("open_op_lease_liab"))
+            rate = _num(r0["v"].get("op_lease_rate"))
+            if rate is not None and rate > 1:
+                rate = rate / 100.0
+            if op_c is not None and rate is not None:
+                lease_int = rate * op_c         # closing liability x weighted average discount rate
+            elif op_c is None and mode == "inf" and (r0["v"].get("op_lease_liab", 0.0) is None):
+                # liability is a gap: the interest component lies in [0, operating lease cost]; coverage takes the upper
+                # bound (worst), NOPAT the lower bound (worst)
+                cost = _num(r0["v"].get("op_lease_cost"))
+                lease_int = abs(cost) if cost is not None else 0.0
+                lease_int_nopat = 0.0
+            ebit_cov = (ebit + lease_int) if ebit is not None else None
+            if ebit is not None:
+                ebit = ebit + (lease_int if lease_int_nopat is None else lease_int_nopat)
+            if intr is not None:
+                intr = intr + lease_int
+        else:
+            ebit_cov = ebit
+        if ikind == "bounded":
+            bounded.add("coverage")
         nopat = ebit * (1 - t) if (ebit is not None and t is not None) else None
         roic = None
         if nopat is not None and yv["ic_avg"] is not None and yv["ao_avg"] is not None:
             denom = max(yv["ic_avg"], lam * yv["ao_avg"])
             if denom > 0:
                 roic = min(max(nopat / denom, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+            if roic is not None and yv["gaps"] and feat("provable_bounds"):
+                # interval worst/best case: with a negative NOPAT the smallest denominator is the worst case,
+                # so both bound directions are evaluated (v1.1; fixes a sign non-monotonicity)
+                yv2 = year_values(r, prev, "sup" if mode == "inf" else "inf")
+                if yv2["ic_avg"] is not None and yv2["ao_avg"] is not None:
+                    d2 = max(yv2["ic_avg"], lam * yv2["ao_avg"])
+                    if d2 > 0:
+                        r2 = min(max(nopat / d2, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+                        roic = min(roic, r2) if mode == "inf" else max(roic, r2)
         roic_usd, ext = ppp_to_usd(roic, r["currency"], r["fy_end"])
         if ext:
             res["flags"].add("cpi_extrapolated")
@@ -390,15 +561,25 @@ def _general(recs, company, res, mode, ttm):
             gp = rev + c if r["source"] == "CVM" else rev - c
         gpa = (gp / yv["ta_avg"]) if (gp is not None and yv["ta_avg"]) else None
         ni, cfo = _num(v.get("ni")), _num(v.get("cfo"))
+        # H1: IFRS rental fleet inside CFO moved to investing (FCF unchanged: identity)
+        fp, fs = _num(v.get("fleet_purchases")), _num(v.get("fleet_sales"))
+        fleet_active = h1 and fp is not None and fp != 0.0
+        cfo_h = (cfo - fp - (fs or 0.0)) if (fleet_active and cfo is not None) else cfo
+        capex_fleet = (-(fp + (fs or 0.0))) if fleet_active else 0.0
+        inv_chg = _num(v.get("inventory_change_cash"))
+        # inventory investment (cash outflow) is treated as investment; cash from inventory liquidation
+        # (units delivered) stays operating: CFO_pre = CFO + max(0, -inventory change)
+        cfo_pre = (cfo + max(0.0, -inv_chg)) if (cfo is not None and inv_chg is not None) else None
         sbc, g_sbc = _optional(v, "sbc", mode, max(cfo or 0.0, 0.0), 0.0)
         capex_val = _num(v.get("capex"))
         capex_gap = capex_val is None
         if capex_gap:
             capex_val = (max(cfo or 0.0, 0.0) + 1.0) if mode == "inf" else 0.0
-        accr = ((ni - (cfo - sbc)) / yv["ta_avg"]) if (None not in (ni, cfo) and yv["ta_avg"]) else None
+        cfo_acc = cfo_h if fleet_active else cfo
+        accr = ((ni - (cfo_acc - sbc)) / yv["ta_avg"]) if (None not in (ni, cfo_acc) and yv["ta_avg"]) else None
         if g_sbc and mode == "inf":
             accr = None            # SBC unknown: accruals unbounded in the worst case -> gap
-        fcf = (cfo - capex_val - sbc) if cfo is not None else None
+        fcf = (cfo - capex_val - sbc) if cfo is not None else None             # effective FCF (= adjusted under H1)
         fcf_bounded = not ((capex_gap or g_sbc) and mode == "inf")
         da = _num(v.get("da"))
         if da is None:
@@ -406,9 +587,9 @@ def _general(recs, company, res, mode, ttm):
             da = 0.0 if mode == "inf" else (ppe if ppe is not None else 0.1 * (yv["ta"] or 0.0))
         ei, g_ei = _optional(v, "equity_income", mode, max(ebit or 0.0, 0.0), 0.0)
         dr, g_dr = _optional(v, "dividends_received", mode, 0.0, max(ei, 0.0))
-        ebitda = (ebit + da - ei + dr) if ebit is not None else None
-        interest = _num(v.get("interest_paid"))
-        interest = interest if interest is not None else _num(v.get("fin_expense"))
+        ebitda = (ebit - (lease_int if lease_int_nopat is None else lease_int_nopat) + da - ei + dr) if ebit is not None else None
+        if _h2_applies(r0) and ebitda is not None:
+            ebitda += abs(_num(r0["v"].get("op_lease_cost")) or 0.0)
         infl_local, _ = inflation(r["currency"], r["fy_end"])
         cpi_lvl, _ = _cpi_level(r["currency"], r["fy_end"])
         rev_real = (rev / cpi_lvl) if (rev is not None and cpi_lvl) else None
@@ -419,41 +600,85 @@ def _general(recs, company, res, mode, ttm):
         if bb is None:
             bb = 0.0 if mode == "inf" else (iss or 0.0)
         net_iss = (iss - bb) if iss is not None else None
+        # sector cash concepts (always computed and shown; used only by the sector models)
+        fcf_maint = (cfo_h - da - sbc) if cfo_h is not None else None
+        fcf_pre = (cfo_pre - capex_val - sbc) if cfo_pre is not None else None
+        divp = _num(v.get("dividends_paid"))
+        re_inv, re_inv_open = _num(v.get("re_inventory")), (_num(prev["v"].get("re_inventory")) if prev is not None else None)
+        if inv_chg is not None and re_inv is not None and re_inv_open is not None and model == "homebuilder":
+            d_bs = re_inv - re_inv_open
+            if d_bs != 0 and inv_chg != 0 and (d_bs > 0) == (inv_chg > 0):
+                integrity.append({"fy": r["fy_end"].strftime("%Y-%m-%d"), "field": "inventory_change_cash", "value": inv_chg,
+                                  "bound": -d_bs, "kind": "sign_check",
+                                  "note": "cash-flow inventory change has the same sign as the balance-sheet change (non-cash land/permutas or capitalized interest)"})
+        if _num(v.get("fin_expense")) is not None and intr is not None and ikind == "observed" and r["source"] == "CVM" \
+                and _interest_reps("CVM")[0] == "interest_accrued" and abs(intr) > abs(_num(v.get("fin_expense"))) * 1.01:
+            integrity.append({"fy": r["fy_end"].strftime("%Y-%m-%d"), "field": "interest_accrued",
+                              "value": intr, "bound": abs(_num(v.get("fin_expense"))),
+                              "note": "accrued interest above DRE financial expenses (capitalized interest released through cost of sales?)"})
         years.append({
             "fy": r["fy_end"].strftime("%Y-%m-%d"), "nopat": nopat, "tax_rate": t, "roic": roic, "roic_usd": roic_usd,
             "gpa": gpa, "accruals": accr, "fcf": fcf, "ni": ni, "cfo": cfo, "rev": rev, "rev_real": rev_real,
-            "nd": yv["nd"], "ebitda": ebitda, "ebit": ebit, "interest": interest, "ic_avg": yv["ic_avg"],
+            "nd": yv["nd"], "ebitda": ebitda, "ebit": ebit, "ebit_cov": ebit_cov, "interest": intr, "interest_kind": ikind, "ic_avg": yv["ic_avg"],
             "ao_avg": yv["ao_avg"], "ta": yv["ta"], "eq": yv["eq"], "cash": yv["cash"], "sti": yv["sti"],
             "st_debt": _num(v.get("st_debt")), "net_issuance": net_iss, "capex_gap": capex_gap, "fcf_bounded": fcf_bounded,
             "gaps": yv["gaps"] + (["sbc"] if g_sbc else []) + (["equity_income"] if g_ei else []) + (["dividends_received"] if g_dr else []),
             "infl_local": infl_local, "denominator": "lambda*AO" if (yv["ic_avg"] is not None and yv["ao_avg"] is not None and yv["ic_avg"] < lam * yv["ao_avg"]) else "IC",
+            # effective vs adjusted cash (v1.1 plan 4.5: both always visible)
+            "cfo_effective": cfo, "cfo_h": cfo_h, "cfo_pre": cfo_pre, "capex_reported": None if capex_gap else capex_val,
+            "capex_fleet": capex_fleet, "capex_total_adjusted": (None if capex_gap else capex_val) if not fleet_active else ((capex_val + capex_fleet) if not capex_gap else None),
+            "fcf_effective": fcf, "fcf_maintenance": fcf_maint, "fcf_pre_inventory": fcf_pre, "fleet_active": fleet_active,
+            "op_lease_gap": bool(_h2_applies(r0) and (r0["v"].get("op_lease_liab", 0.0) is None or r0["v"].get("open_op_lease_liab", 0.0) is None)),
+            "growth_capex_est": ((capex_val + capex_fleet - da) if (fleet_active and not capex_gap) else None),
+            "dividends_paid": divp, "buybacks": _num(v.get("buybacks")), "issuance": _num(v.get("issuance")),
+            "re_inventory": _num(v.get("re_inventory")), "equity_total": _num(v.get("equity_total")),
         })
         prev = r
     res["years"] = years
+    res["bounded"] = bounded
+    res["integrity"] = integrity
     n = len(years)
     last = years[-1]
     cyc = company.cyclical
+    adj_active = any(y["fleet_active"] for y in years) or model in ("rental", "homebuilder")
 
+    # TTM (v1.1): required when a newer quarterly filing exists (filing index); intervals when fields are missing
+    ttm_req = bool(ttm_info and ttm_info.get("required")) and feat("ttm")
+    tq = _ttm_quantities(ttm_info.get("rec") if ttm_info else None, last, company, mode, last["tax_rate"]) if ttm_req else None
+    TT = M.get("ttm", {})
+    t_roic = t_gpa = None
+    if ttm_req:
+        res["ttm"] = {"required": True, "q_end": tq["q_end"] if tq else None}
+        t_roic = tq["roic_usd"] if tq and tq["roic_usd"] is not None else (TT.get("t_worst_roic", -0.5) if mode == "inf" else TT.get("t_best_roic", 1.0))
+        t_gpa = tq["gpa"] if tq and tq["gpa"] is not None else (TT.get("t_worst_gpa", 0.0) if mode == "inf" else TT.get("t_best_gpa", 0.45))
+        if tq is None or tq["roic_usd"] is None:
+            res["flags"].add("ttm_gap")
     # D1
     roic_series = [y["roic_usd"] for y in years]
     if any(x is None for x in roic_series):
         ind["roic"] = None
     else:
-        ind["roic"], res["roic_blend"] = blend(roic_series, None, cyc)
+        ind["roic"], res["roic_blend"] = blend(roic_series, t_roic, cyc)
     if company.no_cogs:
         ind["gpa"] = "inapplicable"
     else:
         gps = [y["gpa"] for y in years]
-        ind["gpa"] = None if any(x is None for x in gps) else blend(gps, None, cyc)[0]
+        ind["gpa"] = None if any(x is None for x in gps) else blend(gps, t_gpa, cyc)[0]
     # D2
     acc = [y["accruals"] for y in years[-min(3, n):]]
     ind["accruals"] = None if any(a is None for a in acc) else float(np.mean(acc))
-    fcfs = [y["fcf"] for y in years]
-    if any(f is None for f in fcfs):
+    sector_on = feat("sector_models")
+    if sector_on and model == "rental":
+        fcf_basis = [y["fcf_maintenance"] for y in years]
+    elif sector_on and model == "homebuilder":
+        fcf_basis = [y["fcf_pre_inventory"] for y in years]
+    else:
+        fcf_basis = [y["fcf"] for y in years]
+    if any(f is None for f in fcf_basis):
         ind["fcf_consistency"] = None
     else:
-        ind["fcf_consistency"] = jeffreys(sum(f > 0 for f in fcfs), n)
-    # sums of FCF are unbounded below when capex/SBC is unknown: any such year -> gap
+        ind["fcf_consistency"] = jeffreys(sum(f > 0 for f in fcf_basis), n)
+    fcfs = [y["fcf"] for y in years]
     s_fcf = sum(f for f in fcfs if f is not None) if (all(f is not None for f in fcfs) and all(y["fcf_bounded"] for y in years)) else None
     s_nopat = sum(y["nopat"] for y in years) if all(y["nopat"] is not None for y in years) else None
     if s_fcf is None or s_nopat is None:
@@ -462,13 +687,20 @@ def _general(recs, company, res, mode, ttm):
         ind["fcf_nopat_10y"] = -math.inf if s_nopat <= 0 else s_fcf / s_nopat
     # D3
     nd = last["nd"]
+    ta = last["ta"]
     if cyc:
         eb = [y["ebitda"] for y in years[-3:]]
         ebitda_lev = float(np.mean(eb)) if all(e is not None for e in eb) else None
+    elif ttm_req:
+        if tq is not None and tq["ebitda"] is not None and tq["nd"] is not None:
+            ebitda_lev, nd, ta = tq["ebitda"], tq["nd"], tq["ta"] or ta
+        else:
+            ebitda_lev, nd = (None, None)
     else:
         ebitda_lev = last["ebitda"]
-    ta = last["ta"]
-    if nd is None or ebitda_lev is None or ta is None:
+    if ttm_req and not cyc and (ebitda_lev is None or nd is None):
+        ind["nd_ebitda"] = math.inf if mode == "inf" else 0.0      # TTM required but missing: interval
+    elif nd is None or ebitda_lev is None or ta is None:
         ind["nd_ebitda"] = None
     elif nd <= 0 or abs(nd) <= G["nd_materiality_assets"] * ta:
         ind["nd_ebitda"] = 0.0
@@ -477,10 +709,10 @@ def _general(recs, company, res, mode, ttm):
     else:
         ind["nd_ebitda"] = nd / ebitda_lev
     debt_gross = (last["nd"] + (last["cash"] or 0) + (last["sti"] or 0)) if last["nd"] is not None else None
-    ebit, inte = last["ebit"], last["interest"]
+    ebit, inte = last.get("ebit_cov", last["ebit"]), last["interest"]
     if ebit is None or debt_gross is None:
         ind["coverage"] = None
-    elif debt_gross <= G["debt_materiality_assets"] * (ta or 0) or (inte is not None and ebit > 0 and inte <= G["interest_materiality_ebit"] * ebit):
+    elif debt_gross <= G["debt_materiality_assets"] * (last["ta"] or 0) or (inte is not None and ebit > 0 and inte <= G["interest_materiality_ebit"] * ebit):
         ind["coverage"] = math.inf
     elif inte is None:
         ind["coverage"] = None
@@ -488,20 +720,28 @@ def _general(recs, company, res, mode, ttm):
         ind["coverage"] = 0.0
     else:
         ind["coverage"] = ebit / inte if inte > 0 else math.inf
-    stdebt = last["st_debt"]
-    liq_cash = (last["cash"] or 0.0) + (last["sti"] or 0.0) if last["cash"] is not None else None
-    if liq_cash is None or last["cfo"] is None:
-        refin = None
-    elif stdebt is None:
-        # unknown short-term debt: infinite only when the company has no debt at all
-        refin = math.inf if (last["nd"] is not None and debt_gross is not None and debt_gross <= 0) else None
-    elif stdebt <= 0:
-        refin = math.inf
+    liq_src = tq if (ttm_req and tq is not None) else None
+    if ttm_req and tq is None:
+        refin = 0.0 if mode == "inf" else math.inf
+        runway = None
+        stdebt, liq_cash, cfo_liq, fcf_liq = None, None, None, None
     else:
-        refin = (liq_cash + last["cfo"]) / stdebt
-    runway = None
-    if last["fcf"] is not None and last["fcf"] < 0 and liq_cash is not None:
-        runway = liq_cash / abs(last["fcf"])
+        stdebt = (liq_src or last)["st_debt"]
+        cash_x = (liq_src or last)["cash"]
+        liq_cash = (cash_x or 0.0) + ((liq_src or last)["sti"] or 0.0) if cash_x is not None else None
+        cfo_liq = liq_src["cfo"] if liq_src else (last["cfo_h"] if last["fleet_active"] else last["cfo"])
+        fcf_liq = liq_src["fcf_eff"] if liq_src else last["fcf"]
+        if liq_cash is None or cfo_liq is None:
+            refin = None
+        elif stdebt is None:
+            refin = math.inf if (last["nd"] is not None and debt_gross is not None and debt_gross <= 0) else None
+        elif stdebt <= 0:
+            refin = math.inf
+        else:
+            refin = (liq_cash + cfo_liq) / stdebt
+        runway = None
+        if fcf_liq is not None and fcf_liq < 0 and liq_cash is not None:
+            runway = liq_cash / abs(fcf_liq)
     ind["liquidity"] = {"refinancing": refin, "runway": runway}
     # D4
     nis = [y["ni"] for y in years]
@@ -510,7 +750,8 @@ def _general(recs, company, res, mode, ttm):
     else:
         ind["loss_freq"] = jeffreys(sum(x < 0 for x in nis), n)
     rs = [y["roic_usd"] for y in years]
-    if any(x is None for x in rs):
+    if any(x is None for x in rs) or (feat("provable_bounds") and any(("debt_total" in y["gaps"] or "open_debt_total" in y["gaps"] or y.get("op_lease_gap")) for y in years)):
+        # a relative drawdown is not monotone in bounded inputs: a debt gap year makes it a gap (v1.1)
         ind["roic_rel_drawdown"] = None
     else:
         med = median(rs)
@@ -545,17 +786,61 @@ def _general(recs, company, res, mode, ttm):
     gi["ebitda_le0_nd_pos"] = (ebitda_lev is not None and ebitda_lev <= 0 and nd is not None and nd > 0)
     gi["losses_5y"] = None if any(y["ni"] is None for y in k5) else sum(y["ni"] < 0 for y in k5)
     gi["sum_ni_5y"] = None if any(y["ni"] is None for y in k5) else sum(y["ni"] for y in k5)
-    gi["loss_latest"] = None if last["ni"] is None else last["ni"] < 0
-    gi["sum_cfo_5y"] = None if any(y["cfo"] is None for y in k5) else sum(y["cfo"] for y in k5)
-    gi["sum_fcf_5y"] = None if any((y["fcf"] is None or not y["fcf_bounded"]) for y in k5) else sum(y["fcf"] for y in k5)
+    loss_fy = None if last["ni"] is None else last["ni"] < 0
+    if ttm_req:
+        ni_t = tq["ni"] if tq else None
+        if ni_t is None:
+            gi["loss_latest"] = None if mode == "inf" else bool(loss_fy)
+        else:
+            gi["loss_latest"] = bool(loss_fy) or ni_t < 0 if loss_fy is not None else (True if ni_t < 0 else None)
+    else:
+        gi["loss_latest"] = loss_fy
+    # T4 basis: CFO (v1.0), CFO_h when the fleet is reclassified (H1), CFO_pre for homebuilders
+    if sector_on and model == "homebuilder":
+        cfo_basis = [y["cfo_pre"] for y in k5]
+    elif h1:
+        cfo_basis = [y["cfo_h"] for y in k5]
+    else:
+        cfo_basis = [y["cfo"] for y in k5]
+    gi["sum_cfo_5y"] = None if any(c is None for c in cfo_basis) else sum(cfo_basis)
+    if sector_on and model == "rental":
+        fb = [y["fcf_maintenance"] for y in k5]
+        gi["sum_fcf_5y"] = None if any(f is None for f in fb) else sum(fb)
+    elif sector_on and model == "homebuilder":
+        gen = []
+        for j in range(len(k5)):
+            yj = k5[j]
+            prev_nd = years[n - len(k5) + j - 1]["nd"] if (n - len(k5) + j - 1) >= 0 else None
+            if yj["nd"] is None or prev_nd is None or yj["dividends_paid"] is None:
+                gen.append(None)
+                continue
+            gen.append(-(yj["nd"] - prev_nd) + (yj["dividends_paid"] or 0.0) + (yj["buybacks"] or 0.0) - (yj["issuance"] or 0.0))
+        gi["sum_fcf_5y"] = None if any(x is None for x in gen) else sum(gen)
+        res["shareholder_cash_generation_5y"] = gi["sum_fcf_5y"]
+    else:
+        gi["sum_fcf_5y"] = None if any((y["fcf"] is None or not y["fcf_bounded"]) for y in k5) else sum(y["fcf"] for y in k5)
     gi["runway"] = runway
     gi["equity_negative_losses"] = (last["eq"] is not None and last["eq"] < 0 and
                                     all(y["ni"] is not None for y in years) and sum(y["ni"] for y in years) < 0)
     gi["equity_negative_buybacks"] = (last["eq"] is not None and last["eq"] < 0 and not gi["equity_negative_losses"])
     gi["all_losses_10y"] = None if any(x is None for x in nis) else sum(x < 0 for x in nis)
     gi["sum_ni_all"] = None if any(x is None for x in nis) else sum(nis)
+    # effective-cash liquidity gate (v1.1 plan 4.5) for companies with a cash-flow adjustment
+    if feat("liquidity_trap") and adj_active:
+        if fcf_liq is None or liq_cash is None or (fcf_liq < 0 and stdebt is None):
+            gi["liquidity_trap"] = None
+        else:
+            gi["liquidity_trap"] = bool(fcf_liq < 0 and liq_cash < (stdebt or 0.0) + abs(fcf_liq))
     res["deterioration"] = _deterioration(years, n)
     res["roic_latest_usd"] = last["roic_usd"]
+    # informative sector indicators (no score): DL/equity, years of inventory
+    eqt = last["equity_total"]
+    res["informative"] = {"nd_equity": (last["nd"] / eqt) if (last["nd"] is not None and eqt and eqt > 0) else None,
+                          "years_of_inventory": None}
+    if model == "homebuilder" or (last["re_inventory"] or 0) > 0:
+        cogs_last = _num(recs[-1]["v"].get("cogs"))
+        if last["re_inventory"] and cogs_last:
+            res["informative"]["years_of_inventory"] = last["re_inventory"] / abs(cogs_last)
     return res
 
 
@@ -621,7 +906,44 @@ def _stability(res, ind, series_usd, nis, n, key):
         ind[key] = math.inf if med <= 0 else d2_factor(n) * (med - min(series_usd)) / max(med, G["relative_drawdown_floor"])
 
 
-def _bank(recs, company, res, mode, reg):
+def _ttm_roe(ttm, mode):
+    """T component for ROE (v1.1): TTM net income / average equity (quarter end, 12 months earlier)."""
+    if not (ttm and ttm.get("required") and feat("ttm")):
+        return None, False
+    TT = M.get("ttm", {})
+    r = ttm.get("rec")
+    if r is not None:
+        v = r["v"]
+        ni = _num(v.get("ni_parent")) if _num(v.get("ni_parent")) is not None else _num(v.get("ni"))
+        eq = _num(v.get("equity_parent")) if _num(v.get("equity_parent")) is not None else _num(v.get("equity_total"))
+        oeq = _num(v.get("open_equity_parent")) if _num(v.get("open_equity_parent")) is not None else _num(v.get("open_equity_total"))
+        avg = _avg(eq, oeq, oeq is not None)
+        if ni is not None and avg and avg > 0:
+            usd, _ = ppp_to_usd(ni / avg, r["currency"], r["fy_end"])
+            return usd, True
+    return (TT.get("t_worst_roic", -0.5) if mode == "inf" else TT.get("t_best_roic", 1.0)), True
+
+
+def _sec_bank_capital(last: dict) -> Optional[dict]:
+    """US holding capital (v1.1 entity consistency): undimensioned CommonEquityTierOneCapitalRatio is the
+    registrant's consolidated ratio; requirement 4.5% + 2.5% buffer for assets < US$100 bn (12 CFR 217.11).
+    Larger holdings need a stated requirement (SCB, G-SIB): without it the capital indicator is a gap."""
+    cet1 = _num(last.get("cet1_ratio"))
+    ta = _num(last.get("total_assets"))
+    if cet1 is None or ta is None:
+        return None
+    if cet1 > 1:
+        cet1 = cet1 / 100.0
+    if ta < 100e9:
+        return {"cet1": cet1, "requirement": 0.07, "source": "SEC XBRL CommonEquityTierOneCapitalRatio (registrant, consolidated)",
+                "requirement_basis": "4.5% + 2.5% capital conservation buffer (12 CFR 217.11; total assets < US$100 bn)",
+                "entity_consistency": "consistent"}
+    return {"cet1": cet1, "requirement": None, "source": "SEC XBRL CommonEquityTierOneCapitalRatio",
+            "requirement_basis": "stress capital buffer / G-SIB surcharge not available as a standard fact",
+            "entity_consistency": "requirement_unknown"}
+
+
+def _bank(recs, company, res, mode, reg, ttm=None):
     ind = res["indicators"]
     n = len(recs)
     roes = _roe_series(recs, mode)
@@ -629,10 +951,11 @@ def _bank(recs, company, res, mode, reg):
         res["gates"]["equity_nonpositive"] = True
     usd = [x[1] for x in roes]
     nis = [x[2] for x in roes]
+    t_roe, _ = _ttm_roe(ttm, mode)
     if any(x is None for x in usd):
         ind["roe"] = None
     else:
-        ind["roe"], res["roe_blend"] = blend(usd, None, False)
+        ind["roe"], res["roe_blend"] = blend(usd, t_roe, False)
     last = recs[-1]["v"]
     src = recs[-1]["source"]
     pre, prov = _num(last.get("pretax")), _num(last.get("provisions"))
@@ -654,9 +977,17 @@ def _bank(recs, company, res, mode, reg):
         ne, nr = _num(last.get("noninterest_expense")), _num(last.get("bank_net_revenue"))
         ind["cost_income"] = (ne / nr) if (ne is not None and nr and nr > 0) else None
     cap = (reg or {}).get("capital")
+    if src == "SEC" and cap is None:
+        sc = _sec_bank_capital(last)
+        if sc is not None:
+            res["capital_context"] = sc
+            if sc.get("requirement") is not None:
+                cap = sc
     if cap and cap.get("cet1") is not None and cap.get("requirement") is not None:
         ind["capital_buffer"] = cap["cet1"] - cap["requirement"]
         res["capital"] = cap
+    elif (reg or {}).get("pipeline") == "1.1" or "cet1_ratio" in last:
+        ind["capital_buffer"] = None          # v1.1: no Tier 1 / subsidiary substitutes (entity consistency)
     elif src == "SEC" and _num(last.get("tier1_ratio")) is not None and _num(last.get("tier1_required")) is not None:
         ind["capital_buffer"] = _num(last.get("tier1_ratio")) - _num(last.get("tier1_required"))
         res["capital"] = {"tier1": _num(last.get("tier1_ratio")), "requirement": _num(last.get("tier1_required")),
@@ -687,7 +1018,7 @@ def _bank(recs, company, res, mode, reg):
     return res
 
 
-def _insurer(recs, company, res, mode):
+def _insurer(recs, company, res, mode, ttm=None):
     ind = res["indicators"]
     n = len(recs)
     adj_recs = []
@@ -700,10 +1031,11 @@ def _insurer(recs, company, res, mode):
     roes = _roe_series(adj_recs, mode)
     usd = [x[1] for x in roes]
     nis = [x[2] for x in roes]
+    t_roe, _ = _ttm_roe(ttm, mode)
     if any(x is None for x in usd):
         ind["roe"] = None
     else:
-        ind["roe"], res["roe_blend"] = blend(usd, None, False)
+        ind["roe"], res["roe_blend"] = blend(usd, t_roe, False)
     last = adj_recs[-1]["v"]
     eq, ta = _num(last.get("equity_total")), _num(last.get("total_assets"))
     if company.model == "insurer":

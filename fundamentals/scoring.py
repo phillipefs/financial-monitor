@@ -13,7 +13,15 @@ GC = M["gates_common"]
 RC = M["requirements_common"]
 
 CORE = {"general": ("roic", "nd_ebitda"), "utility": ("roic", "nd_ebitda"), "bank": ("roe", "capital_buffer"),
-        "insurer": ("roe", None), "insurance_holding": ("roe", "holding_leverage")}
+        "insurer": ("roe", None), "insurance_holding": ("roe", "holding_leverage"),
+        "rental": ("roic", "nd_ebitda"), "homebuilder": ("roic", "nd_ebitda")}
+
+
+def feat(name: str) -> bool:
+    f = M.get("features") or {}
+    if name in ("H1", "H2", "H3"):
+        return name in (f.get("harmonization") or [])
+    return bool(f.get(name))
 
 
 def round_half_up(x: float, nd: int = 1) -> float:
@@ -43,6 +51,8 @@ def interp(x: float, anchors: List[List[float]]) -> float:
 
 def model_spec(company) -> dict:
     spec = M["models"][company.model]
+    if "inherit" in spec:            # v1.1 sector models reuse the parent's weights, anchors and gates
+        spec = M["models"][spec["inherit"]]
     dims = spec["dimensions"]
     anchors = dict(spec.get("anchors", {}))
     if spec.get("anchors_inherit"):
@@ -54,7 +64,7 @@ def model_spec(company) -> dict:
         dims = variant["dimensions"]
         anchors = {**anchors, **variant.get("anchors", {})}
     dims = {d: {"weight": x["weight"], "indicators": dict(x["indicators"])} for d, x in dims.items()}
-    if company.model == "general" and company.no_cogs and "gpa" in dims["D1"]["indicators"]:
+    if company.model in ("general", "rental", "homebuilder") and company.no_cogs and "gpa" in dims["D1"]["indicators"]:
         w = dims["D1"]["indicators"].pop("gpa")
         if "roic" in dims["D1"]["indicators"]:
             dims["D1"]["indicators"]["roic"] += w      # declared inapplicability: weight to ROIC (plan section 4)
@@ -132,125 +142,214 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
         out["na_reason"] = ("core indicator missing: " + ", ".join(missing_core)) if missing_core else f"coverage {coverage:.0%} < 70%"
         return out
 
-    caps, cap_reasons = [], []
-    g = met_inf["gates"]
+    g_inf, g_sup = met_inf["gates"], met_sup["gates"]
+    caps_inf = _caps(company, spec, g_inf, external, met_inf, best=False)
+    caps_sup = _caps(company, spec, g_sup, external, met_sup, best=True)
+    sup_codes = {c[1] for c in caps_sup}
+    limiters = []
+    for level, code, reason in caps_inf:
+        kind = "risk" if code in sup_codes else "data"
+        limiters.append({"level": level, "code": code, "kind": kind, "reason": reason})
+    cap_level = min((c[0] for c in caps_inf), default=5)
+    cap_level_sup = min((c[0] for c in caps_sup), default=5)
+    cap_reasons = [f"{l['reason']} (max {l['level']}★{'' if l['kind'] == 'risk' else ', data'})" for l in limiters]
+
+    cuts = G["star_cuts"]
+    star_of = lambda x: 5 if x >= cuts["5"] else 4 if x >= cuts["4"] else 3 if x >= cuts["3"] else 2 if x >= cuts["2"] else 1
+    s_r = round_half_up(s_inf, 1)
+    base = star_of(s_r)
+    s_r_sup = round_half_up(s_sup, 1)
+    base_sup = star_of(s_r_sup)
+    level_key = "roic" if company.model in ("general", "utility", "rental", "homebuilder") else "roe"
+    n = met_inf.get("n", 0)
+    dmin = min((x["inf"] for x in dims_out.values()), default=0.0)
+    dmin_sup = min((x["sup"] for x in dims_out.values()), default=0.0)
+    req_inf = _requirements(company, spec, s_r, met_inf["indicators"].get(level_key), g_inf, n, dmin, coverage, gap_dims, cap_level, level_key, best=False)
+    req_sup = _requirements(company, spec, s_r_sup, met_sup["indicators"].get(level_key), g_sup, n, dmin_sup, 1.0, set(), cap_level_sup, level_key, best=True)
+    req_level = next((k for k in (5, 4, 3, 2) if req_inf[k]), 1)
+    req_level_sup = next((k for k in (5, 4, 3, 2) if req_sup[k]), 1)
+    stars = min(base, cap_level, req_level)
+    stars_max = max(stars, min(base_sup, cap_level_sup, req_level_sup))
+    if base < stars_max:
+        limiters.append({"level": base, "code": "score", "kind": "data", "reason": f"S_inf {s_r} (S_sup {s_r_sup}): unknown indicators scored 0"})
+    if req_level < min(base, cap_level) and req_level < stars_max:
+        failed = [k for k in (5, 4, 3) if not req_inf[k] and k <= min(base, cap_level)]
+        limiters.append({"level": req_level, "code": "requirements", "kind": "data" if req_level_sup > req_level else "risk",
+                         "reason": f"requirements for {failed[0] if failed else req_level + 1}★ not met"})
+    short_history = (n < RC["5"]["min_years"] and min(base, cap_level) == 5)
+    if short_history:
+        limiters.append({"level": 4, "code": "history", "kind": "history", "reason": f"{n} fiscal years < 5 required for 5★"})
+    gap = stars_max - stars
+    if gap == 0:
+        display = f"{stars}★"
+    elif gap == 1:
+        display = f"{stars}★ · data-limited"
+    else:
+        display = f"Indeterminate ({stars}–{stars_max}★)"
+    # confidence (v1.0 rule) + v1.1 reasons
+    conf_rank = {"High": 3, "Medium": 2, "Low": 1}
+    rank_conf = {3: "High", 2: "Medium", 1: "Low"}
+    flags = met_inf.get("flags", set())
+    c = "High" if (n >= 8 and coverage >= 0.90) else "Medium" if (n >= 5 and coverage >= 0.80) else "Low"
+    reasons = []
+    if n < 8:
+        reasons.append(f"{n} fiscal years")
+    if coverage < 0.90:
+        reasons.append(f"coverage {coverage:.0%}")
+    if any(f in flags for f in ("taxonomy_switch",)):
+        c = "Low"
+        reasons.append("taxonomy switch")
+    if external.get("annual_only") and conf_rank[c] > 2:
+        c = "Medium"
+    if external.get("annual_only"):
+        reasons.append("annual filings only (no quarterly XBRL)")
+    if spec.get("confidence_cap") and conf_rank[c] > conf_rank[spec["confidence_cap"]]:
+        c = spec["confidence_cap"]
+        reasons.append(f"model cap {spec['confidence_cap']}")
+    if "capital_tier1_substitute" in flags and conf_rank[c] > 2:
+        c = "Medium"
+    bounded = met_inf.get("bounded") or set()
+    if bounded and feat("provable_bounds"):
+        c = rank_conf[max(1, conf_rank[c] - 1)]
+        reasons.append("provable bound used: " + ", ".join(sorted(bounded)))
+    if met_inf.get("integrity"):
+        c = "Low"
+        reasons.append(f"{len(met_inf['integrity'])} integrity check(s) flagged")
+    if "ttm_gap" in flags:
+        reasons.append("TTM required but incomplete")
+    if "ebit_derived" in flags or "interest_net_lower_bound" in flags or "pretax_derived" in flags:
+        reasons.append("derived/approximate fields: " + ", ".join(sorted(f for f in flags if f in ("ebit_derived", "interest_net_lower_bound", "pretax_derived"))))
+    nearest = min(cuts.values(), key=lambda k: abs(k - s_r))
+    out.update({
+        "rating": stars, "rating_max": stars_max, "display": display, "limiters": limiters,
+        "s_r": s_r, "base_star": base, "cap_level": cap_level, "caps": cap_reasons,
+        "requirement_level": req_level, "requirements": {str(k): v for k, v in req_inf.items()},
+        "confidence": c, "confidence_reasons": reasons, "near_threshold": abs(s_r - nearest) < G["near_threshold_points"],
+        "short_history": short_history, "deterioration": met_inf.get("deterioration", {}),
+        "level_metric": {level_key: met_inf["indicators"].get(level_key)},
+    })
+    return out
+
+
+def _caps(company, spec, g, external, met, best: bool):
+    """(level, code, reason) of every gate. Worst case (best=False): a missing input fires the gate
+    ('assumed'); best case (best=True): a missing input does not fire."""
+    caps = []
     mg = spec["gates"]
 
-    def cap(level, reason):
-        caps.append(level)
-        cap_reasons.append(f"{reason} (max {level}★)")
+    def cap(level, code, reason):
+        caps.append((level, code, reason))
 
-    if company.model in ("general", "utility"):
+    if company.model in ("general", "utility", "rental", "homebuilder"):
         nd, cov = g.get("nd_ebitda"), g.get("coverage")
         if nd is None or cov is None:
-            cap(2, "solvency inputs unavailable (T1 assumed)")
+            if not best:
+                cap(2, "T1", "solvency inputs unavailable (T1 assumed)")
+            elif nd is not None or cov is not None:
+                x_nd = nd if nd is not None else 0.0
+                x_cov = cov if cov is not None else math.inf
+                if x_nd > mg["t1_nd_ebitda"] or x_cov < mg["t1_coverage"]:
+                    cap(2, "T1", "T1 critical solvency")
+                elif x_nd > mg["t2_nd_ebitda"] or x_cov < mg["t2_coverage"]:
+                    cap(3, "T2", "T2 fragile solvency")
         else:
             if nd > mg["t1_nd_ebitda"] or cov < mg["t1_coverage"] or g.get("ebitda_le0_nd_pos"):
-                cap(2, f"T1 critical solvency (ND/EBITDA {nd:.1f}x, coverage {cov:.1f}x)")
+                cap(2, "T1", f"T1 critical solvency (ND/EBITDA {nd:.1f}x, coverage {cov:.1f}x)")
             elif nd > mg["t2_nd_ebitda"] or cov < mg["t2_coverage"]:
-                cap(3, f"T2 fragile solvency (ND/EBITDA {nd:.1f}x, coverage {cov:.1f}x)")
+                cap(3, "T2", f"T2 fragile solvency (ND/EBITDA {nd:.1f}x, coverage {cov:.1f}x)")
         if g.get("sum_cfo_5y") is None:
-            cap(1, "T4 operating cash flow unavailable (assumed)")
+            if not best:
+                cap(1, "T4", "T4 operating cash flow unavailable (assumed)")
         elif g["sum_cfo_5y"] <= 0:
-            cap(1, "T4 cumulative operating cash flow <= 0")
+            cap(1, "T4", "T4 cumulative operating cash flow <= 0")
         sf = g.get("sum_fcf_5y")
         if sf is None:
-            cap(2, "T4b free cash flow unavailable (assumed)")
+            if not best:
+                cap(2, "T4b", "T4b free cash flow unavailable (assumed)")
         elif sf < 0 and (g.get("runway") is None or g["runway"] < GC["t4b_runway_years"]):
-            cap(2, "T4b cash burn with short runway")
+            if not (best and g.get("runway") is None):
+                cap(2, "T4b", "T4b cash burn with short runway")
         if g.get("equity_negative_losses"):
-            cap(1, "T5 negative equity from accumulated losses")
+            cap(1, "T5", "T5 negative equity from accumulated losses")
+        if "liquidity_trap" in g:
+            lt = g.get("liquidity_trap")
+            if lt is None and not best:
+                cap(M.get("liquidity_trap", {}).get("cap", 2), "LIQ", "effective-cash liquidity unavailable (assumed)")
+            elif lt:
+                cap(M.get("liquidity_trap", {}).get("cap", 2), "LIQ", "effective cash insufficient for 12 months without refinancing")
     if company.model == "bank":
         capd = g.get("capital") or {}
         ratio = capd.get("cet1") if capd.get("cet1") is not None else capd.get("tier1")
         req = capd.get("requirement")
         if ratio is None or req is None:
-            cap(1, "capital adequacy unavailable (assumed)")
+            if not best:
+                cap(1, "CAP", "capital adequacy unavailable (assumed)")
         else:
             minimum = 0.045 if capd.get("cet1") is not None else 0.06
             if ratio < minimum:
-                cap(1, f"capital {ratio:.1%} below regulatory minimum")
+                cap(1, "CAP", f"capital {ratio:.1%} below regulatory minimum")
             elif ratio < req:
-                cap(2, f"capital {ratio:.1%} below requirement {req:.1%}")
+                cap(2, "CAP", f"capital {ratio:.1%} below requirement {req:.1%}")
             elif ratio < req + mg["capital_req_margin"]:
-                cap(3, f"capital buffer {ratio - req:.1%} < 1.5pp")
+                cap(3, "CAP", f"capital buffer {ratio - req:.1%} < 1.5pp")
         ea = g.get("equity_assets")
         if ea is None:
-            cap(2, "equity/assets unavailable (assumed)")
+            if not best:
+                cap(2, "EQA", "equity/assets unavailable (assumed)")
         elif ea < mg["equity_assets_2"]:
-            cap(2, f"equity/assets {ea:.1%} < 3%")
+            cap(2, "EQA", f"equity/assets {ea:.1%} < 3%")
         elif ea < mg["equity_assets_3"]:
-            cap(3, f"equity/assets {ea:.1%} < 5%")
+            cap(3, "EQA", f"equity/assets {ea:.1%} < 5%")
         if g.get("equity_nonpositive"):
-            cap(1, "non-positive equity")
+            cap(1, "EQ0", "non-positive equity")
     if company.model in ("insurer", "insurance_holding") and g.get("equity_negative_losses"):
-        cap(1, "T5 negative equity from accumulated losses")
-    # losses (all models)
+        cap(1, "T5", "T5 negative equity from accumulated losses")
     l5, s5 = g.get("losses_5y"), g.get("sum_ni_5y")
     if l5 is None or s5 is None:
-        cap(2, "T3 net income history unavailable (assumed)")
+        if not best:
+            cap(2, "T3", "T3 net income history unavailable (assumed)")
     elif l5 >= GC["t3_losses"] or s5 <= 0:
-        cap(2, f"T3 recurring losses ({l5} in 5y, sum {'<=0' if s5 <= 0 else '>0'})")
+        cap(2, "T3", f"T3 recurring losses ({l5} in 5y, sum {'<=0' if s5 <= 0 else '>0'})")
     if g.get("loss_latest") is None:
-        cap(3, "T3b latest result unavailable (assumed)")
+        if not best:
+            cap(3, "T3b", "T3b latest result unavailable (assumed)")
     elif g["loss_latest"]:
-        cap(3, "T3b loss in the latest fiscal year")
-    # audit / issuer status (external)
+        cap(3, "T3b", "T3b loss in the latest fiscal year or TTM")
     aud = external.get("audit")
     if aud == "adverse":
-        cap(1, "T6 adverse opinion / disclaimer")
+        cap(1, "T6", "T6 adverse opinion / disclaimer")
     elif aud == "qualified":
-        cap(2, "T6 qualified audit opinion")
-    elif aud == "missing":
-        cap(1, "T6 audit report unavailable (assumed)")
+        cap(2, "T6", "T6 qualified audit opinion")
+    elif aud == "missing" and not best:
+        cap(1, "T6", "T6 audit report unavailable (assumed)")
     if external.get("distress"):
-        cap(1, f"T7 {external['distress']}")
-    det = met_inf.get("deterioration", {})
+        cap(1, "T7", f"T7 {external['distress']}")
+    det = met.get("deterioration", {})
     if det.get("flag"):
-        cap(M["general"]["deterioration"]["cap"], f"T8 deterioration: {det.get('reason')}")
-    cap_level = min(caps) if caps else 5
+        cap(M["general"]["deterioration"]["cap"], "T8", f"T8 deterioration: {det.get('reason')}")
+    return caps
 
-    s_r = round_half_up(s_inf, 1)
+
+def _requirements(company, spec, s_r, lvl, g, n, dmin, coverage, gap_dims, cap_level, level_key, best: bool) -> dict:
     cuts = G["star_cuts"]
-    base = 5 if s_r >= cuts["5"] else 4 if s_r >= cuts["4"] else 3 if s_r >= cuts["3"] else 2 if s_r >= cuts["2"] else 1
-    level_key = "roic" if company.model in ("general", "utility") else "roe"
-    lvl = met_inf["indicators"].get(level_key)
-    n = met_inf.get("n", 0)
-    dmin = min((x["inf"] for x in dims_out.values()), default=0.0)
-    req_ok = {}
     r5 = spec["requirements"].get("5", {})
     r4 = spec["requirements"].get("4", {})
-    req_ok[5] = (s_r >= cuts["5"] and lvl is not None and lvl >= r5.get(level_key, 9) and g.get("all_losses_10y") == 0
-                 and n >= RC["5"]["min_years"] and dmin >= RC["5"]["min_dimension"] and coverage >= RC["5"]["min_coverage"]
-                 and not (gap_dims & set(RC["5"]["no_gap_dims"])) and cap_level == 5)
-    req_ok[4] = (s_r >= cuts["4"] and lvl is not None and lvl >= r4.get(level_key, 9) and l5 is not None and l5 <= RC["4"]["max_losses_5y"]
-                 and dmin >= RC["4"]["min_dimension"] and coverage >= RC["4"]["min_coverage"])
+    l5, s5 = g.get("losses_5y"), g.get("sum_ni_5y")
+    al = g.get("all_losses_10y")
+    ok = {}
+    ok[5] = (s_r >= cuts["5"] and lvl is not None and lvl >= r5.get(level_key, 9) and (al == 0 or (best and al is None))
+             and n >= RC["5"]["min_years"] and dmin >= RC["5"]["min_dimension"] and coverage >= RC["5"]["min_coverage"]
+             and not (gap_dims & set(RC["5"]["no_gap_dims"])) and cap_level == 5)
+    ok[4] = (s_r >= cuts["4"] and lvl is not None and lvl >= r4.get(level_key, 9)
+             and ((l5 is not None and l5 <= RC["4"]["max_losses_5y"]) or (best and l5 is None))
+             and dmin >= RC["4"]["min_dimension"] and coverage >= RC["4"]["min_coverage"])
+    s5_ok = (s5 is not None and s5 > 0) or (best and s5 is None)
+    cfo = g.get("sum_cfo_5y")
     if company.model == "bank":
-        req_ok[3] = s_r >= cuts["3"] and s5 is not None and s5 > 0
+        ok[3] = s_r >= cuts["3"] and s5_ok
+    elif company.model in ("insurer", "insurance_holding"):
+        ok[3] = s_r >= cuts["3"] and s5_ok and (cfo is None or cfo > 0)
     else:
-        req_ok[3] = s_r >= cuts["3"] and s5 is not None and s5 > 0 and (g.get("sum_cfo_5y") is None or g["sum_cfo_5y"] > 0) \
-            if company.model in ("insurer", "insurance_holding") else (s_r >= cuts["3"] and s5 is not None and s5 > 0 and (g.get("sum_cfo_5y") or 0) > 0)
-    req_ok[2] = s_r >= cuts["2"]
-    req_level = next((k for k in (5, 4, 3, 2) if req_ok[k]), 1)
-    stars = min(base, cap_level, req_level)
-    short_history = (n < RC["5"]["min_years"] and min(base, cap_level) == 5)
-    # confidence
-    conf_rank = {"High": 3, "Medium": 2, "Low": 1}
-    flags = met_inf.get("flags", set())
-    c = "High" if (n >= 8 and coverage >= 0.90) else "Medium" if (n >= 5 and coverage >= 0.80) else "Low"
-    if any(f in flags for f in ("taxonomy_switch",)):
-        c = "Low"
-    if external.get("annual_only") and conf_rank[c] > 2:
-        c = "Medium"
-    if spec.get("confidence_cap") and conf_rank[c] > conf_rank[spec["confidence_cap"]]:
-        c = spec["confidence_cap"]
-    if "capital_tier1_substitute" in flags and conf_rank[c] > 2:
-        c = "Medium"
-    nearest = min(cuts.values(), key=lambda k: abs(k - s_r))
-    out.update({
-        "rating": stars, "s_r": s_r, "base_star": base, "cap_level": cap_level, "caps": cap_reasons,
-        "requirement_level": req_level, "requirements": {str(k): v for k, v in req_ok.items()},
-        "confidence": c, "near_threshold": abs(s_r - nearest) < G["near_threshold_points"],
-        "short_history": short_history, "deterioration": det, "level_metric": {level_key: lvl},
-    })
-    return out
+        ok[3] = s_r >= cuts["3"] and s5_ok and ((cfo or 0) > 0 or (best and cfo is None))
+    ok[2] = s_r >= cuts["2"]
+    return ok

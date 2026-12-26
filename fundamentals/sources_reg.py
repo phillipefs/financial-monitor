@@ -12,6 +12,7 @@ the bank's capital indicator is a gap.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Dict, List, Optional
 
@@ -44,8 +45,9 @@ def cadastro(anomes: int) -> List[dict]:
 
 
 def values(anomes: int, tipo: int, report: str, codes: List[str]) -> List[dict]:
-    key = "_".join(sorted(codes))[:80]
-    path = WORK_DIR / f"ifdata_{anomes}_{tipo}_{report}_{abs(hash(key)) % 10**8}.json"
+    key = "_".join(sorted(codes))
+    # v1.1: deterministic cache key (v1.0 used the salted built-in hash(), so caches were never reused across runs)
+    path = WORK_DIR / f"ifdata11_{anomes}_{tipo}_{report}_{hashlib.md5(key.encode()).hexdigest()[:12]}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     out = []
@@ -59,18 +61,29 @@ def values(anomes: int, tipo: int, report: str, codes: List[str]) -> List[dict]:
 
 
 def conglomerates_for_root(root: str, anomes: int, name_hint: Optional[str] = None) -> Dict[str, Optional[str]]:
-    """Prudential and financial conglomerate codes led by the CNPJ root."""
-    prud = fin = None
+    """Prudential and financial conglomerate codes for a CNPJ root, with how they were matched.
+
+    match: 'leader' (the root leads the conglomerate), 'member' (the root is an institution of it),
+    'name' (only a name match: the measured entity is not shown to be the rated one)."""
+    prud = fin = match = leader = None
     for x in cadastro(anomes):
-        if x.get("CnpjInstituicaoLider") == root or x.get("CodInst") == root:
+        if x.get("CnpjInstituicaoLider") == root:
             prud = prud or x.get("CodConglomeradoPrudencial")
             fin = fin or x.get("CodConglomeradoFinanceiro")
+            match, leader = "leader", root
+    if prud is None:
+        for x in cadastro(anomes):
+            if x.get("CodInst") == root:
+                prud = prud or x.get("CodConglomeradoPrudencial")
+                fin = fin or x.get("CodConglomeradoFinanceiro")
+                match, leader = "member", x.get("CnpjInstituicaoLider")
     if prud is None and name_hint:
         for x in cadastro(anomes):
             if name_hint.upper() in str(x.get("NomeInstituicao", "")).upper():
                 prud = prud or x.get("CodConglomeradoPrudencial")
                 fin = fin or x.get("CodConglomeradoFinanceiro")
-    return {"prudential": prud, "financial": fin}
+                match, leader = "name", x.get("CnpjInstituicaoLider")
+    return {"prudential": prud, "financial": fin, "match": match, "leader_root": leader}
 
 
 def _col(rows: List[dict], startswith: str) -> Optional[float]:
@@ -121,3 +134,30 @@ def bank_npl(code: str, anomes: int, max_back: int = 12) -> Optional[dict]:
         return None
     return {"npl_eh": bad / dom, "anomes": am, "stale": am != anomes,
             "source": f"BCB IF.data {am} report 8 {code} (E-H / AA-H)"}
+
+
+# ------------------------------------------------------------------ v1.1: FDIC (context only)
+FDIC = "https://api.fdic.gov/banks"
+
+
+def fdic_subsidiaries_cet1(holding_name: str) -> List[dict]:
+    """CET1 of FDIC-insured subsidiaries of a holding (context only: never the holding's capital)."""
+    path = WORK_DIR / f"fdic_{hashlib.md5(holding_name.upper().encode()).hexdigest()[:12]}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    try:
+        q = requests.get(f"{FDIC}/institutions", params={"filters": f'NAMEHCR:"{holding_name.upper()}" AND ACTIVE:1',
+                                                          "fields": "CERT,NAME,NAMEHCR,ASSET", "limit": 20}, timeout=60).json()
+        for d in q.get("data", []):
+            cert = d["data"]["CERT"]
+            f = requests.get(f"{FDIC}/financials", params={"filters": f"CERT:{cert}", "fields": "CERT,REPDTE,IDT1CER,ASSET",
+                                                            "sort_by": "REPDTE", "sort_order": "DESC", "limit": 1}, timeout=60).json()
+            for x in f.get("data", []):
+                out.append({"cert": cert, "name": d["data"]["NAME"], "repdte": x["data"].get("REPDTE"),
+                            "cet1": (x["data"].get("IDT1CER") or 0) / 100.0, "assets_thousand": x["data"].get("ASSET"),
+                            "requirement_bank_level": 0.07, "source": "FDIC BankFind (insured subsidiary; context only)"})
+    except Exception:
+        out = []
+    path.write_text(json.dumps(out), encoding="utf-8")
+    return out

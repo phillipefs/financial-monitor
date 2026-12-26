@@ -33,6 +33,18 @@ DIVREC_RE = re.compile(r"(dividendo|juros sobre (o )?capital|jcp).*receb|receb.*
 INTPAID_RE = re.compile(r"juros pagos|pagamento[s]? de juros|juros (de|sobre) (empr|financ|deb|arrend|capta)|encargos financeiros pagos|juros .*pagos", re.I)
 INTPAID_EXCL = re.compile(r"capital pr[óo]prio|dividendo|jcp|receb", re.I)
 LEASE_RE = re.compile(r"arrendament|leasing|direito de uso", re.I)
+# ---- pipeline 1.1 (v1.1 plan sections 4 and 6.5)
+INTACCR_RE = re.compile(r"juros.{0,60}(empr[ée]stimo|financiament|deb[êe]nture|d[íi]vida|arrendament|capta|t[íi]tulos|bonds|notes|cr[ée]dito)|encargos financeiros.{0,30}(empr|financ|deb|d[íi]vida)|despesas? de juros", re.I)
+INTACCR_EXCL = re.compile(r"pago|pagamento|capital pr[óo]prio|jcp|dividendo|aplica[çc]|receita|rendimento|\bativos?\b|m[úu]tuo.{0,20}(concedido|receb)|varia[çc][ãa]o cambial(?!.*juros)", re.I)
+FLEET_ASSET = r"(carros?|ve[íi]culos?|frota|autom[óo]ve|caminh[õo]|equipamentos?.{0,25}loca|ativos?.{0,25}loca|m[áa]quinas.{0,25}loca|bens.{0,20}loca)"
+FLEET_BUY_RE = re.compile(r"(aquisi[çc][ãa]o|aquisi[çc][õo]es|compras?|investimentos?) (de |em )?" + FLEET_ASSET, re.I)
+FLEET_SELL_RE = re.compile(r"(venda|vendas|aliena[çc]|receita|baixa).{0,40}" + FLEET_ASSET, re.I)
+FLEET_EXCL = re.compile(r"ganho|perda|lucro|preju|resultado|custo|deprecia|impair|provis", re.I)
+FLEET_DEP_RE = re.compile(r"deprecia.{0,50}" + FLEET_ASSET, re.I)
+REINV_RE = re.compile(r"im[óo]ve(l|is) a comercializar|estoques? (de )?im[óo]ve|im[óo]veis em constru|terrenos? (a|para|em) (incorpor|desenvolv|constru)|estoques? de terrenos|propriedades? para venda|im[óo]veis (concluídos|prontos)", re.I)
+INVCHG_RE = re.compile(r"estoque|im[óo]ve(l|is) a comercializar|im[óo]veis em constru|terrenos", re.I)
+ACQ_RE = re.compile(r"aquisi[çc][ãa]o (de )?(controlad|empresa|investiment|participa|subsidi|sociedade|neg[óo]cio)|combina[çc][ãa]o de neg|aquisi[çc][õo]es de (controlad|empresa|participa)", re.I)
+OPTION_RE = re.compile(r"exerc[íi]cio de op[çc]|op[çc][õo]es de a[çc]|plano de op[çc]|stock option|baseado em a[çc]", re.I)
 
 
 def _depth(code: str) -> int:
@@ -279,7 +291,58 @@ def map_cvm_general(cur: _Rows, opening: Optional[_Rows], template: str = "gener
     s_op, c_op = _sum_matching(op_all, INTPAID_RE, INTPAID_EXCL, sign=-1)
     s_fin, c_fin = _sum_matching(fin_kids, INTPAID_RE, INTPAID_EXCL, sign=-1) if ok_fin else (0.0, [])
     put("interest_paid", -(s_op + s_fin) if (c_op or c_fin) else None, f"{dfc} " + ",".join(c_op + c_fin))
+    _map_cvm_v11(cur, dfc, put, flags, ok_adj, ok_inv, ok_fin, adj_kids, inv_kids, fin_kids, op_all)
     return v, prov, flags
+
+
+def _map_cvm_v11(cur, dfc, put, flags, ok_adj, ok_inv, ok_fin, adj_kids, inv_kids, fin_kids, op_all):
+    """Pipeline 1.1 CVM fields (no effect on v1.0 indicators unless a v1.1 feature uses them)."""
+    # accrued interest on debt (DFC indirect-method adjustment, recognized in P&L, hence <= DRE financial expenses)
+    if ok_adj:
+        s, codes = _sum_matching(adj_kids, INTACCR_RE, INTACCR_EXCL, sign=1)
+        put("interest_accrued", s if codes else None, f"{dfc} " + (",".join(codes) or "6.01.01 (no accrued-interest line)"))
+    else:
+        put("interest_accrued", None, f"{dfc} 6.01.01 does not reconcile or direct method")
+    # H1: rental fleet bought/sold inside operating cash flow (IAS 7.14 / IAS 16.68A), cash lines of 6.01.02
+    chg = [(c, vl, d) for c, vl, d in op_all if c.startswith("6.01.02.")]
+    ok_chg = _reconciles(cur, dfc, "6.01.02") if dfc == "DFC_MI" else None
+    buys = [(c, vl, d) for c, vl, d in chg if vl is not None and FLEET_BUY_RE.search(d) and not FLEET_EXCL.search(d) and vl < 0]
+    sells = [(c, vl, d) for c, vl, d in chg if vl is not None and FLEET_SELL_RE.search(d) and not FLEET_EXCL.search(d)
+             and vl > 0 and not FLEET_BUY_RE.search(d)]
+    if buys:
+        put("fleet_purchases", sum(vl for _, vl, _ in buys), f"{dfc} " + ",".join(c for c, _, _ in buys))
+        put("fleet_sales", sum(vl for _, vl, _ in sells) if sells else 0.0, f"{dfc} " + (",".join(c for c, _, _ in sells) or "(no sale line)"))
+        put("fleet_lines_reconcile", 1.0 if ok_chg else 0.0, f"{dfc} 6.01.02 reconciles={ok_chg}")
+    else:
+        put("fleet_purchases", 0.0, f"{dfc} (no fleet purchase line in 6.01.02)")
+        put("fleet_sales", 0.0, f"{dfc} (no fleet line)")
+    deps, dcodes = _sum_matching(adj_kids, FLEET_DEP_RE, None, sign=1) if ok_adj else (0.0, [])
+    put("fleet_depreciation", deps if dcodes else None, f"{dfc} " + (",".join(dcodes) or "(no separate fleet depreciation)"))
+    # real-estate inventory change (cash sign: negative = outflow) and acquisitions
+    inv = [(c, vl, d) for c, vl, d in chg if vl is not None and INVCHG_RE.search(d)]
+    put("inventory_change_cash", sum(vl for _, vl, _ in inv) if inv else (0.0 if ok_chg else None),
+        f"{dfc} " + (",".join(c for c, _, _ in inv) or "(no inventory line)"))
+    if ok_inv:
+        s, codes = _sum_matching(inv_kids, ACQ_RE, None, sign=-1)
+        put("acquisitions", -s, f"{dfc} " + (",".join(codes) or "6.02 (none)"))
+    else:
+        put("acquisitions", None, f"{dfc} 6.02 does not reconcile")
+    if ok_fin:
+        s1, c1 = _sum_matching(fin_kids, ISSUE_RE, re.compile(ISSUE_EXCL.pattern + "|" + OPTION_RE.pattern, re.I), sign=1)
+        put("issuance_ex_plans", s1, f"{dfc} " + (",".join(c1) or "6.03 (none)"))
+    else:
+        put("issuance_ex_plans", None, f"{dfc} 6.03 does not reconcile")
+    # real-estate inventory on the balance sheet (current fixed account 1.01.04 + matching noncurrent lines)
+    inv_cur, _ = cur.get("BPA", "1.01.04")
+    nc = [(k, x[0]) for k, x in cur.by_stmt.get("BPA", {}).items()
+          if k.startswith("1.02.") and x[0] is not None and REINV_RE.search(x[1])]
+    nc_top = [(k, val) for k, val in nc if not any(k != o and k.startswith(o + ".") for o, _ in nc)]
+    re_cur = [(k, x[0]) for k, x in cur.by_stmt.get("BPA", {}).items()
+              if k.startswith("1.01.") and x[0] is not None and REINV_RE.search(x[1])]
+    put("inventory", inv_cur, "BPA 1.01.04")
+    re_top = [(k, val) for k, val in re_cur if not any(k != o and k.startswith(o + ".") for o, _ in re_cur)]
+    put("re_inventory", (sum(val for _, val in re_top) + sum(val for _, val in nc_top)) if (re_top or nc_top) else 0.0,
+        "BPA " + ",".join(k for k, _ in re_top + nc_top))
 
 
 def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]:
@@ -836,7 +899,7 @@ OPTIONAL_SEC = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "divid
 
 
 def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap: Iterable[str] = (),
-                        none_to_zero: bool = True) -> None:
+                        none_to_zero: bool = True, end_gap: Iterable[str] = ()) -> None:
     """G3 evidence rule for optional components without a reconciling total.
 
     A year where the component is absent is a *gap* when the component is present
@@ -850,6 +913,7 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
     with no interest evidence, is indistinguishable from it starting/ending then.
     """
     zero_is_gap = set(zero_is_gap)
+    end_gap = set(end_gap)
     n = len(records)
 
     def present(i, f):
@@ -861,6 +925,8 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
         for i, r in enumerate(records):
             val = r["v"].get(f, None)
             sandwiched = (i > 0 and pres[i - 1]) and (i + 1 < n and pres[i + 1])
+            if f in end_gap and i == n - 1 and i > 0 and pres[i - 1]:
+                sandwiched = True    # v1.1: stock-like component present last year, absent in the latest one -> gap
             if val is None:
                 if sandwiched or not none_to_zero:
                     r["flags"].add(f"gap_{f}")
@@ -881,6 +947,10 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
             v = r["v"]
             if key not in v or v.get(key) is not None:
                 continue
+            if r.get("frozen_fields") is not None:
+                # v1.1 SEC records: a missing debt total comes from a frozen (presented) structure: stays a gap
+                r["flags"].add(f"gap_{key}")
+                continue
             ebit = v.get("ebit") or 0.0
             fin = v.get("fin_expense") or 0.0
             material_interest = fin > 0 and fin > abs(ebit) * 0.01
@@ -890,3 +960,80 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
                 v[key] = 0.0
                 v[pf + "st_debt"] = 0.0
                 r["prov"][key] = "no debt tags, no material interest, not sandwiched by debt -> zero"
+
+
+# ---------------------------------------------------------------- v1.1: CVM TTM from the Q3 ITR
+TTM_FLOW_CVM = ("revenue", "cogs", "gross_profit", "ebit", "pretax", "tax", "ni", "ni_parent", "equity_income",
+                "fin_expense", "cfo", "capex", "da", "sbc", "dividends_received", "interest_paid", "interest_accrued",
+                "fleet_purchases", "fleet_sales", "inventory_change_cash", "bank_income", "bank_interest_expense",
+                "provisions", "admin_expense")
+TTM_BAL_CVM = ("total_assets", "current_assets", "cash", "st_investments", "current_liabilities", "st_debt", "lt_debt",
+               "lt_provisions", "equity_total", "equity_parent", "lease_liab", "ppe_net", "loans")
+
+
+def cvm_ttm_records(q3_rows_by_year: Dict[int, pd.DataFrame], itr_index: pd.DataFrame, dfp_recs: List[dict],
+                    cnpj: str) -> Dict[int, dict]:
+    """TTM record per year Y (quarter end 30/09/Y): YTD(Q3,Y) + FY(Y-1) - YTD(Q3,Y-1), balances at 30/09/Y and
+    30/09/Y-1. 'filed' = first receipt of the Q3 ITR (existence); 'filed_value' = receipt of the version held."""
+    out: Dict[int, dict] = {}
+    by_fy = {r["fy_end"].year: r for r in dfp_recs if pd.notna(r["fy_end"])}
+    idx = itr_index[itr_index["CNPJ_CIA"] == cnpj] if itr_index is not None and not itr_index.empty else pd.DataFrame()
+    for Y, df in q3_rows_by_year.items():
+        if df is None or df.empty:
+            continue
+        qe = pd.Timestamp(f"{Y}-09-30")
+        cands = [r for r in dfp_recs if pd.notna(r["fy_end"]) and r["fy_end"] < qe and (qe - r["fy_end"]).days < 366]
+        if not cands:
+            continue
+        prev_fy = max(cands, key=lambda r: r["fy_end"])
+        scope = prev_fy.get("scope", "con")
+        d = df[df["SCOPE"].astype(str) == scope]
+        if d.empty:
+            continue
+        fs = prev_fy["fy_end"] + pd.Timedelta(days=1)
+        fy_start, q_end = fs.strftime("%Y-%m-%d"), f"{Y}-09-30"
+        pstart, pend = (fs - pd.DateOffset(years=1)).strftime("%Y-%m-%d"), f"{Y - 1}-09-30"
+        ini, fim = d["DT_INI_EXERC"].astype(str), d["DT_FIM_EXERC"].astype(str)
+        is_bal = d["STMT"].astype(str).isin(["BPA", "BPP"])
+        cur_df = d[(~is_bal & (ini == fy_start) & (fim == q_end)) | (is_bal & (fim == q_end))]
+        pri_df = d[(~is_bal & (ini == pstart) & (fim == pend))]
+        if cur_df.empty:
+            continue
+        open_df = None
+        dprev = q3_rows_by_year.get(Y - 1)
+        if dprev is not None and not dprev.empty:
+            dp = dprev[dprev["SCOPE"].astype(str) == scope]
+            open_df = dp[dp["STMT"].astype(str).isin(["BPA", "BPP"]) & (dp["DT_FIM_EXERC"].astype(str) == pend)]
+        cur = _Rows(cur_df)
+        opening = _Rows(open_df) if open_df is not None and not open_df.empty else None
+        tmpl = detect_template(cur)
+        mapper = (lambda a, b: map_cvm_bank(a, b)) if tmpl == "bank" else (lambda a, b: map_cvm_general(a, b, tmpl))
+        vc, prov, flags = mapper(cur, opening)
+        vp = mapper(_Rows(pri_df), None)[0] if not pri_df.empty else {}
+        v = {}
+        for f in TTM_FLOW_CVM:
+            a, b, fy = vc.get(f), vp.get(f), prev_fy["v"].get(f)
+            v[f] = (a + fy - b) if (a is not None and b is not None and fy is not None) else None
+        for f in TTM_BAL_CVM:
+            v[f] = vc.get(f)
+            if ("open_" + f) in vc:
+                v["open_" + f] = vc.get("open_" + f)
+        ix = idx[idx["DT_REFER"] == pd.Timestamp(q_end)] if not idx.empty else pd.DataFrame()
+        ver_present = pd.to_numeric(df["VERSAO"].astype(str), errors="coerce").max()
+        filed_first = ix["DT_RECEB"].min() if not ix.empty else pd.NaT
+        filed_value = ix.loc[ix["VERSAO"] == ver_present, "DT_RECEB"].min() if not ix.empty else pd.NaT
+        out[Y] = {"source": "CVM", "kind": "ttm", "cnpj": cnpj, "fy_end": pd.Timestamp(q_end),
+                  "after_fy": prev_fy["fy_end"], "fy_start": pd.Timestamp(q_end) - pd.DateOffset(years=1), "days": 365,
+                  "currency": "BRL", "template": tmpl, "scope": scope, "filed": filed_first,
+                  "filed_value": filed_value if pd.notna(filed_value) else filed_first,
+                  "v": v, "prov": {k: f"TTM {k}: ITR Q3 YTD {Y} + DFP {Y-1} - ITR Q3 YTD {Y-1}" for k in TTM_FLOW_CVM if v.get(k) is not None},
+                  "flags": set(flags) | {"ttm"}}
+    return out
+
+
+def ttm_existence_cvm(itr_index: pd.DataFrame, cnpj: str) -> Dict[int, pd.Timestamp]:
+    """First receipt date of each year's Q3 ITR (the filing index decides whether TTM is required)."""
+    if itr_index is None or itr_index.empty:
+        return {}
+    ix = itr_index[(itr_index["CNPJ_CIA"] == cnpj) & (itr_index["DT_REFER"].dt.month == 9)]
+    return {int(y): g["DT_RECEB"].min() for y, g in ix.groupby(ix["DT_REFER"].dt.year)}

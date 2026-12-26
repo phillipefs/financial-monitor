@@ -1,0 +1,401 @@
+{
+ "note": "Common sector taxonomy for parity analysis (v1.1 plan section 8). SIC ranges and CVM SETOR_ATIV keywords mapped to 11 GICS-like sectors. Mechanical; used only for validation cuts and standardization.",
+ "sectors": [
+  "Energy",
+  "Materials",
+  "Industrials",
+  "Consumer Discretionary",
+  "Consumer Staples",
+  "Health Care",
+  "Financials",
+  "Information Technology",
+  "Communication Services",
+  "Utilities",
+  "Real Estate"
+ ],
+ "sic": [
+  [
+   100,
+   999,
+   "Consumer Staples"
+  ],
+  [
+   1000,
+   1299,
+   "Materials"
+  ],
+  [
+   1300,
+   1399,
+   "Energy"
+  ],
+  [
+   1400,
+   1499,
+   "Materials"
+  ],
+  [
+   1500,
+   1529,
+   "Industrials"
+  ],
+  [
+   1530,
+   1539,
+   "Consumer Discretionary"
+  ],
+  [
+   1540,
+   1799,
+   "Industrials"
+  ],
+  [
+   2000,
+   2199,
+   "Consumer Staples"
+  ],
+  [
+   2200,
+   2399,
+   "Consumer Discretionary"
+  ],
+  [
+   2400,
+   2499,
+   "Materials"
+  ],
+  [
+   2500,
+   2599,
+   "Consumer Discretionary"
+  ],
+  [
+   2600,
+   2699,
+   "Materials"
+  ],
+  [
+   2700,
+   2799,
+   "Communication Services"
+  ],
+  [
+   2800,
+   2829,
+   "Materials"
+  ],
+  [
+   2830,
+   2836,
+   "Health Care"
+  ],
+  [
+   2837,
+   2839,
+   "Materials"
+  ],
+  [
+   2840,
+   2844,
+   "Consumer Staples"
+  ],
+  [
+   2845,
+   2899,
+   "Materials"
+  ],
+  [
+   2900,
+   2999,
+   "Energy"
+  ],
+  [
+   3000,
+   3099,
+   "Materials"
+  ],
+  [
+   3100,
+   3199,
+   "Consumer Discretionary"
+  ],
+  [
+   3200,
+   3399,
+   "Materials"
+  ],
+  [
+   3400,
+   3569,
+   "Industrials"
+  ],
+  [
+   3570,
+   3579,
+   "Information Technology"
+  ],
+  [
+   3580,
+   3629,
+   "Industrials"
+  ],
+  [
+   3630,
+   3659,
+   "Consumer Discretionary"
+  ],
+  [
+   3660,
+   3699,
+   "Information Technology"
+  ],
+  [
+   3700,
+   3710,
+   "Industrials"
+  ],
+  [
+   3711,
+   3716,
+   "Consumer Discretionary"
+  ],
+  [
+   3717,
+   3799,
+   "Industrials"
+  ],
+  [
+   3800,
+   3840,
+   "Information Technology"
+  ],
+  [
+   3841,
+   3851,
+   "Health Care"
+  ],
+  [
+   3852,
+   3899,
+   "Information Technology"
+  ],
+  [
+   3900,
+   3999,
+   "Consumer Discretionary"
+  ],
+  [
+   4000,
+   4799,
+   "Industrials"
+  ],
+  [
+   4800,
+   4899,
+   "Communication Services"
+  ],
+  [
+   4900,
+   4999,
+   "Utilities"
+  ],
+  [
+   5000,
+   5139,
+   "Industrials"
+  ],
+  [
+   5140,
+   5159,
+   "Consumer Staples"
+  ],
+  [
+   5160,
+   5199,
+   "Industrials"
+  ],
+  [
+   5200,
+   5399,
+   "Consumer Discretionary"
+  ],
+  [
+   5400,
+   5499,
+   "Consumer Staples"
+  ],
+  [
+   5500,
+   5911,
+   "Consumer Discretionary"
+  ],
+  [
+   5912,
+   5912,
+   "Consumer Staples"
+  ],
+  [
+   5913,
+   5999,
+   "Consumer Discretionary"
+  ],
+  [
+   6000,
+   6499,
+   "Financials"
+  ],
+  [
+   6500,
+   6599,
+   "Real Estate"
+  ],
+  [
+   6600,
+   6797,
+   "Financials"
+  ],
+  [
+   6798,
+   6798,
+   "Real Estate"
+  ],
+  [
+   6799,
+   6799,
+   "Financials"
+  ],
+  [
+   7000,
+   7299,
+   "Consumer Discretionary"
+  ],
+  [
+   7300,
+   7369,
+   "Industrials"
+  ],
+  [
+   7370,
+   7379,
+   "Information Technology"
+  ],
+  [
+   7380,
+   7499,
+   "Industrials"
+  ],
+  [
+   7500,
+   7549,
+   "Industrials"
+  ],
+  [
+   7550,
+   7799,
+   "Consumer Discretionary"
+  ],
+  [
+   7800,
+   7999,
+   "Communication Services"
+  ],
+  [
+   8000,
+   8099,
+   "Health Care"
+  ],
+  [
+   8100,
+   8730,
+   "Industrials"
+  ],
+  [
+   8731,
+   8731,
+   "Health Care"
+  ],
+  [
+   8732,
+   8999,
+   "Industrials"
+  ]
+ ],
+ "cvm": [
+  [
+   "Energia El",
+   "Utilities"
+  ],
+  [
+   "Saneamento",
+   "Utilities"
+  ],
+  [
+   "Petr[óo]leo|G[áa]s",
+   "Energy"
+  ],
+  [
+   "Extra[çc][ãa]o Mineral",
+   "Materials"
+  ],
+  [
+   "Metalurgia|Sider",
+   "Materials"
+  ],
+  [
+   "Papel",
+   "Materials"
+  ],
+  [
+   "Petroqu|Qu[íi]mic|Borracha",
+   "Materials"
+  ],
+  [
+   "Const(ru[çc][ãa]o|\\.)\\s*Civil",
+   "Consumer Discretionary"
+  ],
+  [
+   "M[áa]quinas|Ve[íi]culos|Pe[çc]as",
+   "Industrials"
+  ],
+  [
+   "Transporte|Log[íi]stica",
+   "Industrials"
+  ],
+  [
+   "Telecomunica",
+   "Communication Services"
+  ],
+  [
+   "Comunica[çc][ãa]o e Inform",
+   "Information Technology"
+  ],
+  [
+   "Com[ée]rcio",
+   "Consumer Discretionary"
+  ],
+  [
+   "Alimentos|Bebidas|Fumo|Agricultura",
+   "Consumer Staples"
+  ],
+  [
+   "T[êe]xtil|Vestu[áa]rio|Hospedagem|Turismo|Educa[çc]|Brinquedos|Lazer",
+   "Consumer Discretionary"
+  ],
+  [
+   "Servi[çc]os M[ée]dicos|Farmac",
+   "Health Care"
+  ],
+  [
+   "Bancos|Intermedia|Segurad|Arrendamento|Securitiza|Previd",
+   "Financials"
+  ],
+  [
+   "Gr[áa]ficas|Editoras",
+   "Communication Services"
+  ],
+  [
+   "Servi[çc]os Diversos|Outras Atividades Industriais",
+   "Industrials"
+  ]
+ ]
+}

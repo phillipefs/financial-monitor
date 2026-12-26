@@ -171,3 +171,32 @@ def load_cadastro() -> pd.DataFrame:
 
 
 DISTRESS_RE = re.compile(r"RECUPERA[ÇC][ÃA]O JUDICIAL|RECUPERA[ÇC][ÃA]O EXTRAJUDICIAL|FAL[ÊE]NCIA|FALIDA|LIQUIDA[ÇC][ÃA]O", re.I)
+
+
+# ------------------------------------------------------------------ v1.1: ITR third quarter (TTM at 31/12)
+def load_itr_q3(year: int, refresh: bool = False) -> Dict[str, pd.DataFrame]:
+    """ITR rows of the third-quarter filings (DT_REFER in September) and the ITR index.
+
+    At an evaluation date of 31/12 the latest quarterly filing is the Q3 ITR: TTM flows are
+    YTD(Q3, t) + FY(t-1) - YTD(Q3, t-1), with the prior-year YTD taken from the same filing.
+    """
+    cache = WORK_DIR / f"cvm_itrq3_{year}.pkl"
+    if cache.exists() and not refresh:
+        return pd.read_pickle(cache)
+    full_cache = WORK_DIR / f"cvm_itr_{year}.pkl"
+    if full_cache.exists():
+        parsed = pd.read_pickle(full_cache)
+    else:
+        parsed = _parse_statement_zip(download("itr", year), "itr", year)
+    rows = parsed["rows"]
+    if not rows.empty:
+        rows = rows[rows["DT_REFER"].astype(str).str[5:7] == "09"].copy()
+        for col in ("CNPJ_CIA", "CD_CVM", "VERSAO", "STMT", "SCOPE", "ORDEM", "DT_INI_EXERC", "DT_FIM_EXERC", "DT_REFER"):
+            rows[col] = rows[col].astype(str).astype("category")
+    out = {"rows": rows, "index": parsed["index"]}
+    pd.to_pickle(out, cache)
+    return out
+
+
+def itr_years() -> List[int]:
+    return sorted(int(re.search(r"(\d{4})", p.name).group(1)) for p in ITR_DIR.glob("itr_cia_aberta_*.zip"))
