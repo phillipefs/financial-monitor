@@ -10067,8 +10067,377 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
 CAGR_FILTER_STEPS = (0, 5, 10, 15, 20)
 
 
+# Matrix command bar: one menu per filter, then Setup Buy and the lists on the same row.
+MXC_ZONES = (("P75", "#6fa8ff", "Shallow"), ("P90", "#f1bc4b", "Deep"), ("P95", "#f06f68", "Deepest"))
+MXC_SIGNALS = (
+    ("UltraBuy", "Ultra Buy", "#35d08f", "Weekly buy, monthly confirms"),
+    ("Buy", "Buy", "#4ed7a4", "Weekly RSI in the buy zone"),
+    ("Neutral", "Neutral", "#6fa8ff", "No RSI signal"),
+    ("Sell", "Overbought", "#f06f68", "Weekly RSI above the sell line"),
+)
+MXC_MARKETS = {  # key: (short label for the menu button, color)
+    "indices": ("Indices", "#8ab5ff"), "cripto": ("Crypto", "#f59e42"), "eua": ("U.S.", "#5b8cff"),
+    "etf": ("ETFs", "#43d7e8"), "commodities": ("Commodities", "#e9b949"), "brasil": ("Brazil", "#35d08f"),
+    "moeda": ("Currencies", "#b396ff"),
+}
+MXC_ICONS = {
+    "market": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>',
+    "signal": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg>',
+    "zone": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6 6 4-4 8 8"/><path d="M15 16h6v-6"/></svg>',
+    "cagr": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l6-6 4 4 8-8"/><path d="M15 8h6v6"/></svg>',
+    "fund": '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2 6.4 20.2l1.1-6.3L2.9 9.5l6.3-.9z"/></svg>',
+}
+MXC_MENUS = (  # key, label, color, default value, menu description, width class
+    ("market", "Market", "#5ed6e8", "All markets", "Scope the matrix to one or more markets.", "w2"),
+    ("signal", "Signal", "#8ab5ff", "All signals", "Weekly and monthly RSI, including the bar in progress.", "w2"),
+    ("zone", "DD Zone", "#fc8786", "All zones", "Current drawdown vs. the asset’s full history.", ""),
+    ("cagr", "CAGR", "#56dfa9", "Any", "One minimum per set. Both sets combine when active.", "w3"),
+    ("fund", "Fundamentals", "#f1bc4b", "All ratings", "Conservative rating from filed statements (CVM, SEC, BCB).", ""),
+)
+
+
+MATRIX_COMMAND_CSS = r"""
+/* ===== Matrix command bar (RSI Opportunity Matrix filters) =====
+   The .fbtn buttons keep the legacy filter bindings; #matrix scoping resets their older styles. */
+body.fm #matrix.matrix-intro{overflow:visible;z-index:20}
+body.fm #matrix .matrix-radar-visual{overflow:hidden}
+#matrix .mxc{position:relative;z-index:2;margin-top:18px}
+#matrix .mxc .fbtn{all:unset;box-sizing:border-box;position:relative;cursor:pointer;font-family:var(--font);color:var(--rm-text);-webkit-tap-highlight-color:transparent}
+#matrix .mxc .fbtn[hidden]{display:none!important}
+#matrix .mxc :is(.fbtn,.mxc-trig,.mxc-lnk,.mxc-done,.mxc-reset,.mxc-chip button):focus-visible{outline:2px solid var(--rm-cyan);outline-offset:2px}
+#matrix .mxc-bar{position:relative;display:flex;align-items:stretch;gap:8px;padding:9px;border:1px solid var(--thin);border-radius:14px;background:linear-gradient(180deg,#0b1620,#08111a)}
+#matrix .mxc-bar .setup-set{display:contents}
+/* Menu buttons */
+#matrix .mxc-trig{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 32px 7px 8px;border-radius:10px;text-align:left;cursor:pointer;font-family:var(--font);
+  border:1px solid color-mix(in srgb,var(--mk) 34%,transparent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 13%,#0d1823),color-mix(in srgb,var(--mk) 4%,#0b141d));transition:border-color .16s,background .16s,transform .16s}
+#matrix .mxc-trig::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--mk);border-bottom:2px solid var(--mk);opacity:.85;transform:translateY(-70%) rotate(45deg);transition:transform .16s}
+#matrix .mxc-trig[aria-expanded="true"]::after{transform:translateY(-20%) rotate(225deg)}
+#matrix .mxc-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--mk);background:color-mix(in srgb,var(--mk) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mk) 30%,transparent)}
+#matrix .mxc-ic svg{width:17px;height:17px}
+#matrix .mxc-tx{display:grid;gap:1px;min-width:0}
+#matrix .mxc-tx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 .68rem var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--mk)}
+#matrix .mxc-val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.86rem;font-weight:700;color:#d3dde6}
+#matrix .mxc-badge{position:absolute;top:-7px;right:-6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;display:grid;place-items:center;font:800 .68rem var(--mono);color:#061016;background:var(--mk);box-shadow:0 0 12px color-mix(in srgb,var(--mk) 60%,transparent)}
+#matrix .mxc-badge[hidden]{display:none}
+#matrix .mxc-trig:hover{border-color:color-mix(in srgb,var(--mk) 65%,transparent);transform:translateY(-1px)}
+#matrix .mxc-trig:is(.is-set,[aria-expanded="true"]){border-color:var(--mk);background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 24%,#0d1823),color-mix(in srgb,var(--mk) 8%,#0b141d));box-shadow:0 0 0 1px color-mix(in srgb,var(--mk) 25%,transparent),0 8px 24px color-mix(in srgb,var(--mk) 12%,transparent)}
+#matrix .mxc-trig.is-set .mxc-val{color:#fff}
+/* Setup Buy, Favorites, Hold */
+#matrix .mxc .mxc-tog{flex:none;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border-radius:10px;white-space:nowrap;font-size:.86rem;font-weight:750;transition:border-color .16s,background .16s,transform .16s;
+  color:color-mix(in srgb,var(--c) 75%,#fff);border:1px solid color-mix(in srgb,var(--c) 38%,transparent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,#0d1823),color-mix(in srgb,var(--c) 4%,#0b141d))}
+#matrix .mxc .mxc-tog .fc{font:800 .74rem var(--mono);padding:2px 7px;border-radius:6px;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+#matrix .mxc .mxc-ck{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);font-size:.7rem;font-weight:900;line-height:1}
+#matrix .mxc .mxc-star{color:var(--c)}
+#matrix .mxc .mxc-tog:hover{border-color:color-mix(in srgb,var(--c) 70%,transparent);transform:translateY(-1px)}
+#matrix .mxc .mxc-tog.active{color:#061016;border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 92%,#fff),var(--c));box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent),0 8px 26px color-mix(in srgb,var(--c) 30%,transparent)}
+#matrix .mxc .mxc-tog.active .fc{color:#061016;background:rgba(6,16,22,.16)}
+#matrix .mxc .mxc-tog.active .mxc-ck{background:#061016;border-color:#061016;color:var(--c)}
+#matrix .mxc .mxc-tog.active .mxc-ck::before{content:"✓"}
+#matrix .mxc .mxc-tog.active .mxc-star{color:#061016}
+/* Menus */
+#matrix .mxc-pop{position:absolute;z-index:30;top:calc(100% + 10px);left:0;width:400px;max-width:calc(100vw - 32px);border-radius:14px;overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--mk) 35%,transparent);background:#0c1620;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.4)}
+#matrix .mxc-pop[hidden]{display:none}
+#matrix .mxc-pop.w2{width:520px}
+#matrix .mxc-pop.w3{width:600px}
+#matrix .mxc-ph{display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(120deg,color-mix(in srgb,var(--mk) 18%,#0c1620),#0c1620 75%);border-bottom:1px solid color-mix(in srgb,var(--mk) 20%,transparent)}
+#matrix .mxc-ph h3{margin:0;font:800 .82rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mk)}
+#matrix .mxc-ph p{margin:2px 0 0;font-size:.78rem;line-height:1.4;color:#8d9fb0}
+#matrix .mxc-sel{margin-left:auto;font:700 .72rem var(--mono);color:var(--mk);white-space:nowrap}
+#matrix .mxc-pb{padding:14px 16px}
+#matrix .mxc-pf{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid var(--thin);background:#0a131c}
+#matrix .mxc-lnk{border:0;background:none;cursor:pointer;font:700 .76rem var(--mono);color:var(--rm-dim)}
+#matrix .mxc-lnk:hover{color:var(--rm-text)}
+#matrix .mxc-done{border:0;border-radius:8px;padding:7px 16px;cursor:pointer;font:800 .8rem var(--font);color:#061016;background:var(--mk)}
+#matrix .mxc-done:hover{filter:brightness(1.1)}
+#matrix .mxc .fbtn .fc{margin:0;opacity:1}
+#matrix .mxc .mxc-bar>.mxc-pop .fbtn.active::before{content:"✓";position:absolute;top:10px;right:12px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:.7rem;font-weight:900;color:#061016;background:var(--c)}
+#matrix .mxc .mxc-bar>.mxc-pop .mxc-rung.active::before{content:none}
+#matrix .mxc .mxc-bar>.mxc-pop .mxc-mk.active::before{top:-7px;right:-7px}
+#matrix .mxc .mxc-bar>.mxc-pop .mxc-mk-all.active::before{content:none}
+#matrix .mxc .mxc-bar>.mxc-pop :is(.mxc-zone,.mxc-fund).active::before{top:50%;transform:translateY(-50%)}
+#matrix .mxc-bar :is(.mxc-zone,.mxc-fund) .fc{font-variant-numeric:tabular-nums}
+/* Market tiles */
+#matrix .mxc-mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#matrix .mxc .mxc-mk{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 9px;padding:10px 12px;border-radius:10px;border:1px solid var(--thin);background:#0f1b26;transition:border-color .14s,background .14s}
+#matrix .mxc .mxc-mk-all{grid-column:1/-1}
+#matrix .mxc-dot{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+#matrix .mxc-mk .mxc-nm{font-size:.86rem;font-weight:700;color:#dbe4ec}
+#matrix .mxc .mxc-mk .fc{font:800 .95rem var(--mono);color:var(--c)}
+#matrix .mxc-pop .mxc-mk .mxc-meter{grid-column:1/-1;height:4px}
+#matrix .mxc .mxc-mk:hover{border-color:color-mix(in srgb,var(--c) 50%,transparent)}
+#matrix .mxc .mxc-mk.active{border-color:var(--c);background:color-mix(in srgb,var(--c) 13%,#0f1b26)}
+/* Proportion bars */
+#matrix .mxc-pop .mxc-meter{display:block;height:8px;border-radius:4px;background:#182633;overflow:hidden;padding:0;border:0}
+#matrix .mxc-pop .mxc-meter i{display:block;height:100%;border-radius:inherit;background:var(--c);opacity:.8}
+/* Signal tiles */
+#matrix .mxc-sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#matrix .mxc .mxc-sig{display:grid;gap:3px;padding:12px 14px;border-radius:11px;border:1px solid color-mix(in srgb,var(--c) 28%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 10%,#0f1b26),#0f1b26 70%);transition:border-color .14s,background .14s}
+#matrix .mxc-sig .mxc-nm{font-size:.88rem;font-weight:800;color:var(--c)}
+#matrix .mxc .mxc-sig .fc{font:800 1.6rem var(--mono);line-height:1.05;color:var(--c)}
+#matrix .mxc-sig small{font-size:.74rem;line-height:1.35;color:#8193a5}
+#matrix .mxc .mxc-sig:hover{border-color:color-mix(in srgb,var(--c) 60%,transparent)}
+#matrix .mxc .mxc-sig.active{border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 24%,#0f1b26),color-mix(in srgb,var(--c) 6%,#0f1b26));box-shadow:0 0 22px color-mix(in srgb,var(--c) 16%,transparent)}
+/* DD Zone */
+#matrix .mxc-scale{position:relative;height:8px;border-radius:4px;margin:4px 4px 26px;background:linear-gradient(90deg,#1d2a36 0 40%,#6fa8ff 55%,#f1bc4b 78%,#f06f68)}
+#matrix .mxc-scale span{position:absolute;top:12px;transform:translateX(-50%);font:800 .68rem var(--mono);color:var(--c)}
+#matrix .mxc-scale span::before{content:"";position:absolute;left:50%;top:-14px;width:2px;height:10px;background:var(--c);transform:translateX(-50%)}
+#matrix .mxc-scale em{position:absolute;top:12px;left:0;font:600 .68rem var(--mono);font-style:normal;color:var(--rm-dim)}
+#matrix .mxc-zlist{display:grid;gap:8px}
+#matrix .mxc .mxc-zone{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:11px 40px 11px 12px;border-radius:11px;border:1px solid color-mix(in srgb,var(--c) 28%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 9%,#0f1b26),#0f1b26 70%);transition:border-color .14s,background .14s}
+#matrix .mxc-gauge{display:flex;align-items:flex-end;gap:3px;height:24px}
+#matrix .mxc-gauge i{width:7px;border-radius:2px;background:#22313f}
+#matrix .mxc-gauge i:nth-child(1){height:40%}
+#matrix .mxc-gauge i:nth-child(2){height:70%}
+#matrix .mxc-gauge i:nth-child(3){height:100%}
+#matrix .mxc-gauge i.f{background:var(--c);box-shadow:0 0 6px color-mix(in srgb,var(--c) 60%,transparent)}
+#matrix .mxc-zone strong{font:800 .95rem var(--mono);color:var(--c)}
+#matrix .mxc-zone strong small{display:block;font:500 .74rem var(--font);color:#8193a5}
+#matrix .mxc .mxc-zone .fc{font:800 1.2rem var(--mono);color:var(--c)}
+#matrix .mxc .mxc-zone:hover{border-color:color-mix(in srgb,var(--c) 60%,transparent)}
+#matrix .mxc .mxc-zone.active{border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 22%,#0f1b26),color-mix(in srgb,var(--c) 6%,#0f1b26))}
+#matrix .mxc-note{margin:10px 2px 0;font-size:.74rem;color:var(--rm-dim)}
+/* CAGR ladders */
+#matrix .mxc-lads{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#matrix .mxc .mxc-lad{display:block;margin:0;padding:0;border:0;background:none}
+#matrix .mxc-lad h4{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font:800 .74rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#bff5dc}
+#matrix .mxc-lad h4 small{font:500 .72rem var(--font);letter-spacing:0;text-transform:none;color:var(--rm-dim)}
+#matrix .mxc .mxc-rung{--c:#35d08f;display:grid;grid-template-columns:18px 54px 1fr 36px;align-items:center;gap:9px;width:100%;padding:6px 8px;margin-bottom:3px;border-radius:8px;border:1px solid transparent;transition:background .12s}
+#matrix .mxc-rd{width:15px;height:15px;border-radius:50%;border:1.5px solid #3b5a50;box-sizing:border-box}
+#matrix .mxc-lb{font:800 .8rem var(--mono);color:#7fe3b6}
+#matrix .mxc-pop .mxc-rung .mxc-meter{background:#14231d}
+#matrix .mxc-pop .mxc-rung .mxc-meter i{opacity:1;background:linear-gradient(90deg,#1f8a5e,#35d08f)}
+#matrix .mxc .mxc-rung .fc{font:800 .78rem var(--mono);color:#35d08f;text-align:right}
+#matrix .mxc .mxc-rung:hover{background:rgba(53,208,143,.06)}
+#matrix .mxc .mxc-rung.active{border-color:#35d08f;background:rgba(53,208,143,.13)}
+#matrix .mxc .mxc-rung.active .mxc-rd{border-color:#35d08f;background:#35d08f;box-shadow:inset 0 0 0 3px #0c1620}
+#matrix .mxc .mxc-rung.active :is(.mxc-lb,.fc){color:#8ff0c3}
+#matrix .mxc .mxc-rung.is-below :is(.mxc-lb,.fc){color:#4d6a5e}
+#matrix .mxc-pop .mxc-rung.is-below .mxc-meter i{background:#24392f}
+/* Fundamentals */
+#matrix .mxc-flist{display:grid;gap:6px}
+#matrix .mxc .mxc-fund{--c:#f1bc4b;display:grid;grid-template-columns:96px 1fr 40px;align-items:center;gap:12px;padding:9px 40px 9px 12px;border-radius:10px;border:1px solid rgba(241,188,75,.18);background:linear-gradient(160deg,rgba(241,188,75,.06),#0f1b26 70%);transition:border-color .14s,background .14s}
+#matrix .mxc-stars{font-size:1rem;letter-spacing:2px;color:#f1bc4b;text-shadow:0 0 8px rgba(241,188,75,.35)}
+#matrix .mxc-stars u{text-decoration:none;color:#2a3744;text-shadow:none}
+#matrix .mxc-pop .mxc-fund .mxc-meter{background:#221d10}
+#matrix .mxc-pop .mxc-fund .mxc-meter i{opacity:1;background:linear-gradient(90deg,#a87b22,#f1bc4b)}
+#matrix .mxc .mxc-fund .fc{font:800 1rem var(--mono);color:#f1bc4b;text-align:right}
+#matrix .mxc .mxc-fund.is-na{--c:#9cabb9;border-color:rgba(156,171,185,.18);background:#0f1b26}
+#matrix .mxc-fund.is-na .mxc-stars{font:800 .82rem var(--mono);letter-spacing:.04em;color:#9cabb9;text-shadow:none}
+#matrix .mxc-pop .mxc-fund.is-na .mxc-meter i{background:#4a5967}
+#matrix .mxc .mxc-fund.is-na .fc{color:#9cabb9}
+#matrix .mxc .mxc-fund:hover{border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+#matrix .mxc .mxc-fund.active{border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 18%,#0f1b26),color-mix(in srgb,var(--c) 5%,#0f1b26))}
+/* Readout: sentence, chips, Clear filters */
+#matrix .mxc-read{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-top:12px;font-size:.88rem;color:var(--rm-muted)}
+#matrix .mxc-sent b{font-family:var(--mono);color:var(--rm-text)}
+#matrix .mxc-sent em{font-style:normal;font-weight:700;color:var(--cc)}
+#matrix .mxc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+#matrix .mxc-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;border-radius:999px;font-size:.76rem;font-weight:650;color:#eef6fa;border:1px solid color-mix(in srgb,var(--cc) 45%,transparent);background:color-mix(in srgb,var(--cc) 11%,transparent)}
+#matrix .mxc-chip i{font-style:normal;font:700 .68rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--cc)}
+#matrix .mxc-chip button{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:50%;cursor:pointer;background:rgba(255,255,255,.08);color:#dff;font-size:.85rem;line-height:1}
+#matrix .mxc-chip button:hover{background:rgba(240,111,104,.35)}
+#matrix .mxc-reset{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid rgba(148,163,184,.2);border-radius:999px;cursor:pointer;background:rgba(255,255,255,.025);color:#a4b4c3;font:750 .76rem var(--font);transition:color .18s,border-color .18s,background .18s}
+#matrix .mxc-reset:hover{color:#fff;border-color:rgba(67,215,232,.45);background:rgba(67,215,232,.08)}
+#matrix .mxc-chips:empty+.mxc-reset{margin-left:auto}
+#matrix .mxc-scrim{display:none}
+@media(max-width:1700px){
+  #matrix .mxc-trig .mxc-ic{display:none}
+  #matrix .mxc-trig{padding-left:12px}
+  #matrix .mxc .mxc-tog{padding:0 10px;gap:6px}
+  #matrix .mxc .mxc-tog .mxc-ck{display:none}
+}
+@media(max-width:1180px) and (min-width:761px){
+  #matrix .mxc-bar{flex-wrap:wrap}
+  #matrix .mxc-trig{flex:1 1 calc(20% - 8px)}
+  #matrix .mxc .mxc-tog{flex:1 1 calc(25% - 8px);justify-content:center;min-height:44px}
+}
+@media(max-width:760px){
+  #matrix .mxc-bar{flex-wrap:wrap}
+  #matrix .mxc-trig{flex:1 1 calc(50% - 8px)}
+  #matrix .mxc .mxc-tog{flex:1 1 calc(50% - 8px);justify-content:center;min-height:46px}
+  #matrix .mxc-pop,#matrix .mxc-pop.w2,#matrix .mxc-pop.w3{position:fixed;left:0!important;right:0;bottom:0;top:auto;width:100%;max-width:none;max-height:80vh;overflow:auto;border-radius:18px 18px 0 0}
+  #matrix .mxc-lads{grid-template-columns:1fr}
+  #matrix .mxc-scrim:not([hidden]){display:block;position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.55)}
+  #matrix .mxc-chips{margin-left:0}
+  /* The mobile dock sits in the topbar's stacking context: hide it while a menu sheet is open. */
+  body.fm.mxc-open .fm-dock .v2nav{visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){#matrix .mxc *{transition:none!important}}
+"""
+
+MATRIX_COMMAND_SCRIPT = r"""
+(function(){
+  "use strict";
+  // Menus, button labels and the readout of the matrix command bar. The filter state
+  // itself lives in RESEARCH_V2_SCRIPT; this script only clicks its buttons and reads them.
+  const root = document.querySelector('#matrix .mxc');
+  if(!root) return;
+  const bar = root.querySelector('.mxc-bar');
+  const scrim = root.querySelector('.mxc-scrim');
+  const sentence = document.getElementById('mxcSentence');
+  const chipsBox = document.getElementById('mxcChips');
+  const countEl = document.getElementById('mxFilterCount');
+  const search = document.getElementById('globalSearch');
+  const total = document.querySelectorAll('.asset-row').length;
+  const COLOR = {market:'#5ed6e8', signal:'#8ab5ff', zone:'#fc8786', cagr:'#56dfa9', fund:'#f1bc4b',
+    setup:'#35d08f', fav:'#f1bc4b', hold:'#48c8dc', sector:'#43d7e8', search:'#9cabb9'};
+  const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"]';
+  let open = null;
+  let chipActions = [];
+  const trig = k => bar.querySelector('.mxc-trig[data-pop="' + k + '"]');
+  const panel = k => bar.querySelector('.mxc-pop[data-pop-panel="' + k + '"]');
+  const mobile = () => window.matchMedia('(max-width:760px)').matches;
+
+  function place() {
+    if(!open) return;
+    const p = panel(open), t = trig(open);
+    p.style.left = mobile() ? '' : Math.max(0, Math.min(t.offsetLeft, bar.clientWidth - p.offsetWidth)) + 'px';
+  }
+  function setOpen(key, focusBack) {
+    const prev = open;
+    if(prev) { panel(prev).hidden = true; trig(prev).setAttribute('aria-expanded', 'false'); }
+    open = key;
+    scrim.hidden = !key;
+    document.body.classList.toggle('mxc-open', !!key);
+    if(key) {
+      panel(key).hidden = false;
+      trig(key).setAttribute('aria-expanded', 'true');
+      place();
+      const first = panel(key).querySelector('.mxc-pb .fbtn:not([hidden])');
+      if(first) first.focus({preventScroll: true});
+    } else if(prev && focusBack) {
+      trig(prev).focus({preventScroll: true});
+    }
+  }
+  bar.addEventListener('click', e => {
+    const t = e.target.closest('.mxc-trig');
+    if(t) { setOpen(open === t.dataset.pop ? null : t.dataset.pop); return; }
+    const reset = e.target.closest('[data-pop-reset]');
+    if(reset) { reset.closest('.mxc-pop').querySelectorAll(ALL).forEach(b => b.click()); return; }
+    if(e.target.closest('[data-pop-close]')) setOpen(null, true);
+  });
+  scrim.addEventListener('click', () => setOpen(null, false));
+  document.addEventListener('click', e => {
+    if(!open) return;
+    const path = e.composedPath();
+    if(path.includes(panel(open)) || path.includes(trig(open))) return;
+    setOpen(null, false);
+  });
+  // Capture phase: Escape closes the menu without also clearing the search box.
+  window.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(null, true); }
+  }, true);
+  window.addEventListener('resize', place);
+
+  const picked = attr => [...bar.querySelectorAll('.fbtn[' + attr + '].active')].filter(b => b.getAttribute(attr) !== 'all');
+  const fullName = b => (b.querySelector('.mxc-nm') || b).textContent.trim();
+  function setTrigger(key, value, n) {
+    const t = trig(key), v = t.querySelector('.mxc-val'), badge = t.querySelector('.mxc-badge');
+    v.textContent = value || v.dataset.default;
+    t.classList.toggle('is-set', n > 0);
+    badge.hidden = !n;
+    badge.textContent = n || '';
+    panel(key).querySelector('.mxc-sel').textContent = n ? (key === 'cagr' ? value : n + ' selected') : 'All';
+  }
+  function chip(parts, key, label, text, remove) {
+    parts.push({key, label, text, remove});
+  }
+  function refresh() {
+    bar.querySelectorAll('.mxc-pop .fbtn, .setup-set .fbtn').forEach(b => b.setAttribute('aria-pressed', String(b.classList.contains('active'))));
+    const many = list => list.length <= 2 ? list.join(', ') : list.length + ' selected';
+    const markets = picked('data-market'), signals = picked('data-filter'), zones = picked('data-ddzone'), funds = picked('data-fund');
+    const hist = picked('data-cagr')[0], ten = picked('data-cagr10')[0];
+    setTrigger('market', many(markets.map(b => b.dataset.label)), markets.length);
+    setTrigger('signal', many(signals.map(b => b.dataset.label)), signals.length);
+    setTrigger('zone', many(zones.map(b => b.dataset.label)), zones.length);
+    setTrigger('fund', many(funds.map(b => b.dataset.label)), funds.length);
+    const cagr = [hist ? 'Hist > ' + hist.dataset.cagr + '%' : '', ten ? '10Y > ' + ten.dataset.cagr10 + '%' : ''].filter(Boolean);
+    setTrigger('cagr', cagr.join(' · '), cagr.length);
+    bar.querySelectorAll('.mxc-lad').forEach(lad => {
+      const on = lad.querySelector('.mxc-rung.active');
+      const min = on ? parseFloat(on.dataset.cagr ?? on.dataset.cagr10) : null;
+      lad.querySelectorAll('.mxc-rung').forEach(r => r.classList.toggle('is-below', min !== null && parseFloat(r.dataset.cagr ?? r.dataset.cagr10) < min));
+    });
+
+    const parts = [];
+    const clickAll = sel => () => bar.querySelector(sel).click();
+    const setups = [...bar.querySelectorAll('.fbtn[data-setup].active')];
+    if(setups.length) {
+      setups.forEach(b => chip(parts, 'setup', 'Setup Buy', b.dataset.label, () => b.click()));
+    } else {
+      if(markets.length) chip(parts, 'market', 'Market', markets.map(fullName).join(' or '), clickAll('.fbtn[data-market="all"]'));
+      if(signals.length) chip(parts, 'signal', 'Signal', signals.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-filter="all"]'));
+      if(zones.length) chip(parts, 'zone', 'DD Zone', zones.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-ddzone="all"]'));
+      if(hist) chip(parts, 'cagr', 'CAGR Hist', '> ' + hist.dataset.cagr + '%', clickAll('.fbtn[data-cagr="all"]'));
+      if(ten) chip(parts, 'cagr', 'CAGR 10Y', '> ' + ten.dataset.cagr10 + '%', clickAll('.fbtn[data-cagr10="all"]'));
+      if(funds.length) chip(parts, 'fund', 'Fundamentals', funds.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-fund="all"]'));
+    }
+    const fav = document.getElementById('favoritesOnly'), hold = document.getElementById('holdOnly');
+    if(fav.classList.contains('active')) chip(parts, 'fav', 'List', '★ Favorites', () => fav.click());
+    if(hold.classList.contains('active')) chip(parts, 'hold', 'List', 'Hold', () => hold.click());
+    const sectors = [...document.querySelectorAll('.radar-sector-chip.active')].filter(c => c.dataset.sectorCard !== 'all');
+    if(sectors.length) {
+      const allCard = document.querySelector('.radar-sector-chip[data-sector-card="all"]');
+      chip(parts, 'sector', 'Sector', sectors.map(c => c.title).join(' or '), () => allCard && allCard.click());
+    }
+    const query = search ? search.value.trim() : '';
+    if(query) chip(parts, 'search', 'Search', '“' + query + '”', () => { search.value = ''; search.dispatchEvent(new Event('input', {bubbles: true})); });
+
+    const shown = parseInt(countEl.textContent, 10);
+    const n = Number.isFinite(shown) ? shown : total;
+    sentence.replaceChildren();
+    const b = document.createElement('b');
+    if(!parts.length) {
+      b.textContent = total;
+      sentence.append('Showing all ', b, ' assets. Open a menu or start from Setup Buy.');
+    } else {
+      b.textContent = n;
+      sentence.append('Showing ', b, ' of ' + total + ' assets — ');
+      parts.forEach((p, i) => {
+        const em = document.createElement('em');
+        em.style.setProperty('--cc', COLOR[p.key]);
+        em.textContent = p.key === 'setup' ? p.text + ' preset' : (p.label === 'List' ? p.text : p.label + ' ' + p.text);
+        sentence.append(em, i < parts.length - 1 ? ', ' : '.');
+      });
+    }
+    chipActions = parts.map(p => p.remove);
+    chipsBox.replaceChildren(...parts.map((p, i) => {
+      const el = document.createElement('span');
+      el.className = 'mxc-chip';
+      el.style.setProperty('--cc', COLOR[p.key]);
+      const tag = document.createElement('i');
+      tag.textContent = p.label;
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.dataset.chip = i;
+      x.setAttribute('aria-label', 'Remove ' + p.label + ' filter');
+      x.textContent = '×';
+      el.append(tag, p.text, x);
+      return el;
+    }));
+  }
+  chipsBox.addEventListener('click', e => {
+    const x = e.target.closest('button[data-chip]');
+    if(x && chipActions[+x.dataset.chip]) chipActions[+x.dataset.chip]();
+  });
+  // Every filter change ends in RESEARCH_V2_SCRIPT rewriting the result count.
+  new MutationObserver(refresh).observe(countEl, {childList: true, characterData: true, subtree: true});
+  refresh();
+})();
+"""
+
+
+def _mxc_bar(count: int, total: int) -> str:
+    """Proportion bar of a menu option (count over the rendered rows)."""
+    width = 100 * count / total if total else 0
+    return f'<span class="mxc-meter" aria-hidden="true"><i style="width:{width:.1f}%"></i></span>'
+
+
 def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """DD Zone filter row: multi-select of the drawdown zones shown in the Zone column.
+    """DD Zone menu: multi-select of the drawdown zones shown in the Zone column.
 
     Zones are exclusive (each asset sits in its deepest one), so picking P90 alone
     hides P95 assets; pick several to widen the view. Counted over the rendered rows."""
@@ -10078,13 +10447,49 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
         label = _dd_zone(entry["st"])[0] if entry else ""
         if label:
             counts[label] += 1
-    buttons = f'<button class="fbtn active" data-ddzone="all">All <span class="fc">{len(df)}</span></button>'
-    for label in ("P75", "P90", "P95"):
+    buttons = f'<button class="fbtn active" type="button" data-ddzone="all" hidden>All <span class="fc">{len(df)}</span></button>'
+    for i, (label, color, depth) in enumerate(MXC_ZONES):
+        gauge = "".join(f'<i class="{"f" if j <= i else ""}"></i>' for j in range(3))
         buttons += (
-            f'<button class="fbtn" data-ddzone="{label.lower()}" title="Historical drawdown zone {label}">'
-            f'{label} <span class="fc">{counts[label]}</span></button>'
+            f'<button class="fbtn mxc-zone" type="button" data-ddzone="{label.lower()}" data-label="{label}" '
+            f'style="--c:{color}" title="Historical drawdown zone {label}">'
+            f'<span class="mxc-gauge" aria-hidden="true">{gauge}</span><strong>{label}<small>{depth}</small></strong>'
+            f'<span class="fc">{counts[label]}</span></button>'
         )
-    return f'<div class="filter-group zone-filter"><label>DD Zone</label>{buttons}</div>'
+    scale = ('<div class="mxc-scale" aria-hidden="true"><em>shallow</em>'
+             + "".join(f'<span style="left:{left}%;--c:{color}">{label}</span>'
+                       for (label, color, _), left in zip(MXC_ZONES, (55, 78, 94))) + '</div>')
+    return (f'{scale}<div class="mxc-zlist">{buttons}</div>'
+            '<p class="mxc-note">Zones are exclusive: each asset sits in its deepest one. Pick several to widen.</p>')
+
+
+def _build_signal_filter(counts: dict, total: int) -> str:
+    """Signal menu: multi-select of the RSI signals."""
+    buttons = f'<button class="fbtn active" type="button" data-filter="all" hidden>All <span class="fc">{total}</span></button>'
+    for key, label, color, desc in MXC_SIGNALS:
+        buttons += (f'<button class="fbtn mxc-sig" type="button" data-filter="{key}" data-label="{label}" style="--c:{color}">'
+                    f'<span class="mxc-nm">{label}</span><span class="fc">{counts.get(key, 0)}</span>'
+                    f'<small>{desc}</small></button>')
+    return f'<div class="mxc-sgrid">{buttons}</div>'
+
+
+def _build_market_filter(df: pd.DataFrame) -> str:
+    """Market menu: one tile per rendered market, plus All markets."""
+    total = len(df)
+    tiles = (f'<button class="fbtn mxc-mk mxc-mk-all active" type="button" data-market="all" style="--c:#5ed6e8">'
+             f'<i class="mxc-dot" aria-hidden="true"></i><span class="mxc-nm">All markets</span>'
+             f'<span class="fc">{total}</span>{_mxc_bar(total, total)}</button>')
+    for grupo in GROUP_ORDER:
+        cnt = int((df["Setor"] == grupo).sum())
+        if not cnt:
+            continue
+        key = grupo.lower()
+        short, color = MXC_MARKETS.get(key, (GROUP_TITLES.get(grupo, grupo), "#5ed6e8"))
+        tiles += (f'<button class="fbtn mxc-mk" type="button" data-market="{key}" data-label="{escape(short, quote=True)}" '
+                  f'style="--c:{color}"><i class="mxc-dot" aria-hidden="true"></i>'
+                  f'<span class="mxc-nm">{escape(GROUP_TITLES.get(grupo, grupo))}</span>'
+                  f'<span class="fc">{cnt}</span>{_mxc_bar(cnt, total)}</button>')
+    return f'<div class="mxc-mgrid">{tiles}</div>'
 
 
 SETUP_BUY = (("eua", "EUA", "Buy US"), ("brasil", "Brasil", "Buy BR"))
@@ -10121,7 +10526,7 @@ def _buy_priority(market_key: str, entry: dict | None, weekly_rsi: float) -> int
 
 
 def _build_setup_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """Setup Buy set (Buy US, Buy BR), shown inline on the Signal filter row: one preset per market.
+    """Setup Buy set (Buy US, Buy BR), buttons on the matrix command bar: one preset per market.
 
     A preset clears the other filters, then applies the market, DD Zone P90 + P95 and
     CAGR Hist > 10%. It ranks the market's table by CAGR 10Y (highest first), then CAGR 5Y
@@ -10132,33 +10537,37 @@ def _build_setup_filter(df: pd.DataFrame, dd_data: dict) -> str:
              f"then 5Y CAGR, then lowest weekly RSI.")
     for key, setor, label in SETUP_BUY:
         count = sum(bool(_setup_zone(dd_data.get(str(t)))) for t in df.loc[df["Setor"] == setor, "Ticker"])
-        buttons += (f'<button class="fbtn" data-setup="{key}" title="{escape(title, quote=True)}">'
-                    f'{label} <span class="fc">{count}</span></button>')
-    return f'<div class="setup-set"><span class="setup-set-tag">Setup Buy</span>{buttons}</div>'
+        buttons += (f'<button class="fbtn mxc-tog" type="button" data-setup="{key}" data-label="{label}" '
+                    f'style="--c:#35d08f" title="{escape(title, quote=True)}">'
+                    f'<span class="mxc-ck" aria-hidden="true"></span>{label}<span class="fc">{count}</span></button>')
+    return f'<div class="setup-set">{buttons}</div>'
 
 
 def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """CAGR filter row: two sets on one line, CAGR Hist (whole history) and CAGR 10Y.
+    """CAGR menu: two ladders, CAGR Hist (whole history) and CAGR 10Y.
 
     Each set is a single-choice minimum (nested, so picking one replaces the
     other); the two sets combine, so both minimums must hold. Counted over the
     rendered rows with the same rounded values the table shows."""
     entries = [dd_data[str(t)]["st"] for t in df["Ticker"] if str(t) in dd_data]
     sets = (
-        ("hist", "Hist", "cagr", [float(st["cagr"]) for st in entries], "Historical CAGR"),
-        ("10", "10Y", "cagr10", [float(st["c10"]) for st in entries if st.get("c10") is not None], "10Y CAGR"),
+        ("hist", "CAGR Hist", "full history", "cagr", [float(st["cagr"]) for st in entries], "Historical CAGR"),
+        ("10", "CAGR 10Y", "last 10 years", "cagr10",
+         [float(st["c10"]) for st in entries if st.get("c10") is not None], "10Y CAGR"),
     )
     html_sets = ""
-    for key, tag, attr, values, what in sets:
-        buttons = f'<button class="fbtn active" data-{attr}="all">All <span class="fc">{len(df)}</span></button>'
+    for key, tag, sub, attr, values, what in sets:
+        buttons = f'<button class="fbtn active" type="button" data-{attr}="all" hidden>All <span class="fc">{len(df)}</span></button>'
         for step in CAGR_FILTER_STEPS:
             count = sum(v > step for v in values)
             buttons += (
-                f'<button class="fbtn" data-{attr}="{step}" title="{what} above {step}%">'
-                f'&gt; {step}% <span class="fc">{count}</span></button>'
+                f'<button class="fbtn mxc-rung" type="button" data-{attr}="{step}" title="{what} above {step}%">'
+                f'<span class="mxc-rd" aria-hidden="true"></span><span class="mxc-lb">&gt; {step}%</span>'
+                f'{_mxc_bar(count, len(df))}<span class="fc">{count}</span></button>'
             )
-        html_sets += f'<div class="cagr-set" data-cagr-set="{key}"><span class="cagr-set-tag">{tag}</span>{buttons}</div>'
-    return f'<div class="filter-group cagr-filter"><label>CAGR</label><div class="cagr-sets">{html_sets}</div></div>'
+        html_sets += (f'<div class="mxc-lad cagr-set" data-cagr-set="{key}"><h4>{tag}<small>{sub}</small></h4>'
+                      f'{buttons}</div>')
+    return f'<div class="mxc-lads">{html_sets}</div>'
 
 
 # ==============================================================
@@ -10251,19 +10660,72 @@ def _fund_cell(ticker: str, rec: dict | None) -> tuple[str, str, str]:
 
 
 def _build_fund_filter(df: pd.DataFrame, fund: dict) -> str:
-    """Fundamentals filter row: multi-select of the conservative rating (what the column shows), plus N/A."""
+    """Fundamentals menu: multi-select of the conservative rating (what the column shows), plus N/A."""
     by = fund.get("by_ticker") or {}
     counts = {k: 0 for k, _ in FUND_FILTERS}
     for t in df["Ticker"]:
         value = _fund_cell(str(t), by.get(str(t)))[1]
         if value in counts:
             counts[value] += 1
-    buttons = f'<button class="fbtn active" data-fund="all">All <span class="fc">{len(df)}</span></button>'
+    top = max(counts.values()) or 1
+    buttons = f'<button class="fbtn active" type="button" data-fund="all" hidden>All <span class="fc">{len(df)}</span></button>'
     for value, label in FUND_FILTERS:
         what = "not rated (insufficient information)" if value == "na" else f"a conservative Fundamentals rating of {label}"
-        buttons += (f'<button class="fbtn" data-fund="{value}" title="Companies with {what}">'
-                    f'{label} <span class="fc">{counts[value]}</span></button>')
-    return f'<div class="filter-group fund-filter"><label>Fundamentals</label>{buttons}</div>'
+        stars = "N/A" if value == "na" else "★" * int(value) + f'<u>{"★" * (5 - int(value))}</u>'
+        aria = "Not rated" if value == "na" else f"{value} of 5 stars"
+        buttons += (f'<button class="fbtn mxc-fund{" is-na" if value == "na" else ""}" type="button" data-fund="{value}" '
+                    f'data-label="{label}" aria-label="{aria}, {counts[value]} assets" title="Companies with {what}">'
+                    f'<span class="mxc-stars" aria-hidden="true">{stars}</span>'
+                    f'<span class="mxc-meter" aria-hidden="true"><i style="width:{100 * counts[value] / top:.1f}%"></i></span>'
+                    f'<span class="fc">{counts[value]}</span></button>')
+    return f'<div class="mxc-flist">{buttons}</div>'
+
+
+def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hold_count: int, total: int) -> str:
+    """Matrix command bar: five menus, then Setup Buy, Favorites and Hold on one row.
+
+    The menus hold the same .fbtn buttons and data attributes RESEARCH_V2_SCRIPT binds,
+    so the filter state, Setup Buy and Clear filters keep their behavior. The readout
+    under the bar (sentence and chips) is filled by MATRIX_COMMAND_SCRIPT."""
+    triggers = pops = ""
+    for key, label, color, default, desc, width in MXC_MENUS:
+        icon = f'<span class="mxc-ic" aria-hidden="true">{MXC_ICONS[key]}</span>'
+        triggers += (
+            f'<button type="button" class="mxc-trig" data-pop="{key}" style="--mk:{color}" aria-haspopup="dialog" '
+            f'aria-expanded="false" aria-controls="mxcPop-{key}">{icon}'
+            f'<span class="mxc-tx"><small>{label}</small><span class="mxc-val" data-default="{default}">{default}</span></span>'
+            f'<b class="mxc-badge" hidden></b></button>'
+        )
+        group = {"market": "market-filter", "signal": "signal-filter", "zone": "zone-filter",
+                 "cagr": "cagr-filter", "fund": "fund-filter"}[key]
+        pops += (
+            f'<div class="mxc-pop {group} {width}" id="mxcPop-{key}" data-pop-panel="{key}" style="--mk:{color}" '
+            f'role="dialog" aria-label="{label} filter" hidden>'
+            f'<div class="mxc-ph">{icon}<div><h3>{label}</h3><p>{desc}</p></div><span class="mxc-sel"></span></div>'
+            f'<div class="mxc-pb">{menus[key]}</div>'
+            f'<div class="mxc-pf"><button type="button" class="mxc-lnk" data-pop-reset>Reset</button>'
+            f'<button type="button" class="mxc-done" data-pop-close>Done</button></div></div>'
+        )
+    return f'''<div class="mxc">
+      <div class="mxc-bar">
+        {triggers}
+        {setup_html}
+        <button type="button" class="fbtn mxc-tog" id="favoritesOnly" data-label="★ Favorites" style="--c:#f1bc4b" aria-pressed="false" title="Show only favorites matching the active filters">
+          <span class="mxc-star" aria-hidden="true">★</span>Favorites<span class="fc">{favorite_count}</span>
+        </button>
+        <button type="button" class="fbtn mxc-tog" id="holdOnly" data-label="Hold" style="--c:#48c8dc" aria-pressed="false" title="Show only long-term holds (profitable, perennial companies) matching the active filters">
+          <span class="mxc-ck" aria-hidden="true"></span>Hold<span class="fc">{hold_count}</span>
+        </button>
+        {pops}
+      </div>
+      <div class="mxc-scrim" data-pop-close hidden></div>
+      <div class="mxc-read">
+        <span class="mxc-sent" id="mxcSentence" aria-live="polite">Showing all <b>{total}</b> assets. Open a menu or start from Setup Buy.</span>
+        <span class="matrix-visually-hidden" id="mxFilterCount">{total} of {total} assets</span>
+        <div class="mxc-chips" id="mxcChips"></div>
+        <button class="mxc-reset" hidden="" id="mxFilterReset" type="button"><span aria-hidden="true">×</span> Clear filters</button>
+      </div>
+    </div>'''
 
 
 def _fund_payload(df: pd.DataFrame, fund: dict) -> str:
@@ -10400,13 +10862,18 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
 
     executive_rankings = _build_executive_rankings(df)
     data_contract_html = _build_data_contract(df, dd_data, dd_missing, today, fund)
-    fund_filter_html = _build_fund_filter(df, fund)
     fund_json = _fund_payload(df, fund)
-    zone_filter_html = _build_zone_filter(df, dd_data)
-    cagr_filter_html = _build_cagr_filter(df, dd_data)
-    setup_filter_html = _build_setup_filter(df, dd_data)
     favorite_count = int(df["Favorite"].sum()) if "Favorite" in df else 0
     hold_count = int(df["Hold"].sum()) if "Hold" in df else 0
+    matrix_filters_html = _build_matrix_filters(
+        {
+            "market": _build_market_filter(df),
+            "signal": _build_signal_filter(counts, total),
+            "zone": _build_zone_filter(df, dd_data),
+            "cagr": _build_cagr_filter(df, dd_data),
+            "fund": _build_fund_filter(df, fund),
+        },
+        _build_setup_filter(df, dd_data), favorite_count, hold_count, total)
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
     signal_history = signal_history or []
@@ -10422,8 +10889,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
         f'<th colspan="{span}" scope="colgroup" style="--band:{color}">{label}</th>'
         for label, span, color in MATRIX_GROUPS) + "</tr>"
 
-    # Build market filter buttons + table content
-    market_buttons = '''<button class="fbtn active" data-market="all">All</button>'''
+    # Build table content
     sector_panels = ""
     first = True
     for grupo in GROUP_ORDER:
@@ -10434,7 +10900,6 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
         cnt = len(sub)
 
         s_counts = sub["Signal"].value_counts().to_dict()
-        market_buttons += f'''<button class="fbtn" data-market="{grupo.lower()}">{title} <span class="fc">{cnt}</span></button>'''
 
         rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors, fund=fund)
         sector_panels += f'''
@@ -10622,6 +11087,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {SEARCH_PREVIEW_CSS}
 {TOPBAR_DOCK_CSS}
 {FUNDAMENTALS_CSS}
+{MATRIX_COMMAND_CSS}
 </style>
 </head>
 <body class="research-v2 profile-field-v3 fm">
@@ -10667,46 +11133,15 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
   <section aria-labelledby="matrixTitle" class="matrix-intro" id="matrix">
     <div class="matrix-intro-copy">
       <span>RSI opportunity matrix</span>
-      <h2 id="matrixTitle">Momentum, risk, and historical returns.</h2>
-      <p>Compare assets across markets. Combine filters, sort columns, or open the drawdown chart and RSI backtest for each asset.</p>
+      <h2 id="matrixTitle">Where momentum, drawdown and returns line up.</h2>
+      <p>Screen {total} assets by RSI signal, drawdown zone, CAGR and fundamentals. Stack filters or start from a Setup Buy preset, sort any column, and open each asset’s Drawdown Map and RSI backtest.</p>
     </div>
     <div class="matrix-radar-visual" id="matrixSectorContext" style="--context-color:{SECTOR_ALL_COLOR}" title="The radar reflects your sector selection">
       <div aria-hidden="true" class="matrix-radar-stage">{_RADAR_STAGE}</div>
       <strong class="matrix-visually-hidden" id="matrixSectorName">All sectors</strong>
       <small class="matrix-visually-hidden" id="matrixResultCount">{total} of {total} assets</small>
     </div>
-    <div class="mx-filters">
-      <div class="mx-filters-head">
-        <span class="mx-filters-title">Filters</span>
-        <span aria-hidden="true" class="mx-filters-sep">/</span>
-        <span class="mx-filters-count" id="mxFilterCount">{total} of {total} assets</span>
-        <button class="mx-filters-reset" hidden="" id="mxFilterReset" type="button"><span aria-hidden="true" class="mx-reset-x">×</span>Clear filters</button>
-      </div>
-      <div class="filter-strip mx-filters-tray">
-        <div class="filter-group signal-filter">
-          <label>Signal</label>
-          <button class="fbtn active" data-filter="all">All <span class="fc">{total}</span></button>
-          <button class="fbtn" data-filter="UltraBuy">Ultra Buy <span class="fc">{ub}</span></button>
-          <button class="fbtn" data-filter="Buy">Buy <span class="fc">{b}</span></button>
-          <button class="fbtn" data-filter="Neutral">Neutral <span class="fc">{n}</span></button>
-          <button class="fbtn" data-filter="Sell">Overbought <span class="fc">{s}</span></button>
-          {setup_filter_html}
-          <button type="button" class="fbtn" id="favoritesOnly" aria-pressed="false" title="Show only favorites matching the active filters">
-            <span aria-hidden="true">★</span> Favorites <span class="fc">{favorite_count}</span>
-          </button>
-          <button type="button" class="fbtn" id="holdOnly" aria-pressed="false" title="Show only long-term holds (profitable, perennial companies) matching the active filters">
-            Hold <span class="fc">{hold_count}</span>
-          </button>
-        </div>
-        {zone_filter_html}
-        {cagr_filter_html}
-        {fund_filter_html}
-        <div class="filter-group market-filter">
-          <label>Market</label>
-          {market_buttons}
-        </div>
-      </div>
-    </div>
+    {matrix_filters_html}
   </section>
 
   <!-- Panels -->
@@ -10722,6 +11157,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 <script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
+</script>
+<script>
+{MATRIX_COMMAND_SCRIPT}
 </script>
 <script>
 {SEARCH_PREVIEW_SCRIPT}
