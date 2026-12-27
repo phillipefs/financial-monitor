@@ -200,6 +200,11 @@ def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Times
         cq = REG.bank_credit_quality_4966(codes["prudential"], anomes) if anomes >= 202503 else None
         if cq is not None:
             out["credit_quality_4966_context"] = cq
+        if V12 and anomes >= 202503:
+            pa = REG.bank_problem_assets(codes["prudential"], anomes)
+            if pa is not None:
+                pa["entity_consistency"] = "consistent" if consistent else "partial"
+                out["npl_4966"] = pa
     npl = None
     if codes.get("financial"):
         npl = REG.bank_npl(codes["financial"], anomes)
@@ -372,6 +377,7 @@ def build_snapshot(tickers: Optional[List[str]] = None, verbose: bool = True, wr
 
 
 M_LOOK = load_spec("methodology_v1.json")["models"]["holding_lookthrough"]
+V12 = False        # v1.2 methodology runner (run12) only: P7 model declarations and the Res. 4.966 data of P2
 
 
 # ====================================================================== v1.1 snapshot
@@ -685,6 +691,13 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
     nocogs = set(ov.get("no_cogs", {}).get("tickers", []))
     for c in companies:
         c.no_cogs = c.ticker in nocogs
+    if V12:
+        # v1.2 P7: declared operating-earnings assignment (model + GP/A inapplicability) for the two former N/A models
+        p7 = (SP.get("L5").get("v1_2") or {}).get("P7_operating_earnings", {}).get("assignments", {})
+        for c in companies:
+            if c.ticker in p7:
+                c.model, c.na_reason = p7[c.ticker]["model"], None
+                c.no_cogs = c.no_cogs or bool(p7[c.ticker].get("no_cogs"))
     if tickers:
         keep = set(tickers)
         lt = {c.lookthrough for c in companies if c.ticker in keep and c.lookthrough}
@@ -727,7 +740,8 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
                 keep = {k: sc.get(k) for k in ("rating", "rating_max", "display", "na_reason", "s_inf", "s_sup", "coverage",
                                                "confidence", "confidence_reasons", "limiters", "caps", "model", "n_years",
                                                "last_fy", "ttm_required", "ttm_available", "base_star", "cap_level",
-                                               "requirement_level", "dimensions", "near_threshold", "short_history")}
+                                               "requirement_level", "dimensions", "near_threshold", "short_history",
+                                               "v12_rules", "variant")}
                 if n == ladder[-1]:
                     keep.update({"indicators": sc.get("indicators"), "years": mi.get("years", []),
                                  "gate_inputs": {k: v for k, v in mi.get("gates", {}).items() if k != "capital"},
@@ -735,6 +749,8 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
                                  "bounded": sorted(mi.get("bounded", [])), "integrity": mi.get("integrity", []),
                                  "informative": mi.get("informative"), "ttm": mi.get("ttm"), "flags": sorted(mi.get("flags", set())),
                                  "shareholder_cash_generation_5y": mi.get("shareholder_cash_generation_5y")})
+                    if mi.get("net_capital"):
+                        keep["net_capital"] = mi.get("net_capital")
                     if cd.reg_fn:
                         rg = cd.reg_fn(None) or {}
                         keep["regulatory"] = {k: v for k, v in rg.items() if k != "capital"}

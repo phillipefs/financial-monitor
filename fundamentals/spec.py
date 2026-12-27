@@ -31,6 +31,8 @@ def get(name: str) -> dict:
     v111 = load_spec("methodology_v1_1_1.json")
     if name == "v1.1.2" or (name == "L5" and L5_VERSION == "1.1.2"):
         return load_spec("methodology_v1_1_2.json")
+    if name == "v1.2" or (name == "L5" and L5_VERSION == "1.2"):
+        return load_spec("methodology_v1_2.json")
     if name in ("v1.1.1", "L5"):
         return v111
     s = copy.deepcopy(v111)

@@ -293,3 +293,68 @@ def facts(cik: int, accn: str, hint: Optional[str] = None) -> List[dict]:
                     "instant": c.get("instant"), "dims": c.get("dims", {}), "unit": units.get(el.get("unitRef"), ""),
                     "decimals": el.get("decimals"), "accn": accn})
     return out
+
+
+# ------------------------------------------------------------------ v1.2 P1: contractual interest (forward-looking proxy)
+_INT12 = re.compile(r"As of (?P<date>[A-Z][a-z]+ \d{1,2}, \d{4}),(?:[^.]|\.\d){0,300}?\.\s*(?:Future|Estimated) interest payments "
+                    r"(?:associated with|on|related to) (?:the |our )?[A-Za-z ]{1,40}? total(?:ed|ing)? \$\s?(?P<tot>[\d,.]+) "
+                    r"(?P<u1>million|billion), with \$\s?(?P<n12>[\d,.]+) (?P<u2>million|billion) (?:payable|due) within "
+                    r"(?:the next )?(?:12|twelve) months", re.I)
+
+
+def contractual_interest_12m(cik: int, accn: str, doc_name: str, period_end: str) -> Optional[dict]:
+    """Contractual interest on debt payable within 12 months after the balance-sheet date, from the filing's own
+    text (MD&A 'material cash requirements' disclosure, Regulation S-K Item 303(b)(1)). Closed sentence pattern:
+    'As of <date>, ... Future interest payments associated with the <debt> total $X, with $Y payable within 12
+    months'. Forward-looking contractual amount, not the historical expense: used only as a labelled proxy."""
+    t = fetch_document(cik, accn, doc_name)
+    if not t:
+        return None
+    txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t)))
+    y, m, d = int(period_end[:4]), int(period_end[5:7]), int(period_end[8:10])
+    want = f"{_MONTHS[m - 1]} {d}, {y}"
+    hits = []
+    for mt in _INT12.finditer(txt):
+        if mt.group("date") != want:
+            continue
+        mult = 1e9 if mt.group("u2").lower() == "billion" else 1e6
+        hits.append(float(mt.group("n12").replace(",", "")) * mult)
+    if len(set(hits)) != 1:
+        return None
+    return {"value": hits[0], "date": period_end, "accn": accn, "kind": "contractual_interest_next_12m",
+            "source": f"SEC filing {accn} {doc_name}: MD&A contractual obligations (future interest payable within 12 months)"}
+
+
+# ------------------------------------------------------------------ v1.2 P5: broker-dealer regulatory net capital
+_NC_REQ = {"MinimumNetCapitalRequiredForEntity1", "MinimumNetCapitalRequiredForEntity",
+           "BrokerDealerMinimumNetCapitalRequired", "AlternativeNetCapitalRequirement"}
+_NC_EXCESS = {"ExcessCapital", "BrokerDealerExcessNetCapital", "ExcessNetCapital"}
+
+
+def broker_net_capital(cik: int, accn: str, period_end: str) -> Optional[dict]:
+    """Regulatory net capital of the filer's regulated operating subsidiaries (SEC Rule 15c3-1 and foreign
+    equivalents), per legal entity: coverage = (minimum required + excess) / minimum required. The binding
+    (lowest) entity coverage is scored; the aggregate is shown. Broker-dealer capital rules apply at entity level."""
+    fs = facts(int(cik), accn)
+    req: Dict[str, float] = {}
+    exc: Dict[str, float] = {}
+    for f in fs:
+        if f["instant"] != period_end or f["value"] is None:
+            continue
+        other = {k: v for k, v in f["dims"].items() if k != "LegalEntityAxis"}
+        if other:
+            continue
+        ent = f["dims"].get("LegalEntityAxis", "")
+        if f["tag"] in _NC_REQ and f["value"] > 0:
+            req[ent] = f["value"]
+        elif f["tag"] in _NC_EXCESS:
+            exc[ent] = f["value"]
+    ents = sorted(e for e in req if e in exc and e)
+    rows = [{"entity": e, "required": req[e], "net_capital": req[e] + exc[e], "coverage": (req[e] + exc[e]) / req[e]} for e in ents]
+    agg = ({"required": req[""], "net_capital": req[""] + exc[""], "coverage": (req[""] + exc[""]) / req[""]}
+           if "" in req and "" in exc else None)
+    if not rows and agg is None:
+        return None
+    bind = min(rows, key=lambda x: x["coverage"]) if rows else agg
+    return {"coverage": bind["coverage"], "binding_entity": bind.get("entity", "aggregate"), "entities": rows, "aggregate": agg,
+            "date": period_end, "accn": accn, "source": f"SEC XBRL instance {accn} (regulated operating subsidiaries, entity level)"}

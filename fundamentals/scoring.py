@@ -16,6 +16,8 @@ CORE = {"general": ("roic", "nd_ebitda"), "utility": ("roic", "nd_ebitda"), "ban
         "insurer": ("roe", None), "insurance_holding": ("roe", "holding_leverage"),
         "rental": ("roic", "nd_ebitda"), "homebuilder": ("roic", "nd_ebitda")}
 
+VARIANT_CORE = {"holding_nocap": ("roe", "equity_assets"), "broker": ("roe", "net_capital_coverage")}   # v1.2 P4 / P5
+
 
 def feat(name: str) -> bool:
     f = M.get("features") or {}
@@ -136,6 +138,8 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
                 "dimensions": {d: {"inf": round(x["inf"], 1), "sup": round(x["sup"], 1), "weight": x["weight"]} for d, x in dims_out.items()},
                 "indicators": points})
     core = CORE.get(company.model, ("roic", "nd_ebitda"))
+    if company.model == "bank" and company.variant in VARIANT_CORE:
+        core = VARIANT_CORE[company.variant]
     missing_core = [c for c in core if c and met_inf["indicators"].get(c) is None]
     if coverage < G["coverage_na_threshold"] or missing_core:
         out["rating"] = "N/A"
@@ -168,6 +172,12 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
     req_sup = _requirements(company, spec, s_r_sup, met_sup["indicators"].get(level_key), g_sup, n, dmin_sup, 1.0, set(), cap_level_sup, level_key, best=True)
     req_level = next((k for k in (5, 4, 3, 2) if req_inf[k]), 1)
     req_level_sup = next((k for k in (5, 4, 3, 2) if req_sup[k]), 1)
+    if met_inf.get("ipo_two_years"):
+        # v1.2 P6: two audited fiscal years + TTM; history cap on both ends (not a data gap)
+        ipo_cap = M.get("v1_2", {}).get("P6_ipo", {}).get("cap", 3)
+        cap_level, cap_level_sup = min(cap_level, ipo_cap), min(cap_level_sup, ipo_cap)
+        limiters.append({"level": ipo_cap, "code": "IPO", "kind": "history",
+                         "reason": f"two fiscal years + TTM (recent listing): capped at {ipo_cap}★"})
     stars = min(base, cap_level, req_level)
     stars_max = max(stars, min(base_sup, cap_level_sup, req_level_sup))
     if base < stars_max:
@@ -212,6 +222,13 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
     if bounded and feat("provable_bounds"):
         c = rank_conf[max(1, conf_rank[c] - 1)]
         reasons.append("provable bound used: " + ", ".join(sorted(bounded)))
+    if feat("v12"):
+        # v1.2: labelled substitutes lower confidence one level (P1 interest proxy, P3 carried TTM balances,
+        # P6 two-year history) and are listed
+        subs = sorted({f for f in flags if f.startswith(("interest_proxy_", "ttm_carry_forward_")) or f == "ipo_two_years"})
+        if subs:
+            c = rank_conf[max(1, conf_rank[c] - 1)]
+            reasons.append("v1.2 substitutes: " + ", ".join(subs))
     if met_inf.get("integrity"):
         c = "Low"
         reasons.append(f"{len(met_inf['integrity'])} integrity check(s) flagged")
@@ -305,7 +322,19 @@ def _caps(company, spec, g, external, met, best: bool):
                 cap(M.get("liquidity_trap", {}).get("cap", 2), "LIQ", "effective-cash liquidity unavailable (assumed)")
             elif lt:
                 cap(M.get("liquidity_trap", {}).get("cap", 2), "LIQ", "effective cash insufficient for 12 months without refinancing")
-    if company.model == "bank":
+    if company.model == "bank" and company.variant == "broker":
+        # v1.2 P5: regulatory net capital of the regulated broker-dealer subsidiaries vs their minimum (entity-level rule)
+        nc = g.get("net_capital_coverage")
+        if nc is None:
+            if not best:
+                cap(1, "NCAP", "regulatory net capital unavailable (assumed)")
+        elif nc < 1.0:
+            cap(mg.get("net_capital_below_min", 1), "NCAP", f"net capital {nc:.2f}x below the regulatory minimum")
+        elif nc < mg.get("net_capital_early_warning", [1.2, 2])[0]:
+            cap(mg["net_capital_early_warning"][1], "NCAP", f"net capital {nc:.2f}x below the early-warning level (1.2x)")
+        elif nc < mg.get("net_capital_restriction", [1.5, 3])[0]:
+            cap(mg["net_capital_restriction"][1], "NCAP", f"net capital {nc:.2f}x below the restriction level (1.5x)")
+    if company.model == "bank" and company.variant not in ("broker", "holding_nocap"):
         capd = g.get("capital") or {}
         ratio = capd.get("cet1") if capd.get("cet1") is not None else capd.get("tier1")
         req = capd.get("requirement")
@@ -320,6 +349,7 @@ def _caps(company, spec, g, external, met, best: bool):
                 cap(2, "CAP", f"capital {ratio:.1%} below requirement {req:.1%}")
             elif ratio < req + mg["capital_req_margin"]:
                 cap(3, "CAP", f"capital buffer {ratio - req:.1%} < 1.5pp")
+    if company.model == "bank":
         ea = g.get("equity_assets")
         if ea is None:
             if not best:

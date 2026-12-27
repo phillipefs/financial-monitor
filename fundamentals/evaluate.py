@@ -152,13 +152,20 @@ def rate(cd: CompanyData, D: Optional[pd.Timestamp], track: str, specs: Dict[str
                            SP.sector_model(cd.comp.model, recs, spec, cd.cvm_sector, cd.sic),
                            variant=cd.comp.variant, cyclical=cd.comp.cyclical)
             comp.no_cogs = cd.comp.no_cogs
-            mi = MT.compute(recs, comp, asof=None, track=track, mode="inf", ttm=ttm_info, reg=reg)
-            ms = MT.compute(recs, comp, asof=None, track=track, mode="sup", ttm=ttm_info, reg=reg)
+            r_recs, r_ttm, r_reg, rules = recs, ttm_info, reg, None
+            if SP.feature(spec, "v12"):
+                from . import v12 as V12
+                r_recs, r_ttm, r_reg, comp, rules = V12.prepare(cd, recs, ttm_info, reg, comp, spec)
+            mi = MT.compute(r_recs, comp, asof=None, track=track, mode="inf", ttm=r_ttm, reg=r_reg)
+            ms = MT.compute(r_recs, comp, asof=None, track=track, mode="sup", ttm=r_ttm, reg=r_reg)
             sc = SC.score(comp, mi, ms, ext)
             sc["model"] = comp.model
+            if rules is not None:
+                sc["v12_rules"] = rules
+                sc["variant"] = comp.variant
             sc["_mi"] = mi
             sc["pit_gaps"] = info.get("pit_gaps", 0)
-            sc["ttm_required"] = bool(ttm_info.get("required"))
-            sc["ttm_available"] = ttm_info.get("rec") is not None
+            sc["ttm_required"] = bool(r_ttm.get("required"))
+            sc["ttm_available"] = r_ttm.get("rec") is not None
         out[name] = sc
     return out

@@ -190,6 +190,22 @@ def bank_credit_quality_4966(code: str, anomes: int) -> Optional[dict]:
             "source": f"BCB IF.data {anomes} report 16 {code} (Res. CMN 4.966; context only, not equivalent to E-H)"}
 
 
+def bank_problem_assets(code: str, anomes: int) -> Optional[dict]:
+    """v1.2 P2: Res. CMN 4.966 problem-asset share of the domestic portfolio of the prudential conglomerate
+    (IF.data report 16): Ativos problematicos / (Total Geral - Total Exterior)."""
+    rows = [x for x in values(anomes, 1, "16", [code]) if x.get("CodInst") == code]
+    col = lambda name: next((float(x["Saldo"]) for x in rows if str(x.get("NomeColuna", "")).strip().startswith(name)
+                             and x.get("Saldo") is not None), None)
+    tg, te, pa = col("Total Geral"), col("Total Exterior"), col("Ativos problem")
+    if not tg or pa is None:
+        return None
+    dom = tg - (te or 0.0)
+    if dom <= 0:
+        return None
+    return {"problem_assets_share": pa / dom, "anomes": anomes, "problem_assets": pa, "domestic_portfolio": dom,
+            "source": f"BCB IF.data {anomes} report 16 {code}: Ativos problematicos / (Total Geral - Total Exterior)"}
+
+
 # ------------------------------------------------------------------ v1.1: FDIC (context only)
 FDIC = "https://api.fdic.gov/banks"
 

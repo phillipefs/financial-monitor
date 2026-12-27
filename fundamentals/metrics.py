@@ -392,9 +392,14 @@ def compute(records: List[dict], company, asof: Optional[pd.Timestamp] = None, t
     res = {"n": len(recs), "indicators": {}, "years": [], "gates": {}, "flags": set(), "avail": avail_info,
            "currency": recs[-1]["currency"] if recs else None, "last_fy": recs[-1]["fy_end"] if recs else None,
            "template": recs[-1].get("template") if recs else None}
-    if len(recs) < G["min_years"]:
+    ipo = (feat("ipo_two_years") and len(recs) == M.get("v1_2", {}).get("P6_ipo", {}).get("min_years", 2)
+           and bool(ttm and ttm.get("required") and ttm.get("rec") is not None))
+    if len(recs) < G["min_years"] and not ipo:
         res["na_reason"] = f"fewer than {G['min_years']} fiscal years available ({len(recs)})"
         return res
+    if ipo:
+        res["ipo_two_years"] = True             # v1.2 P6: two audited fiscal years + TTM, 3-star cap (history)
+        res["flags"].add("ipo_two_years")
     model = company.model
     for r in recs:
         res["flags"] |= set(r.get("flags", ()))
@@ -449,6 +454,12 @@ def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
             val = _num(v.get("fin_expense")) + (cap or 0.0) if (cap is not None or _num(last.get("interest_capitalized")) is None) else None
         if val is not None:
             out.append((abs(val), "observed"))
+            continue
+        prx = _num(v.get("interest_proxy_value")) if feat("interest_proxy") else None
+        has_bound = (src == "CVM" and frozen != "fin_expense" and _num(v.get("fin_expense")) is not None) or \
+                    (feat("coverage_v112") and _num(v.get("fin_expense_upper")) is not None)
+        if prx is not None and not has_bound:
+            out.append((abs(prx), "proxy_" + str(v.get("interest_proxy_kind", ""))))   # v1.2 P1: labelled proxy, both cases
             continue
         if feat("provable_bounds"):
             if src == "CVM" and frozen != "fin_expense" and _num(v.get("fin_expense")) is not None:
@@ -1156,6 +1167,25 @@ def _bank(recs, company, res, mode, reg, ttm=None):
         ind["npl"] = _num(last.get("nonaccrual")) / _num(last.get("loans"))
     else:
         ind["npl"] = None
+    if feat("npl_4966"):
+        # v1.2 P2: one credit-quality measure per regime. The Res. 4.966 problem-asset share replaces the E-H share
+        # only when the E-H series is discontinued for the bank and the same consistent conglomerate reports it.
+        pa = (reg or {}).get("npl_4966")
+        if ind["npl"] is None and pa and pa.get("problem_assets_share") is not None and pa.get("entity_consistency") == "consistent":
+            ind["problem_assets"] = pa["problem_assets_share"]
+            ind["npl"] = "inapplicable"
+            res["flags"].add("npl_4966_problem_assets")
+        else:
+            ind["problem_assets"] = "inapplicable"
+    if company.variant == "broker":
+        # v1.2 P5: credit-provision measures do not describe a broker-dealer; regulatory net capital coverage instead
+        ind["ppop_provisions"] = "inapplicable"
+        ind["npl"] = "inapplicable"
+        ind["problem_assets"] = "inapplicable"
+        nc = (reg or {}).get("net_capital") or {}
+        ind["net_capital_coverage"] = nc.get("coverage")
+        res["net_capital"] = nc or None
+        res["gates"]["net_capital_coverage"] = nc.get("coverage")
     _stability(res, ind, usd, nis, n, "roe_rel_drawdown")
     gi = res["gates"]
     gi["capital"] = res.get("capital")
