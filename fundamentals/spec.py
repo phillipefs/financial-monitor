@@ -1,50 +1,31 @@
-"""Active methodology spec and the v1.1 attribution ladder (plan section 10).
-
-L1: v1.0 spec on pipeline 1.1 (no v1.1 feature)
-L2: + TTM
-L3: + three evidence states and provable bounds
-L4: + harmonization H1-H3 and the effective-cash liquidity gate
-L5: + rental / homebuilder models = v1.1 (v1.1.1: methodology_v1_1_1.json, corrective release)
-"""
+"""Operational methodology: the v1.2 base plus the approved production revisions."""
 from __future__ import annotations
 
 import copy
 import re
 from contextlib import contextmanager
 from statistics import median
-from typing import Dict, List, Optional
-
+from . import __version__
 from .config import load_spec
 
-LADDER = ("L1", "L2", "L3", "L4", "L5")
-L5_VERSION = "1.1.1"        # v1.1.2 coverage release: set to "1.1.2" by its runner (draft, not frozen)
+REVISION_FILE = "methodology_revisions.json"
+REVISIONS = load_spec(REVISION_FILE)["revisions"]
 
 
-def get(name: str) -> dict:
-    """Ladder specs. v1.1.1: L5 is methodology_v1_1_1.json (v1.1 parameters, corrective features); L2-L4 derive
-    from it with the v1.1 features switched off as before. 'v1.1' returns the frozen v1.1 spec (reference only:
-    run on the v1.1.1 pipeline it is not the archived v1.1)."""
-    if name in ("v1.0", "L1"):
-        return load_spec("methodology_v1.json")
-    if name == "v1.1":
-        return load_spec("methodology_v1_1.json")
-    v111 = load_spec("methodology_v1_1_1.json")
-    if name == "v1.1.2" or (name == "L5" and L5_VERSION == "1.1.2"):
-        return load_spec("methodology_v1_1_2.json")
-    if name == "v1.2" or (name == "L5" and L5_VERSION == "1.2"):
-        return load_spec("methodology_v1_2.json")
-    if name in ("v1.1.1", "L5"):
-        return v111
-    s = copy.deepcopy(v111)
-    feats = {"ttm": True, "three_state": False, "provable_bounds": False, "harmonization": [],
-             "sector_models": False, "liquidity_trap": False, "confidence_v111": False}
-    if name in ("L3", "L4"):
-        feats.update({"three_state": True, "provable_bounds": True, "confidence_v111": True})
-    if name == "L4":
-        feats.update({"harmonization": ["H1", "H2", "H3"], "liquidity_trap": True})
-    s["features"] = feats
-    s["version"] = f"1.1.1-{name}"
-    return s
+def get(name: str = "L5") -> dict:
+    target = __version__ if name == "L5" else name.removeprefix("v")
+    if target in REVISIONS:
+        corrected = copy.deepcopy(load_spec(load_spec(REVISION_FILE)["base"]))
+        for version, change in REVISIONS.items():
+            corrected.update(version=version, description=change["description"])
+            corrected["features"].update(change.get("features", {}))
+            if "broker_capital_basis" in change:
+                corrected["v1_2"]["P5_broker"]["net_capital_coverage"] = change["broker_capital_basis"]
+            if version == target:
+                return corrected
+    if target == "1.2":
+        return load_spec(load_spec(REVISION_FILE)["base"])
+    raise ValueError(f"Unsupported production methodology {name!r}; use its historical Git tag for research")
 
 
 def activate(spec: dict) -> None:

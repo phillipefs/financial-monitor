@@ -1,22 +1,21 @@
 """Snapshot build for the dashboard universe (latest data, operational view)."""
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import defaultdict
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import pandas as pd
 
 from . import canonical as C
 from . import metrics as MT
-from . import scoring as SC
 from . import sources_cvm as CVM
 from . import sources_reg as REG
 from . import sources_sec as SEC
-from .config import OUT_DIR, WORK_DIR, load_spec, spec_hashes
+from .config import load_spec
+from .spec import get as methodology
 from .universe import Company, dashboard_universe
 
 AUDIT_MAP = {"Sem Ressalva": "clean", "Com Ressalva": "qualified", "Negativa de Opinião": "adverse", "Adverso": "adverse"}
@@ -63,6 +62,12 @@ def load_cvm_rows(cnpjs: set) -> Dict[str, Dict[int, pd.DataFrame]]:
     return out
 
 
+def snapshot_itr_years():
+    # A live TTM needs a recent ITR and its opening balance twelve months earlier.
+    earliest = pd.Timestamp.now().normalize() - pd.Timedelta(days=183 + 372)
+    return [y for y in CVM.itr_years() if y >= earliest.year]
+
+
 def cvm_records(rows_by_file, index, track):
     recs = C.cvm_company_records(rows_by_file, index, track)
     from . import sec_records as SR
@@ -90,27 +95,6 @@ def _v112_dmpl_sbc(recs: List[dict]) -> None:
             v["sbc"] = d["sbc"]
             prov["sbc"] = d["source"] + " (direct-method DFC: equity-settled share-based payments from the DMPL)"
             r["flags"].add("sbc_from_dmpl")
-
-
-def sec_records(cik: int, track: str, predecessors: Tuple[int, ...] = ()) -> Tuple[List[dict], dict]:
-    facts = SEC.company_facts(cik)
-    if facts is None:
-        return [], {}
-    recs = C.sec_company_records(facts, track)
-    for pc in predecessors:  # re-registered issuers: older fiscal years from the predecessor CIK
-        pf = SEC.company_facts(pc)
-        if pf:
-            old = C.sec_company_records(pf, track)
-            first = min((r["fy_end"] for r in recs), default=None)
-            for r in old:
-                r["flags"].add(f"predecessor_cik_{pc}")
-            recs = sorted([r for r in old if first is None or r["fy_end"] < first] + recs, key=lambda r: r["fy_end"])
-    taxes = {r.get("taxonomy") for r in recs[-10:]}
-    if len(taxes) > 1:
-        for r in recs:
-            r["flags"].add("taxonomy_switch")
-    C.apply_evidence_rule(recs, C.OPTIONAL_SEC, zero_is_gap=("capex", "da"))
-    return recs, facts
 
 
 def audit_status(parecer: pd.DataFrame, cnpj: str, fy_end: pd.Timestamp) -> str:
@@ -170,10 +154,6 @@ def latest_ifdata_quarter() -> int:
 NPL_MAX_AGE_MONTHS = 15     # v1.1.1: staleness threshold of the v1.0 plan (13: data older than 15 months is stale)
 
 
-def _am_ts(am: int) -> pd.Timestamp:
-    return pd.Timestamp(year=am // 100, month=am % 100, day=1) + pd.offsets.MonthEnd(0)
-
-
 def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Timestamp] = None) -> dict:
     """Regulatory indicators of a bank (BCB IF.data) with entity consistency (v1.1 adjustment 2, extended in
     v1.1.1 to every regulatory indicator, not only capital).
@@ -182,11 +162,13 @@ def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Times
     Capital and the E-H non-performing share enter the score only when the measured conglomerate is led by
     (or includes) the rated entity; otherwise they are context. The E-H share (Res. 2.682, IF.data report 8)
     ended in 2024-12 with Res. CMN 4.966: an observation older than NPL_MAX_AGE_MONTHS before ``ref`` is not
-    scored (gap); the Res. 4.966 measures (report 16) are shown as context only."""
+    scored. Under P2 a consistent conglomerate's domestic problem-asset share may replace E-H."""
     root = _cnpj_root(cnpj) if cnpj else None
     ref = pd.Timestamp(ref) if ref is not None else pd.Timestamp.now().normalize()
     codes = REG.conglomerates_for_root(root, anomes, name_hint=name)
     out = {"codes": codes, "pipeline": "1.1.1"}
+    if anomes >= 202503:
+        out["credit_quality_regime"] = "Res. CMN 4.966"
     consistent = codes.get("match") in ("leader", "member")
     if codes.get("prudential"):
         cap = REG.bank_capital(codes["prudential"], anomes)
@@ -200,7 +182,7 @@ def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Times
         cq = REG.bank_credit_quality_4966(codes["prudential"], anomes) if anomes >= 202503 else None
         if cq is not None:
             out["credit_quality_4966_context"] = cq
-        if V12 and anomes >= 202503:
+        if anomes >= 202503:
             pa = REG.bank_problem_assets(codes["prudential"], anomes)
             if pa is not None:
                 pa["entity_consistency"] = "consistent" if consistent else "partial"
@@ -226,158 +208,7 @@ def bank_reg(cnpj: Optional[str], name: str, anomes: int, ref: Optional[pd.Times
     return out
 
 
-def bank_reg_v10(cnpj: str, name: str, anomes: int) -> dict:
-    """v1.0/v1.1 behaviour, kept unchanged for the archived v1.0 code paths (documented defects: placeholder
-    root '00000000' = Banco do Brasil; first-word name fallback; NPL without entity or age check)."""
-    root = _cnpj_root(cnpj)
-    codes = REG.conglomerates_for_root_v10(root, anomes, name_hint=name)
-    if codes.get("prudential") is None:
-        for alt in (name.split()[0],):
-            codes = REG.conglomerates_for_root_v10(root, anomes, name_hint=alt)
-    out = {"codes": codes, "pipeline": "1.1"}
-    if codes.get("prudential"):
-        cap = REG.bank_capital(codes["prudential"], anomes)
-        # v1.1 entity consistency: the measured conglomerate must be led by, or include, the rated entity
-        consistent = codes.get("match") in ("leader", "member")
-        if cap is not None:
-            cap["entity_consistency"] = "consistent" if consistent else "partial"
-            cap["rated_root"], cap["conglomerate_leader_root"], cap["match"] = root, codes.get("leader_root"), codes.get("match")
-        if consistent:
-            out["capital"] = cap
-        else:
-            out["capital_context"] = cap
-    if codes.get("financial"):
-        out["npl"] = REG.bank_npl(codes["financial"], anomes)
-    elif codes.get("prudential"):
-        out["npl"] = REG.bank_npl(codes["prudential"], anomes)
-    return out
-
-
-def rate_company(c: Company, recs: List[dict], external: dict, reg: Optional[dict] = None,
-                 asof: Optional[pd.Timestamp] = None, track: str = "rev") -> dict:
-    m_inf = MT.compute(recs, c, asof=asof, track=track, mode="inf", reg=reg)
-    m_sup = MT.compute(recs, c, asof=asof, track=track, mode="sup", reg=reg)
-    res = SC.score(c, m_inf, m_sup, external)
-    res["years"] = m_inf.get("years", [])
-    res["flags"] = sorted(m_inf.get("flags", set()))
-    res["gate_inputs"] = {k: (v if not isinstance(v, float) or math.isfinite(v) else str(v)) for k, v in m_inf.get("gates", {}).items()
-                          if k != "capital"}
-    res["capital"] = m_inf.get("capital")
-    res["pit_gaps"] = m_inf.get("avail", {}).get("pit_gaps", 0)
-    return res
-
-
-def build_snapshot(tickers: Optional[List[str]] = None, verbose: bool = True, write: bool = True) -> dict:
-    companies = dashboard_universe()
-    ov = load_spec("overrides.json")
-    nocogs = set(ov.get("no_cogs", {}).get("tickers", []))
-    for c in companies:
-        c.no_cogs = c.ticker in nocogs
-    if tickers:
-        keep = set(tickers)
-        lt = {c.lookthrough for c in companies if c.ticker in keep and c.lookthrough}
-        companies = [c for c in companies if c.ticker in keep or c.ticker in lt]
-    resolve_identities(companies)
-    br = [c for c in companies if c.market == "BR" and c.cnpj and c.model not in ("na", "not_company")]
-    rows = load_cvm_rows({c.cnpj for c in br})
-    index = CVM.load_index_all("dfp")
-    parecer = CVM.load_parecer_all()
-    cad = CVM.load_cadastro()
-    fca_hist = CVM.load_fca_status_history()
-    anomes = latest_ifdata_quarter()
-    results: Dict[str, dict] = {}
-    for c in companies:
-        base = {"ticker": c.ticker, "name": c.name, "market": c.market, "industry": c.industry, "model": c.model,
-                "variant": c.variant, "cyclical": c.cyclical, "no_cogs": c.no_cogs, "cnpj": c.cnpj, "cik": c.cik,
-                "share_class_group": c.share_class_group, "notes": list(c.notes)}
-        if c.model == "not_company":
-            results[c.ticker] = {**base, "rating": "—", "na_reason": "not a company"}
-            continue
-        if c.model == "na":
-            results[c.ticker] = {**base, "rating": "N/A", "na_reason": c.na_reason}
-            continue
-        if c.model == "holding_lookthrough":
-            continue
-        try:
-            if c.market == "BR":
-                if not c.cnpj or c.cnpj not in rows:
-                    results[c.ticker] = {**base, "rating": "N/A", "na_reason": "no CVM filings found"}
-                    continue
-                recs = cvm_records(rows[c.cnpj], index, "rev")
-                if not recs:
-                    results[c.ticker] = {**base, "rating": "N/A", "na_reason": "no usable CVM statements"}
-                    continue
-                ext = {"audit": audit_status(parecer, c.cnpj, recs[-1]["fy_end"]),
-                       "distress": br_distress(cad, fca_hist, c.cnpj, None)}
-                reg = bank_reg_v10(c.cnpj, c.name, anomes) if c.model == "bank" else None
-                if c.model == "bank" and recs[-1]["template"] != "bank":
-                    base["notes"].append("bank model on a non-bank CVM template")
-            else:
-                if not c.cik:
-                    results[c.ticker] = {**base, "rating": "N/A", "na_reason": "no SEC CIK"}
-                    continue
-                preds = tuple(load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("predecessor_ciks", []))
-                recs, facts = sec_records(c.cik, "rev", preds)
-                if not recs:
-                    results[c.ticker] = {**base, "rating": "N/A", "na_reason": "no XBRL financial statements in SEC company facts"}
-                    continue
-                subs = SEC.submissions(c.cik)
-                forms = {f for f, _, _ in (subs or {}).get("_filings", [])[:200]}
-                annual_only = ("20-F" in forms or "40-F" in forms) and "10-Q" not in forms
-                ext = {"audit": "not_applicable", "distress": us_distress(subs, pd.Timestamp.now()), "annual_only": annual_only}
-                reg = None
-                ifname = load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("ifdata_name")
-                if c.model == "bank" and ifname:
-                    reg = bank_reg_v10("00000000000000", ifname, anomes)
-            res = rate_company(c, recs, ext, reg)
-            res.update(base)
-            res["audit"] = ext.get("audit")
-            res["distress"] = ext.get("distress")
-            if reg:
-                res["regulatory"] = {"ifdata_quarter": anomes, **{k: v for k, v in reg.items() if k != "capital"}}
-            results[c.ticker] = res
-        except Exception as exc:  # keep going; report the failure
-            results[c.ticker] = {**base, "rating": "N/A", "na_reason": f"pipeline error: {type(exc).__name__}: {exc}"}
-        if verbose:
-            r = results[c.ticker]
-            print(f"{c.ticker:12s} {str(r.get('rating')):4s} S_inf={r.get('s_inf')} S_sup={r.get('s_sup')} cov={r.get('coverage')} {r.get('na_reason') or ''}", flush=True)
-    for c in companies:
-        if c.model != "holding_lookthrough":
-            continue
-        base = {"ticker": c.ticker, "name": c.name, "market": c.market, "industry": c.industry, "model": c.model,
-                "lookthrough": c.lookthrough, "cnpj": c.cnpj, "notes": list(c.notes)}
-        tgt = results.get(c.lookthrough)
-        if not tgt or tgt.get("rating") in ("N/A", "—"):
-            results[c.ticker] = {**base, "rating": "N/A", "na_reason": f"look-through target {c.lookthrough} not rated"}
-            continue
-        lev, lev_note = None, None
-        if c.cnpj and c.cnpj in rows:
-            recs = cvm_records(rows[c.cnpj], index, "rev")
-            hc = Company(c.ticker, c.name, "BR", c.industry, "insurance_holding")
-            mh = MT.compute(recs, hc, mode="inf")
-            lev = mh.get("indicators", {}).get("holding_leverage")
-        cap_level = 5
-        if lev is None:
-            cap_level, lev_note = 3, "holding leverage unavailable (assumed above 3x)"
-        elif lev > M_LOOK["holding_leverage_gate"]:
-            cap_level, lev_note = M_LOOK["holding_leverage_cap"], f"holding net debt / dividends received {lev:.1f}x > 3x"
-        stars = min(tgt["rating"], cap_level)
-        conf = tgt.get("confidence")
-        if conf == "High":
-            conf = "Medium"
-        results[c.ticker] = {**base, "rating": stars, "s_inf": tgt.get("s_inf"), "s_sup": tgt.get("s_sup"),
-                             "confidence": conf, "holding_leverage": lev if lev is None or math.isfinite(lev) else "inf",
-                             "caps": ([lev_note] if lev_note else []) + [f"look-through: {c.lookthrough} rated {tgt['rating']}★"],
-                             "coverage": tgt.get("coverage")}
-    payload = {"built_at": datetime.now().isoformat(timespec="seconds"), "methodology": spec_hashes(),
-               "view": "latest (includes restatements)", "ifdata_quarter": anomes, "companies": results}
-    if write:
-        (OUT_DIR / "snapshot.json").write_text(json.dumps(payload, indent=1, default=str, ensure_ascii=False), encoding="utf-8")
-    return payload
-
-
-M_LOOK = load_spec("methodology_v1.json")["models"]["holding_lookthrough"]
-V12 = False        # v1.2 methodology runner (run12) only: P7 model declarations and the Res. 4.966 data of P2
+M_LOOK = methodology()["models"]["holding_lookthrough"]
 
 
 # ====================================================================== v1.1 snapshot
@@ -434,31 +265,47 @@ def _v112_facts(cik: int, facts: dict) -> dict:
             added += 1
         out["_v112_face_extension_facts"] = added
         out["_v112_recent_filings"] = _v112_recent_mapped(cik, ext, out, unit, spac)
+    from .sec_reconciliation import add_prospectus, exclude_treasury_purchases
+    exclude_treasury_purchases(cik, out)
+    add_prospectus(cik, out, SEC.submissions(cik) or {}, spac)
     return out
 
 
 def _v112_missing_annual(cik: int, out: dict, spac: set) -> List[str]:
-    """Annual filings (10-K/20-F/40-F) listed in the filing index whose facts are absent from SEC company facts
-    (observed for some 20-F filers, e.g. a newer taxonomy): every non-dimensional standard-taxonomy fact of the
-    filing's own XBRL instance is added in the company-facts format (same accession, form and filing date),
-    comparatives included. Only filings newer than the latest annual filing present in company facts."""
+    """Recover missing annual filings and the latest eligible 10-Q from the registrant's own instance."""
+    from . import sec_records as SR
     from . import sources_xbrl as X
-    present, last_end = set(), ""
-    for tags in out["facts"].values():
-        for node in tags.values():
-            for vals in node.get("units", {}).values():
-                for x in vals:
-                    if x.get("accn"):
-                        present.add(x["accn"])
-                    if x.get("form") in C.ANNUAL_FORMS and x.get("end", "") > last_end:
-                        last_end = x["end"]
     sm = SEC.submissions(cik) or {}
     rec = sm.get("filings", {}).get("recent", {})
     n = len(rec.get("form", []))
     col = lambda k: rec.get(k, [""] * n)
+    filings = list(zip(col("accessionNumber"), col("form"), col("filingDate"), col("reportDate")))
+    ends = {a: rd for a, form, _, rd in filings if rd and a not in spac and form in C.ANNUAL_FORMS | SR.QUARTER_FORMS}
+    # A cover-page share count (or one isolated income fact) is not a complete filing.
+    flows, balances = defaultdict(set), set()
+    last_end = ""
+    for field in ("ni", "cfo", "total_assets"):
+        for tax, tag in C.TAGS[field]:
+            for unit, values in out["facts"].get(tax, {}).get(tag, {}).get("units", {}).items():
+                for x in values:
+                    a, end, start = x.get("accn"), x.get("end"), x.get("start")
+                    if not end or ends.get(a) != end or x.get("val") is None:
+                        continue
+                    if field == "total_assets" and not start:
+                        balances.add((a, unit))
+                    elif field != "total_assets" and start:
+                        days = C._days(start, end)
+                        if x.get("form") in C.ANNUAL_FORMS and 350 <= days <= 380:
+                            last_end = max(last_end, end)
+                        elif x.get("form") not in SR.QUARTER_FORMS or not 60 <= days <= 300:
+                            continue
+                        flows[a, unit, start].add(field)
+    present = {a for (a, unit, _), fields in flows.items() if len(fields) == 2 and (a, unit) in balances}
     done = []
-    for accn, form, fdate, rd in zip(col("accessionNumber"), col("form"), col("filingDate"), col("reportDate")):
-        if form not in ("10-K", "20-F", "40-F") or accn in present or accn in spac or not rd or rd <= last_end:
+    latest_q = max((rd for form, rd in zip(col("form"), col("reportDate")) if form in SR.QUARTER_FORMS and rd and rd > last_end), default=None)
+    for accn, form, fdate, rd in filings:
+        quarterly = form in SR.QUARTER_FORMS and rd == latest_q
+        if (not quarterly and form not in C.ANNUAL_FORMS) or accn in present or accn in spac or not rd or rd < last_end:
             continue
         try:
             fs = X.facts(int(cik), accn)
@@ -466,12 +313,12 @@ def _v112_missing_annual(cik: int, out: dict, spac: set) -> List[str]:
             continue
         added = 0
         for f in fs:
-            if f["dims"] or f["prefix"] not in ("us-gaap", "ifrs-full", "dei"):
+            if f["dims"] or str(f.get("entity_id", "")).lstrip("0") != str(int(cik)) or f["prefix"] not in ("us-gaap", "ifrs-full", "dei"):
                 continue
             end = f["end"] or f["instant"]
             if not end:
                 continue
-            x = {"end": end, "val": f["value"], "accn": accn, "form": form, "filed": fdate, "fp": "FY",
+            x = {"end": end, "val": f["value"], "accn": accn, "form": form, "filed": fdate, "decimals": f.get("decimals"),
                  "src": "XBRL-instance (filing absent from company facts)"}
             if f["start"]:
                 x["start"] = f["start"]
@@ -622,9 +469,9 @@ def company_data(c: Company, ctx: dict):
         rev = cvm_records(rows, ctx["index"], "rev")
         if not rev:
             return None, "no usable CVM statements"
-        q3 = {y: ctx["q3"][y].get(c.cnpj) for y in ctx["q3"] if ctx["q3"][y].get(c.cnpj) is not None}
+        periods = {y: group[c.cnpj] for y, group in ctx["q3"].items() if c.cnpj in group}
         cd = EV.CompanyData(comp=c, source="CVM", cvm_recs={"rev": rev},
-                            cvm_ttm={"rev": C.cvm_ttm_records(q3, ctx["itr_index"], rev, c.cnpj)},
+                            cvm_ttm={"rev": C.cvm_ttm_records(periods, ctx["itr_index"], rev, c.cnpj)},
                             ttm_exist=C.ttm_existence_cvm(ctx["itr_index"], c.cnpj),
                             cvm_sector=ctx["sector"].get(c.cnpj, ""))
         parecer, cad, fca_hist = ctx["parecer"], ctx["cad"], ctx["fca_hist"]
@@ -644,13 +491,18 @@ def company_data(c: Company, ctx: dict):
     for pc in tuple(load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("predecessor_ciks", [])):
         pf = SEC.company_facts_supplemented(pc)
         if pf:
-            b = SR.build_book(pf)
+            b = SR.build_book(_v112_facts(pc, pf) if v112 else pf)
             if b:
-                books.append((b, SEC.presented_tags(pc)))
+                books.append((b, _v112_presented(pc) if v112 else SEC.presented_tags(pc)))
     b = SR.build_book(facts) if facts is not None else None
     if b is not None:
         books.append((b, _v112_presented(c.cik) if v112 else SEC.presented_tags(c.cik)))
+    elif books and facts:
+        predecessor, presentation = books[-1]
+        books[-1] = (SR.successor_quarters(predecessor, facts), presentation)
     if not books:
+        if facts and facts.get("facts"):
+            return None, "XBRL facts present; no complete eligible annual financial statements of the operating issuer verified"
         return None, "no XBRL financial statements in SEC company facts"
     subs = SEC.submissions(c.cik)
     forms = {f for f, _, _ in (subs or {}).get("_filings", [])[:200]}
@@ -678,26 +530,30 @@ def company_data(c: Company, ctx: dict):
             cap = _v112_bank_capital(c.cik)
             if cap:
                 reg["capital"] = cap
+            if b and b["years"]:
+                from .sec_reconciliation import bank_npl
+                latest = b["years"][-1]
+                npl = bank_npl(c.cik, latest["accn"], latest["fy_end"], b["unit"])
+                if npl:
+                    reg["npl"] = npl
         cd.reg_fn = lambda D, _r=reg: _r
     return cd, None
 
 
-def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", "L3", "L4", "L5"),
-                       write: bool = True, verbose: bool = True) -> dict:
+def build_snapshot(tickers: Optional[List[str]] = None, verbose: bool = True) -> dict:
     from . import evaluate as EV
     from . import spec as SP
+    ladder = ("L5",)  # Snapshot/export schema key, not an attribution backtest.
     companies = dashboard_universe()
     ov = load_spec("overrides.json")
     nocogs = set(ov.get("no_cogs", {}).get("tickers", []))
     for c in companies:
         c.no_cogs = c.ticker in nocogs
-    if V12:
-        # v1.2 P7: declared operating-earnings assignment (model + GP/A inapplicability) for the two former N/A models
-        p7 = (SP.get("L5").get("v1_2") or {}).get("P7_operating_earnings", {}).get("assignments", {})
-        for c in companies:
-            if c.ticker in p7:
-                c.model, c.na_reason = p7[c.ticker]["model"], None
-                c.no_cogs = c.no_cogs or bool(p7[c.ticker].get("no_cogs"))
+    p7 = (SP.get().get("v1_2") or {}).get("P7_operating_earnings", {}).get("assignments", {})
+    for c in companies:
+        if c.ticker in p7:
+            c.model, c.na_reason = p7[c.ticker]["model"], None
+            c.no_cogs = c.no_cogs or bool(p7[c.ticker].get("no_cogs"))
     if tickers:
         keep = set(tickers)
         lt = {c.lookthrough for c in companies if c.ticker in keep and c.lookthrough}
@@ -711,8 +567,8 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
            "sector": {r["CNPJ_CIA"]: (r["SETOR_ATIV"] if isinstance(r["SETOR_ATIV"], str) else "") for _, r in cad.iterrows()}}
     ctx["q3"] = {}
     cn = {c.cnpj for c in br}
-    for y in CVM.itr_years():
-        rows = CVM.load_itr_q3(y)["rows"]
+    for y in snapshot_itr_years():
+        rows = CVM.load_itr_periods(y)["rows"]
         sub = rows[rows["CNPJ_CIA"].astype(str).isin(cn)]
         ctx["q3"][y] = {k: g for k, g in sub.groupby(sub["CNPJ_CIA"].astype(str), observed=True)}
     specs = {n: SP.get(n) for n in ladder}
@@ -751,6 +607,8 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
                                  "shareholder_cash_generation_5y": mi.get("shareholder_cash_generation_5y")})
                     if mi.get("net_capital"):
                         keep["net_capital"] = mi.get("net_capital")
+                    if mi.get("t4b"):
+                        keep["t4b"] = {**mi["t4b"], "alert": sc.get("funding_alert")}
                     if cd.reg_fn:
                         rg = cd.reg_fn(None) or {}
                         keep["regulatory"] = {k: v for k, v in rg.items() if k != "capital"}
@@ -796,75 +654,9 @@ def build_snapshot_v11(tickers: Optional[List[str]] = None, ladder=("L1", "L2", 
             conf = t.get("confidence")
             vers[n] = _clean({"rating": r, "rating_max": rm, "display": disp, "s_inf": t.get("s_inf"), "s_sup": t.get("s_sup"),
                               "confidence": "Medium" if conf == "High" else conf, "coverage": t.get("coverage"),
-                              "model": "holding_lookthrough", "caps": ([note] if note else []) + [f"look-through: {c.lookthrough} {t.get('display')}"],
+                              "model": "holding_lookthrough", "holding_cap": cap_level, "caps": ([note] if note else []) + [f"look-through: {c.lookthrough} {t.get('display')}"],
                               "limiters": ([{"level": cap_level, "code": "LEV", "kind": "data" if lev is None else "risk", "reason": note}] if note else []),
                               "confidence_reasons": ["look-through holding (model cap Medium)"] + list(t.get("confidence_reasons") or [])})
         results[c.ticker] = {**base, "versions": vers}
-    from .config import load_spec as _ls
-    import hashlib as _h
-    payload = {"built_at": datetime.now().isoformat(timespec="seconds"), "pipeline": "1.1", "ladder": list(ladder),
-               "spec_hashes": {"v1.0": _h.sha256(json.dumps(_ls("methodology_v1.json"), sort_keys=True).encode()).hexdigest()[:16],
-                               "v1.1": _h.sha256(json.dumps(_ls("methodology_v1_1.json"), sort_keys=True).encode()).hexdigest()[:16]},
-               "view": "latest (includes restatements)", "ifdata_quarter": ctx["anomes"], "companies": results}
-    if write:
-        (OUT_DIR / "snapshot_v11.json").write_text(json.dumps(payload, indent=1, default=str, ensure_ascii=False), encoding="utf-8")
-    return payload
-
-
-def add_interest_estimates(payload: dict) -> dict:
-    """Informative statistical estimate (v1.1 plan 2.3; never used by a rating): interest ~ average gross debt x
-    (policy rate + spread), spread quantiles from observed company-years with fiscal year <= 2018 (calibration side
-    of the cut). Shown only where coverage has no observed interest."""
-    import numpy as np
-    pr = json.loads((PKG_DIR_ / "policy_rates.json").read_text(encoding="utf-8"))["series"]
-
-    def rate_at(cur, fy):
-        ser = pr.get(cur, {}).get("data", {})
-        end = pd.Timestamp(fy)
-        ks = [(end - pd.DateOffset(months=i)).strftime("%Y-%m") for i in range(12)]
-        xs = [ser[k] for k in ks if k in ser]
-        return sum(xs) / len(xs) if len(xs) >= 10 else None
-
-    spreads = {"BRL": [], "USD": []}
-    for r in payload["companies"].values():
-        l5 = r.get("versions", {}).get("L5", {})
-        ys = l5.get("years") or []
-        cur = "BRL" if r.get("market") == "BR" else "USD"
-        prev = None
-        for y in ys:
-            gd = (y.get("nd") or 0) + (y.get("cash") or 0) + (y.get("sti") or 0) if y.get("nd") is not None else None
-            if prev is not None and gd and prev > 0 and y.get("interest") and y.get("interest_kind") == "observed" and y["fy"][:4] <= "2018":
-                pol = rate_at(cur, y["fy"])
-                avg = (gd + prev) / 2
-                if pol is not None and avg > 0:
-                    s = y["interest"] / avg - pol
-                    if -0.2 < s < 0.5:
-                        spreads[cur].append(s)
-            prev = gd
-    q = {c: (np.percentile(v, [10, 50, 90]).tolist() if len(v) >= 30 else None) for c, v in spreads.items()}
-    for r in payload["companies"].values():
-        l5 = r.get("versions", {}).get("L5", {})
-        ind = (l5.get("indicators") or {}).get("coverage")
-        ys = l5.get("years") or []
-        if not ys or ind is None or ind.get("points_inf") is not None:
-            continue
-        cur = "BRL" if r.get("market") == "BR" else "USD"
-        if q.get(cur) is None:
-            continue
-        last, before = ys[-1], (ys[-2] if len(ys) > 1 else None)
-        gd = lambda y: (y.get("nd") or 0) + (y.get("cash") or 0) + (y.get("sti") or 0) if y and y.get("nd") is not None else None
-        a, b = gd(last), gd(before)
-        pol = rate_at(cur, last["fy"])
-        if a is None or pol is None or not last.get("ebit"):
-            continue
-        avg = (a + (b if b is not None else a)) / 2
-        est = [avg * max(pol + s, 0.0) for s in q[cur]]
-        l5["estimates"] = {"interest": {"label": "statistical estimate (not used by the rating)", "p10_p50_p90": est,
-                                        "method": f"average gross debt x (policy rate {pol:.2%} + spread quantiles {[round(x, 4) for x in q[cur]]})",
-                                        "coverage_p50": (last["ebit"] / est[1]) if est[1] else None,
-                                        "coverage_range": [(last["ebit"] / est[2]) if est[2] else None, (last["ebit"] / est[0]) if est[0] else None]}}
-    payload["interest_estimate_spreads"] = {"quantiles": q, "n": {c: len(v) for c, v in spreads.items()}}
-    return payload
-
-
-from .config import PKG_DIR as PKG_DIR_
+    return {"ladder": list(ladder), "view": "latest (includes restatements)",
+            "ifdata_quarter": ctx["anomes"], "companies": results}

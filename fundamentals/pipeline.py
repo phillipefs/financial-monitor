@@ -1,15 +1,15 @@
-"""Production pipeline of the Fundamentals feature (methodology v1.2, frozen; tag fundamentals-v1.2).
+"""Fundamentals production pipeline; v1.2 retained as the historical baseline.
 
 python -m fundamentals.pipeline refresh [--offline] [--no-selfcheck] [--dry-run]
                                      update sources incrementally (monitored companies only where the source allows
-                                     it), rebuild the v1.2 ratings, validate, publish fundamentals.json
+                                     it), rebuild the ratings, validate and replace the local fundamentals.json
 python -m fundamentals.pipeline export [--snapshot PATH]               export an existing full snapshot (no download)
 python -m fundamentals.pipeline validate                               validate the published file against itself
 python -m fundamentals.pipeline status                                 one-line summary of the published file
 
 The dashboard reads only ``fundamentals.json`` (repository root). It is replaced atomically and only after the
 acceptance checks pass; otherwise the last valid file stays published untouched. The methodology is never changed
-here: the scoring code and ``methodology_v1_2.json`` must match the frozen v1.2 manifest, or the refresh stops.
+here: the scoring code, evidence files and inherited spec must match the version's manifest, or the refresh stops.
 """
 from __future__ import annotations
 
@@ -25,7 +25,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .config import OUT_DIR, PKG_DIR, RAW_DIR, REPO_DIR, WORK_DIR
+from . import __version__ as VERSION
+from .config import OUT_DIR, PKG_DIR, RAW_DIR, REPO_DIR, RUNTIME, WORK_DIR, methodology_integrity
+from .contract import validate_export
 
 PUBLISHED = REPO_DIR / "fundamentals.json"
 MANIFEST = RAW_DIR / "sources_manifest.json"
@@ -52,25 +54,6 @@ def _atomic_write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-# ====================================================================== methodology integrity
-RUNTIME = PKG_DIR / "freeze" / "runtime_v1.2.json"
-
-
-def _norm_sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-
-
-def methodology_integrity() -> dict:
-    """The frozen v1.2 spec and scoring code must be the ones running (per-file hashes taken at the freeze tag, so no
-    git history is needed in CI). Input data files (CPI table) are refreshed by this pipeline and are not checked."""
-    rt = json.loads(RUNTIME.read_text(encoding="utf-8"))
-    spec_ok = _norm_sha(PKG_DIR / rt["spec_file"]) == rt["spec_sha256"]
-    changed = sorted(n for n, h in rt["files"].items() if not (PKG_DIR / n).exists() or _norm_sha(PKG_DIR / n) != h)
-    return {"version": "1.2", "tag": rt.get("tag"), "spec_file": rt["spec_file"], "spec_sha256": rt["spec_sha256"],
-            "frozen_code_sha256": rt["frozen_code_sha256"], "spec_ok": spec_ok, "code_files_changed": changed,
-            "files_checked": len(rt["files"]), "ok": spec_ok and not changed}
-
-
 # ====================================================================== incremental source refresh
 def _manifest() -> dict:
     try:
@@ -80,20 +63,24 @@ def _manifest() -> dict:
 
 
 def _remote_meta(sess, url: str) -> Optional[dict]:
-    """HEAD: Last-Modified / ETag / size, or None when the archive does not exist (404/403)."""
+    """Only a 404 establishes that this archive is absent; access/rate/server errors do not."""
     import requests
     for attempt in range(4):
         try:
             r = sess.head(url, timeout=120, allow_redirects=True)
-            if r.status_code in (403, 404):
+            if r.status_code == 404:
                 return None
             if r.status_code == 200:
                 return {"last_modified": r.headers.get("Last-Modified"), "etag": r.headers.get("ETag"),
                         "size": r.headers.get("Content-Length")}
-        except requests.RequestException:
-            pass
-        time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"source unreachable: {url}")
+            last = f"HTTP {r.status_code}"
+            if r.status_code not in (403, 408, 429) and r.status_code < 500:
+                break
+        except requests.RequestException as exc:
+            last = str(exc)
+        if attempt < 3:
+            time.sleep(2 ** (attempt + 1))
+    raise RuntimeError(f"source unreachable: {url} ({last})")
 
 
 def _lm_ts(lm: Optional[str]) -> Optional[float]:
@@ -106,10 +93,9 @@ def _lm_ts(lm: Optional[str]) -> Optional[float]:
 def _needs_download(path: Path, meta: dict, prev: Optional[dict]) -> bool:
     if not path.exists() or path.stat().st_size == 0:
         return True
-    if prev:
-        return (meta.get("last_modified"), meta.get("etag")) != (prev.get("last_modified"), prev.get("etag"))
-    remote = _lm_ts(meta.get("last_modified"))
-    return remote is not None and remote > path.stat().st_mtime      # first run on an existing cache: trust newer files
+    # Compare upstream versions to upstream versions, never the full SEC archive size to a filtered ZIP.
+    keys = ("etag", "last_modified", "size")
+    return not any(meta.get(k) for k in keys) or any(meta.get(k) != (prev or {}).get(k) for k in keys)
 
 
 def _download(sess, url: str, path: Path) -> None:
@@ -246,35 +232,54 @@ def _filter_fsds(src: Path, dst: Path, ciks: set) -> int:
 
 
 def sync_fsds(sess, ciks: List[int], man: dict, changed: List[str], log=_log) -> List[str]:
-    """Financial Statement Data Sets kept per quarter, filtered to the monitored registrants (about 2% of each
-    archive). Published quarters are immutable, so a routine refresh downloads only quarters it does not hold.
-    Every quarter is downloaded again only when the set of monitored registrants grows (a new asset needs its
-    history)."""
+    """Recheck the latest 4 held quarters and up to 8 least recently checked older quarters per refresh."""
     from . import sources_sec as SEC
+    from .config import _sha256
     SEC.FSDS_DIR.mkdir(parents=True, exist_ok=True)
     want = set(ciks)
-    if not want.issubset(set(man.get("_fsds_ciks") or [])):
-        for p in SEC.FSDS_DIR.glob("*.zip"):
-            p.unlink()                                   # filtered for a smaller set of registrants: rebuild
-        for k in [k for k in man if k.startswith("sec/fsds/")]:
-            del man[k]
-        log(f"FS Data Sets: building the filtered store for {len(want)} registrants (all quarters)")
+    if not want:
+        raise ValueError("No monitored SEC registrants resolved")
+    refilter = want != set(man.get("_fsds_ciks") or [])
     have = {p.stem for p in SEC.FSDS_DIR.glob("*.zip")}
+    older = sorted(have)[:-4]
+    review = set(sorted(have)[-4:] + sorted(older, key=lambda q: (man.get(f"sec/fsds/{q}", {}).get("checked_at", ""), q))[:8])
     cur = f"{datetime.now().year}q{(datetime.now().month - 1) // 3 + 1}"
     tmp = RAW_DIR / "tmp_fsds_full.zip"
     q = "2009q2"
     while q < cur:
-        if q not in have:
+        key = f"sec/fsds/{q}"
+        prev = man.get(key) or {}
+        path = SEC.FSDS_DIR / f"{q}.zip"
+        if refilter or not prev or q not in have or q in review or path.stat().st_size == 0:
             url = SEC.FSDS_URL.format(q=q)
+            time.sleep(0.15)                             # raw HEAD session is not rate-limited like the company APIs
             meta = _remote_meta(sess, url)
             if meta is None:
-                break                                    # not published yet
-            _download(sess, url, tmp)
-            n = _filter_fsds(tmp, SEC.FSDS_DIR / f"{q}.zip", want)
-            tmp.unlink()
-            man[f"sec/fsds/{q}"] = {**meta, "checked_at": _now_iso(), "filings_kept": n}
-            changed.append(f"sec/fsds/{q}")
-            log(f"FS Data Sets {q}: {n} filings of monitored registrants kept")
+                if prev or q in have or _quarter_next(q) != cur:
+                    raise RuntimeError(f"Missing historical FS Data Set: {q}")
+                break                                    # only the most recently completed quarter may be pending
+            if refilter or not prev.get("upstream_sha256") or _needs_download(path, meta, prev):
+                _download(sess, url, tmp)
+                try:
+                    digest = _sha256(tmp)                 # SEC archive bytes, independent of local ZIP times/filter
+                    old = prev.get("upstream_sha256")
+                    reasons = []
+                    if old and digest != old:
+                        reasons.append("upstream revision")
+                    if prev and refilter:
+                        reasons.append("universe refilter")
+                    if not old or reasons or not path.is_file() or path.stat().st_size == 0:
+                        n = _filter_fsds(tmp, path, want)
+                        reason = " + ".join(reasons) or ("new quarter" if not prev else "local rebuild")
+                        prev = {**prev, "filings_kept": n, "last_download_reason": reason}
+                        changed.append(key)
+                        log(f"FS Data Sets {q}: {n} filings kept ({reason})")
+                    else:
+                        prev = {**prev, "last_download_reason": "upstream metadata only"}
+                    prev["upstream_sha256"] = digest
+                finally:
+                    tmp.unlink(missing_ok=True)
+            man[key] = {**prev, **meta, "checked_at": _now_iso()}
         q = _quarter_next(q)
     man["_fsds_ciks"] = sorted(want)
     return sorted(p.stem for p in SEC.FSDS_DIR.glob("*.zip"))
@@ -318,28 +323,40 @@ def refresh_sources(log=_log) -> dict:
     gen = requests.Session()
     gen.headers.update({"User-Agent": "financial-monitor"})                       # other public sources
     t0 = time.time()
+    # Never silently keep an archive which was previously present but now returns 404.
+    def sync_checked(sess, key, url, path, *, optional=False):
+        previous = man.get(key)
+        present = _sync(sess, key, url, path, man, changed)
+        if man.get(key) is previous and (present or previous is not None or not optional):
+            raise RuntimeError(f"Missing required or previously observed source: {key}")
+        return present
+
     # --- CVM open data (first: the FCA securities file maps B3 tickers to CNPJ)
     # --- (annual archives are regenerated upstream when a filing or restatement arrives)
     year = datetime.now().year
+    absent = []
     for kind, first in (("dfp", 2010), ("itr", 2011), ("fca", 2010)):
         folder = {"dfp": CVM.DFP_DIR, "itr": CVM.ITR_DIR, "fca": CVM.FCA_DIR}[kind]
         for y in range(first, year + 1):
             path = folder / f"{kind}_cia_aberta_{y}.zip"
             before = len(changed)
-            _sync(gen, f"cvm/{kind}/{y}", f"{CVM.CVM_BASE}/DOC/{kind.upper()}/DADOS/{kind}_cia_aberta_{y}.zip", path, man, changed)
+            key = f"cvm/{kind}/{y}"
+            if not sync_checked(gen, key, f"{CVM.CVM_BASE}/DOC/{kind.upper()}/DADOS/{kind}_cia_aberta_{y}.zip", path, optional=True):
+                absent.append(key)
             if len(changed) > before:
                 for stale in (f"cvm_{kind}_{y}.pkl", f"cvm_itrq3_{y}.pkl" if kind == "itr" else None, f"cvm_{kind}_dmpl_{y}.pkl"):
                     if stale and (WORK_DIR / stale).exists():
                         (WORK_DIR / stale).unlink()
-    _sync(gen, "cvm/cad", f"{CVM.CVM_BASE}/CAD/DADOS/cad_cia_aberta.csv", CVM.CAD_PATH, man, changed)
+    man["_cvm_absent"] = absent
+    sync_checked(gen, "cvm/cad", f"{CVM.CVM_BASE}/CAD/DADOS/cad_cia_aberta.csv", CVM.CAD_PATH)
     # --- SEC: ticker map, then the documents of the monitored registrants only
-    _sync(sec, "sec/company_tickers.json", SEC.URLS["company_tickers.json"], SEC.TICKERS_JSON, man, changed)
+    sync_checked(sec, "sec/company_tickers.json", SEC.URLS["company_tickers.json"], SEC.TICKERS_JSON)
     SEC.ticker_to_cik.cache_clear()
     ciks = monitored_ciks()
     docs = sec_company_documents(rl, ciks, log)
     man["_sec_company_documents"] = {**docs, "fetched_at": _now_iso()}
     log(f"SEC company documents: {docs}")
-    # --- SEC Financial Statement Data Sets (filtered store; new quarters only)
+    # --- SEC Financial Statement Data Sets (filtered store; bounded upstream revision checks)
     quarters = sync_fsds(sec, ciks, man, changed, log)
     # --- derived SEC stores, rebuilt every run from the filtered inputs with the frozen builders (fast)
     workers = min(6, os.cpu_count() or 2)
@@ -350,8 +367,8 @@ def refresh_sources(log=_log) -> dict:
     log("build FS Data Sets supplement (filings absent from company facts)")
     SEC.build_num_supplement(workers=workers)
     man["_pre_quarters"] = quarters
-    # --- BCB IF.data: an empty cached registry means "not published yet" at that time; look again
-    for p in WORK_DIR.glob("ifdata_cad_*.json"):
+    # --- Older IF.data clients cached transport failures as empty registries AND empty values.
+    for p in WORK_DIR.glob("ifdata*.json"):
         try:
             if not json.loads(p.read_text(encoding="utf-8")):
                 p.unlink()
@@ -418,7 +435,7 @@ IND = {  # key: (label, unit, description)
     "roe_rel_drawdown": ("ROE relative drawdown", "ratio", "Depth of the worst ROE year relative to the median"),
     "revenue_drawdown": ("Real revenue drawdown", "pct", "Largest fall of inflation-adjusted revenue from its peak"),
     "revenue_growth": ("Real revenue growth", "pct", "Trend growth of inflation-adjusted revenue per year"),
-    "net_issuance": ("Net share issuance", "pct", "Cash issuance minus buybacks over invested capital, per year"),
+    "net_issuance": ("Net cash share issuance / invested capital", "pct", "Issuance proceeds less buybacks divided by invested capital, not a change in shares outstanding"),
     "roe": ("ROE (USD, PPP)", "pct", "Return on equity, inflation-adjusted to USD terms"),
     "ppop_provisions": ("Pre-provision profit / provisions", "x", "(Pre-tax income + provisions) / provisions"),
     "npl": ("Non-performing loans", "pct", "E-H share (BCB) or nonaccrual loans / loans (SEC)"),
@@ -482,13 +499,20 @@ def _basis(key: str, v: dict, cyc: bool, reg: dict) -> str:
     else:
         t_part = f"latest FY {fy}"
     if key in ("roic", "gpa", "roe"):
+        if n and n < 6:
+            return f"Short history: median of {n} fiscal years and {t_part} (median alone if recent gain is an outlier)"
         return f"Blend of {n} fiscal years (median) + last 3 years + {t_part}"
     if key == "nd_ebitda":
         if cyc:
             return f"Net debt at FY {fy} / average EBITDA of the last 3 fiscal years (cyclical)"
         return f"Net debt and EBITDA, {t_part}" if ttm_req else f"Net debt and EBITDA, FY {fy}"
     if key == "liquidity":
-        return f"Cash, short-term debt and CFO, {t_part}" if ttm_req else f"Cash, short-term debt and CFO, FY {fy}"
+        basis = f"Cash, short-term debt and CFO, {t_part}" if ttm_req else f"Cash, short-term debt and CFO, FY {fy}"
+        if v.get("t4b"):
+            run = v["t4b"]["cash_runway"]
+            cash = "unavailable" if run is None else "no cash deficit" if run == "inf" or run == math.inf else f"{run:.2f} years"
+            return f"{basis}. Scored runway includes SBC. Separate T4b cash runway (CFO minus all capex): {cash}."
+        return basis
     if key == "coverage":
         return f"EBIT / interest, FY {fy}"
     if key == "accruals":
@@ -596,7 +620,8 @@ def _indicators(v: dict, cyc: bool, reg: dict) -> List[dict]:
         if isinstance(val, dict):
             val = {k: _f(x) for k, x in val.items()}
         out.append({"key": key, "dim": i.get("dimension"), "weight": i.get("weight"),
-                    "value": _f(val), "pts": [_f(pi), _f(ps)], "state": state, "basis": _basis(key, v, cyc, reg)})
+                    "value": _f(val), "pts": [_f(pi), _f(ps)], "state": state, "basis": _basis(key, v, cyc, reg),
+                    **{k: i[k] for k in ("tags", "provenance") if i.get(k)}})
     order = {"D1": 1, "D2": 2, "D3": 3, "D4": 4, "D5": 5}
     return sorted(out, key=lambda x: (order.get(x["dim"], 9), -(x["weight"] or 0)))
 
@@ -647,8 +672,14 @@ def _fp(v: dict) -> str:
 
 
 def export(payload: dict, built_at: Optional[str] = None) -> dict:
-    """Full v1.2 snapshot -> compact dashboard contract (one record per configured asset)."""
+    """Export a snapshot from this exact runtime (one record per configured asset)."""
     from .universe import dashboard_universe
+    if payload.get("methodology_version") != VERSION:
+        raise ValueError(f"Will not relabel snapshot {payload.get('methodology_version')} as {VERSION}")
+    integ = methodology_integrity()
+    source = payload.get("provenance") or {}
+    if not integ["ok"] or (source.get("spec_sha256"), source.get("code_sha256")) != (integ["spec_sha256"], integ["frozen_code_sha256"]):
+        raise ValueError("Snapshot provenance does not match the verified runtime; rebuild before exporting")
     cyc = {c.ticker: bool(getattr(c, "cyclical", False)) for c in dashboard_universe()}
     now = datetime.now()
     comps = {}
@@ -673,9 +704,9 @@ def export(payload: dict, built_at: Optional[str] = None) -> dict:
             "model": model, "model_label": MODEL_LABEL.get(model, model), "variant": v.get("variant"),
             "variant_label": VARIANT_LABEL.get(v.get("variant")), "n_years": v.get("n_years"),
             "last_fy": (v.get("last_fy") or "")[:10] or None, "fy_age_months": age,
-            "stale": age is not None and age > STALE_FY_MONTHS,
+            "stale": None if age is None else age > STALE_FY_MONTHS,
             "ttm": {"required": bool(v.get("ttm_required")), "available": bool(v.get("ttm_available")),
-                    "q_end": (v.get("ttm") or {}).get("q_end")},
+                    "q_end": (v.get("ttm") or {}).get("q_end"), "required_end": (v.get("ttm") or {}).get("required_end")},
             "near_threshold": bool(v.get("near_threshold")), "short_history": bool(v.get("short_history")),
             "limiters": [{k: l.get(k) for k in ("code", "kind", "level", "reason")} for l in (v.get("limiters") or [])],
             "dimensions": [{"key": d, "label": DIM_LABEL.get(model, DIM_LABEL["general"]).get(d, d), "inf": _f(x.get("inf")),
@@ -687,6 +718,9 @@ def export(payload: dict, built_at: Optional[str] = None) -> dict:
         if c.get("lookthrough"):
             rec["lookthrough"] = c["lookthrough"]
             rec["caps"] = v.get("caps") or []
+            rec["holding_cap"] = v.get("holding_cap")
+        if v.get("t4b"):
+            rec["t4b"] = {k: _f(x) for k, x in v["t4b"].items()}
         cap = _capital(v)
         if cap:
             rec["capital"] = cap
@@ -697,8 +731,7 @@ def export(payload: dict, built_at: Optional[str] = None) -> dict:
     counts: Dict[str, int] = {}
     for r in comps.values():
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    integ = methodology_integrity()
-    return {"schema": SCHEMA, "feature": "fundamentals", "methodology_version": "1.2", "freeze_tag": integ.get("tag"),
+    return {"schema": SCHEMA, "feature": "fundamentals", "methodology_version": VERSION, "freeze_tag": integ.get("tag"),
             "spec_sha256": integ["spec_sha256"], "frozen_code_sha256": integ["frozen_code_sha256"],
             "built_at": built_at or payload.get("built_at"), "refreshed_at": _now_iso(),
             "data_view": payload.get("view"), "ifdata_quarter": payload.get("ifdata_quarter"), "sources": source_dates(),
@@ -711,24 +744,62 @@ def _rated(c: dict) -> bool:
     return c.get("status") in ("determined", "limited", "indeterminate")
 
 
-def validate(cand: dict, prev: Optional[dict], universe: Optional[List[str]] = None, errors: Optional[Dict[str, str]] = None) -> dict:
+def _t4b_migration(old, new):
+    """The only approved relaxation is a former T4b cap with otherwise unchanged risk gates and scores."""
+    def other_gates(record):
+        return {(l.get("code"), l.get("level"), l.get("kind")) for l in record.get("limiters", [])
+                if l.get("code") not in ("T4b", "score", "requirements", "history")}
+    return (old.get("rating") == 2 and new.get("rating", 0) > 2 and new.get("t4b") is not None
+            and old.get("score") == new.get("score") and old.get("dimensions") == new.get("dimensions")
+            and other_gates(old) == other_gates(new)
+            and any(l.get("code") == "T4b" and l.get("level") == 2 for l in old.get("limiters", []))
+            and not any(l.get("code") == "T4b" for l in new.get("limiters", [])))
+
+
+def validate(cand: dict, prev: Optional[dict], universe: Optional[List[str]] = None, errors: Optional[Dict[str, str]] = None,
+             *, existing_publication: bool = False) -> dict:
     """Acceptance criteria of the v1.0 plan (13), checked before a refresh is published."""
     problems, warnings = [], []
-    if cand.get("schema") != SCHEMA or cand.get("methodology_version") != "1.2":
-        problems.append("schema or methodology version mismatch")
     integ = methodology_integrity()
+    try:
+        validate_export(cand)
+    except (ValueError, TypeError) as exc:
+        return {"ok": False, "problems": [str(exc)], "warnings": [], "rated": 0, "in_scope": 0, "integrity": integ}
+    if cand.get("methodology_version") != VERSION or cand.get("schema") != SCHEMA:
+        problems.append("schema or methodology version mismatch")
+    if (cand.get("spec_sha256"), cand.get("frozen_code_sha256")) != (integ["spec_sha256"], integ["frozen_code_sha256"]):
+        # The read-only command can recognize the exact pre-cleanup publication.
+        # Refresh, export and every new candidate must have the current code digest.
+        retained = existing_publication and hashlib.sha256(
+            json.dumps(cand, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        ).hexdigest() == json.loads(RUNTIME.read_text(encoding="utf-8")).get("retained_publication_sha256")
+        if not retained:
+            problems.append("export does not identify the verified specification and code")
+        else:
+            warnings.append("Existing publication matches the pinned pre-cleanup snapshot; no new export was performed")
     if not integ["ok"]:
-        problems.append(f"methodology files differ from the frozen v1.2 (spec_ok={integ['spec_ok']}, changed={integ['code_files_changed']})")
+        problems.append(f"methodology files differ from v{VERSION} (spec_ok={integ['spec_ok']}, changed={integ['code_files_changed']})")
     comps = cand.get("companies") or {}
     if universe is not None:
         missing = sorted(set(universe) - set(comps))
         if missing:
             problems.append(f"{len(missing)} configured assets missing from the export: {missing[:10]}")
+        extra = sorted(set(comps) - set(universe))
+        if extra:
+            problems.append(f"unconfigured assets in the export: {extra[:10]}")
+    from collections import Counter
+    if cand.get("counts") != dict(Counter(c["status"] for c in comps.values())):
+        problems.append("summary counts differ from the final company records")
     for t, c in comps.items():
         if c.get("status") in ("determined", "limited", "indeterminate"):
             r, m = c.get("rating"), c.get("rating_max")
-            if not isinstance(r, int) or not 1 <= r <= 5 or (m is not None and m < r):
+            if type(r) is not int or type(m) is not int or not 1 <= r <= m <= 5:
                 problems.append(f"{t}: invalid rating {r}/{m}")
+            if c.get("status") != ("determined" if r == m else "limited" if m == r + 1 else "indeterminate"):
+                problems.append(f"{t}: status inconsistent with star interval")
+            tt = c.get("ttm") or {}
+            if tt.get("available") and (not tt.get("required") or not tt.get("q_end")):
+                problems.append(f"{t}: TTM must identify its actual end date")
     n_rated = sum(_rated(c) for c in comps.values())
     n_scope = sum(c.get("status") != "not_company" for c in comps.values()) or 1
     errs = errors or {}
@@ -745,8 +816,14 @@ def validate(cand: dict, prev: Optional[dict], universe: Optional[List[str]] = N
             problems.append(f"rated coverage fell from {p_rated}/{p_scope} to {n_rated}/{n_scope}")
         for t, c in comps.items():
             o = p.get(t) or {}
-            if _rated(o) and _rated(c) and abs(c["rating"] - o["rating"]) >= 2 and c.get("data_fp") == o.get("data_fp"):
-                big.append(t)
+            same_data = c.get("data_fp") == o.get("data_fp")
+            if same_data and prev.get("methodology_version") == VERSION and o.get("t4b") and c.get("t4b"):
+                same_data = all(o["t4b"].get(k) == c["t4b"].get(k) for k in ("period_end", "funds", "cfo", "capex"))
+            if _rated(o) and _rated(c) and abs(c["rating"] - o["rating"]) >= 2 and same_data:
+                if prev.get("methodology_version") in ("1.2", "1.2.1", "1.2.2") and VERSION == "1.2.3" and _t4b_migration(o, c):
+                    warnings.append(f"{t}: approved change from a binding T4b cap to a financing advisory")
+                else:
+                    big.append(t)
             if _rated(o) and not _rated(c) and t not in errs:
                 warnings.append(f"{t}: rated before, now N/A ({c.get('na_reason')})")
         if big:
@@ -758,20 +835,25 @@ def validate(cand: dict, prev: Optional[dict], universe: Optional[List[str]] = N
 def _carry_forward(cand: dict, prev: Optional[dict], errors: Dict[str, str]) -> List[str]:
     """A company that fails in this refresh keeps its last valid record, flagged with the date it comes from."""
     kept = []
-    if not prev:
+    if not prev or prev.get("methodology_version") != cand.get("methodology_version"):
         return kept
     for t, why in errors.items():
         o = (prev.get("companies") or {}).get(t)
         if o and _rated(o):
-            cand["companies"][t] = {**o, "carried_forward": {"from": o.get("carried_forward", {}).get("from") or prev.get("refreshed_at"),
-                                                             "reason": why[:200]}}
+            age = _months(o.get("last_fy") or "", datetime.now())
+            cand["companies"][t] = {**o, "fy_age_months": age, "stale": None if age is None else age > STALE_FY_MONTHS,
+                                    "carried_forward": {"from": o.get("carried_forward", {}).get("from") or prev.get("refreshed_at"),
+                                                        "methodology_version": prev["methodology_version"], "reason": why[:200]}}
             kept.append(t)
+    if kept:
+        from collections import Counter
+        cand["counts"] = dict(sorted(Counter(c["status"] for c in cand["companies"].values()).items()))
     return kept
 
 
 def _summary(report: dict) -> str:
-    lines = ["## Fundamentals refresh (methodology v1.2)", "",
-             f"- Result: **{'published' if report.get('published') else ('dry run: validated, not written' if report.get('dry_run') and report.get('ok') else 'not published (last valid file kept)')}**",
+    lines = [f"## Fundamentals refresh (methodology v{VERSION})", "",
+             f"- Result: **{'validated and written locally (remote not confirmed)' if report.get('published') else ('dry run: validated, not written' if report.get('dry_run') and report.get('ok') else 'not published (last valid file kept)')}**",
              f"- Rated companies: {report.get('rated')} of {report.get('in_scope')} in scope",
              f"- Sources changed: {', '.join(report.get('changed') or []) or 'none'}"]
     for k in ("problems", "warnings", "carried_forward"):
@@ -780,10 +862,34 @@ def _summary(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _prepare_candidate(payload, prev, selfcheck):
+    from . import run12
+    errors = {t: v["versions"]["L5"]["na_reason"] for t, v in payload["companies"].items()
+              if str(((v.get("versions") or {}).get("L5") or {}).get("na_reason") or "").startswith("pipeline error")}
+    cand = export(payload)
+    kept = _carry_forward(cand, prev, errors)
+    rep = validate(cand, prev, _configured(), errors)
+    if errors and prev and prev.get("methodology_version") != VERSION:
+        rep["ok"] = False
+        rep["problems"].append("incomplete version migration: keep the previous complete snapshot")
+    if selfcheck and rep["ok"]:
+        _log(f"property tests (selfcheck v{VERSION})")
+        from . import selfcheck as checks
+        run12.activate()
+        sc = checks.run(out_name="selfcheck_pipeline.json", verbose=False)
+        bad = {k: len(v["violations"]) for k, v in sc.items() if isinstance(v, dict) and v.get("violations")}
+        flags = {k: v.get("ok") for k, v in sc.items() if isinstance(v, dict) and "ok" in v and v.get("ok") is False}
+        if bad or flags:
+            rep["ok"] = False
+            rep["problems"].append(f"selfcheck failed: violations={bad} checks={flags}")
+        rep["selfcheck"] = {k: (v["tests"], len(v["violations"])) for k, v in sc.items() if isinstance(v, dict) and "tests" in v}
+    rep["carried_forward"] = kept
+    return cand, rep
+
+
 def refresh(offline: bool = False, selfcheck: bool = True, dry_run: bool = False) -> int:
     """Exit codes: 0 published or unchanged, 2 validation failed (last valid file kept), 1 infrastructure error."""
     from . import run12
-    from .universe import dashboard_universe
     t0 = time.time()
     integ = methodology_integrity()
     if not integ["ok"]:
@@ -791,25 +897,9 @@ def refresh(offline: bool = False, selfcheck: bool = True, dry_run: bool = False
         return 2
     prev = json.loads(PUBLISHED.read_text(encoding="utf-8")) if PUBLISHED.exists() else None
     src = {"changed": []} if offline else refresh_sources()
-    _log("build v1.2 snapshot")
-    payload = run12.snapshot()
-    errors = {t: v["versions"]["L5"]["na_reason"] for t, v in payload["companies"].items()
-              if str(((v.get("versions") or {}).get("L5") or {}).get("na_reason") or "").startswith("pipeline error")}
-    cand = export(payload)
-    kept = _carry_forward(cand, prev, errors)
-    rep = validate(cand, prev, [a for a in _configured()], errors)
-    if selfcheck and rep["ok"]:
-        _log("property tests (selfcheck v1.2)")
-        from . import selfcheck11
-        run12.activate()
-        sc = selfcheck11.run(out_name="selfcheck_pipeline.json", verbose=False)
-        bad = {k: len(v["violations"]) for k, v in sc.items() if isinstance(v, dict) and v.get("violations")}
-        flags = {k: v.get("ok") for k, v in sc.items() if isinstance(v, dict) and "ok" in v and v.get("ok") is False}
-        if bad or flags:
-            rep["ok"] = False
-            rep["problems"].append(f"selfcheck failed: violations={bad} checks={flags}")
-        rep["selfcheck"] = {k: (v["tests"], len(v["violations"])) for k, v in sc.items() if isinstance(v, dict) and "tests" in v}
-    rep.update({"changed": src.get("changed"), "carried_forward": kept, "elapsed_s": round(time.time() - t0), "dry_run": dry_run})
+    _log(f"build v{VERSION} snapshot")
+    cand, rep = _prepare_candidate(run12.snapshot(), prev, selfcheck)
+    rep.update({"changed": src.get("changed"), "elapsed_s": round(time.time() - t0), "dry_run": dry_run})
     cand_path = OUT_DIR / "fundamentals_candidate.json"
     _atomic_write(cand_path, json.dumps(cand, ensure_ascii=False, separators=(",", ":")))
     if rep["ok"] and not dry_run:
@@ -837,7 +927,7 @@ def main(argv=None) -> int:
     r.add_argument("--no-selfcheck", action="store_true")
     r.add_argument("--dry-run", action="store_true", help="run every step but do not replace fundamentals.json")
     e = sub.add_parser("export")
-    e.add_argument("--snapshot", default=str(OUT_DIR / "snapshot_v12_final.json"))
+    e.add_argument("--snapshot", default=str(OUT_DIR / "snapshot_v12.json"))
     e.add_argument("--publish", action="store_true", help="validate and write fundamentals.json")
     sub.add_parser("validate")
     sub.add_parser("status")
@@ -852,9 +942,8 @@ def main(argv=None) -> int:
             return 1
     if a.cmd == "export":
         payload = json.loads(Path(a.snapshot).read_text(encoding="utf-8"))
-        cand = export(payload)
         prev = json.loads(PUBLISHED.read_text(encoding="utf-8")) if PUBLISHED.exists() else None
-        rep = validate(cand, prev, _configured())
+        cand, rep = _prepare_candidate(payload, prev, selfcheck=a.publish)
         print(json.dumps({k: rep[k] for k in ("ok", "problems", "warnings", "rated", "in_scope")}, indent=1))
         if a.publish and rep["ok"]:
             _atomic_write(PUBLISHED, json.dumps(cand, ensure_ascii=False, indent=1) + "\n")
@@ -862,7 +951,7 @@ def main(argv=None) -> int:
         return 0 if rep["ok"] else 2
     if a.cmd == "validate":
         cur = json.loads(PUBLISHED.read_text(encoding="utf-8"))
-        rep = validate(cur, None, _configured())
+        rep = validate(cur, None, _configured(), existing_publication=True)
         print(json.dumps({k: rep[k] for k in ("ok", "problems", "warnings", "rated", "in_scope")}, indent=1))
         return 0 if rep["ok"] else 2
     if a.cmd == "status":

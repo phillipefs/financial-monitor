@@ -18,7 +18,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from .config import load_spec, methodology
+from .config import load_spec
+from .spec import get as methodology
 
 M = methodology()
 G = M["general"]
@@ -197,6 +198,21 @@ def _blend_forced(series, ttm, cyclical, t_outlier: bool):
     return lvl, {"m10": m10, "m3": m3, "t": t, "t_outlier": t_outlier, "n": n}
 
 
+def _blend_bounded_t(series, t, cyclical, mode, historical_interval, t_bounds):
+    if historical_interval or not t_bounds or t_bounds[0] == t_bounds[1]:
+        return blend(series, t, cyclical, interval_mode=mode if historical_interval else None)
+    # The gains-only outlier rule is discontinuous. Even with exact historical
+    # observations, an uncertain recent return can straddle its cutoff.
+    lo, hi = t_bounds
+    left, right = blend(series, lo, cyclical), blend(series, hi, cyclical)
+    candidates = [left, right]
+    if not left[1]["t_outlier"] and right[1]["t_outlier"]:
+        m = median(series)
+        mad = max(G["outlier_mad_floor"], G["outlier_mad_scale"] * median([abs(v-m) for v in series]))
+        candidates.append(_blend_forced(series, m + G["outlier_mad_k"] * mad, cyclical, False))
+    return (min if mode == "inf" else max)(candidates, key=lambda item: item[0])
+
+
 # ------------------------------------------------------------------ availability
 def available(records: List[dict], asof: Optional[pd.Timestamp], track: str) -> Tuple[List[dict], dict]:
     """Records known at ``asof``. PIT/CVM: the version whose values we hold must
@@ -342,11 +358,24 @@ def year_values(r: dict, prev: Optional[dict], mode: str) -> dict:
             if ls is None:
                 l_ub, l_lb = _num(v.get(pf + "lease_liab_ub")), _num(v.get(pf + "lease_liab_lb"))
                 if mode == "inf":
-                    ls = lease if l_ub is None else l_ub         # provable opening bound when reported (v1.1 rule otherwise)
+                    # The closing lease is not an upper bound on an earlier liability.
+                    if l_ub is None and None in (t, e, d):
+                        return None, None, None
+                    ls = l_ub if l_ub is not None else max(0.0, t - e - d - (pr or 0.0))
                 else:
                     ls = l_lb if l_lb is not None else 0.0
-            pr = (pr if pr is not None else (prov if mode == "inf" else 0.0))
-            s = s if s is not None else (0.0 if mode == "inf" else sti)
+            if pr is None:
+                if mode == "inf" and None in (t, e, d):
+                    return None, None, None
+                pr = max(0.0, t - e - d - ls) if mode == "inf" else 0.0
+                opening_cl = _num(v.get(pf + "current_liabilities"))
+                if mode == "inf" and opening_cl is not None:
+                    pr = min(pr, max(0.0, t - e - opening_cl))
+            if s is None:
+                opening_ca = _num(v.get(pf + "current_assets"))
+                if mode == "sup" and (c is None or (opening_ca is None and t is None)):
+                    return None, None, None
+                s = 0.0 if mode == "inf" else max(0.0, (opening_ca if opening_ca is not None else t) - c)
         else:
             ls, pr, s = lease, prov, sti
         if None in (e, t, c, d):
@@ -435,6 +464,9 @@ def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
     (v1.0 spec) the next representation is used as a value, as in the PoC."""
     src = recs[-1]["source"]
     reps = _interest_reps(src)
+    if src == "CVM":
+        # A DRE financial-expense total includes non-interest items such as FX.
+        reps = [field for field in reps if field != "fin_expense"]
     last = recs[-1]["v"]
     ff = recs[-1].get("frozen_fields")
     frozen = None
@@ -461,7 +493,7 @@ def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
         if prx is not None and not has_bound:
             out.append((abs(prx), "proxy_" + str(v.get("interest_proxy_kind", ""))))   # v1.2 P1: labelled proxy, both cases
             continue
-        if feat("provable_bounds"):
+        if feat("provable_bounds") or src == "CVM":
             if src == "CVM" and frozen != "fin_expense" and _num(v.get("fin_expense")) is not None:
                 ub = abs(_num(v.get("fin_expense")))
                 out.append((ub if mode == "inf" else 0.0, "bounded"))
@@ -530,10 +562,22 @@ def _ttm_quantities(ttm_rec, last_year, company, mode, tax_rate):
     ni, cfo = _num(v.get("ni")), _num(v.get("cfo"))
     nopat = ebit * (1 - tax_rate) if (ebit is not None and tax_rate is not None) else None
     roic = None
+    roic_bounds = None
     if nopat is not None and yv["ic_avg"] is not None and yv["ao_avg"] is not None:
         denom = max(yv["ic_avg"], LAMBDA * yv["ao_avg"])
         if denom > 0:
             roic = min(max(nopat / denom, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+            if yv["gaps"] and feat("provable_bounds"):
+                other = year_values(r, None, "sup" if mode == "inf" else "inf")
+                if other["ic_avg"] is not None and other["ao_avg"] is not None:
+                    alt = max(other["ic_avg"], LAMBDA * other["ao_avg"])
+                    if alt > 0:
+                        # A negative NOPAT reverses the direction of the denominator bound.
+                        end = min(max(nopat / alt, G["roic_year_clip"][0]), G["roic_year_clip"][1])
+                        bounds = [ppp_to_usd(x, r["currency"], r["fy_end"])[0] for x in (roic, end)]
+                        if None not in bounds:
+                            roic_bounds = (min(bounds), max(bounds))
+                        roic = min(roic, end) if mode == "inf" else max(roic, end)
     roic_usd, _ = ppp_to_usd(roic, r["currency"], r["fy_end"])
     rev, gp = _num(v.get("revenue")), _num(v.get("gross_profit"))
     if gp is None and rev is not None and _num(v.get("cogs")) is not None:
@@ -549,9 +593,18 @@ def _ttm_quantities(ttm_rec, last_year, company, mode, tax_rate):
     capex = _num(v.get("capex"))
     sbc = _num(v.get("sbc")) or 0.0
     fcf_eff = (cfo - capex - sbc) if (cfo is not None and capex is not None) else None
-    return {"roic_usd": roic_usd, "gpa": gpa, "ebitda": ebitda, "nd": yv["nd"], "cash": yv["cash"], "sti": yv["sti"],
+    return {"roic_usd": roic_usd, "roic_bounds": roic_bounds, "gpa": gpa, "ebitda": ebitda, "nd": yv["nd"], "cash": yv["cash"], "sti": yv["sti"],
             "st_debt": _num(v.get("st_debt")), "cfo": cfo, "ni": ni, "fcf_eff": fcf_eff, "ta": yv["ta"],
             "q_end": r["fy_end"].strftime("%Y-%m-%d")}
+
+
+def _cash_runway(funds, reported_flows):
+    cfo, capex = (_num(reported_flows.get(k)) for k in ("cfo", "capex"))
+    if cfo is None or capex is None:
+        return None
+    if cfo >= capex:
+        return math.inf
+    return funds / (capex - cfo) if funds is not None else None
 
 
 def _general(recs, company, res, mode, ttm_info=None):
@@ -770,7 +823,10 @@ def _general(recs, company, res, mode, ttm_info=None):
         ind["roic"] = None
     else:
         has_iv = feat("provable_bounds") and any(y.get("roic_usd_lo") != y.get("roic_usd_hi") for y in years)
-        ind["roic"], res["roic_blend"] = blend(roic_series, t_roic, cyc, interval_mode=mode if has_iv else None)
+        bounds = tq.get("roic_bounds") if tq else None
+        if ttm_req and (tq is None or tq["roic_usd"] is None):
+            bounds = (TT["t_worst_roic"], TT["t_best_roic"])
+        ind["roic"], res["roic_blend"] = _blend_bounded_t(roic_series, t_roic, cyc, mode, has_iv, bounds)
     if company.no_cogs:
         ind["gpa"] = "inapplicable"
     else:
@@ -783,7 +839,8 @@ def _general(recs, company, res, mode, ttm_info=None):
             ind["gpa"] = blend([x if x is not None else big for x in gps], t_gpa, cyc, interval_mode=mode)[0]
             res["flags"].add("gpa_interval_years")
         else:
-            ind["gpa"] = None if any(x is None for x in gps) else blend(gps, t_gpa, cyc)[0]
+            gp_bounds = (TT["t_worst_gpa"], TT["t_best_gpa"]) if ttm_req and (tq is None or tq["gpa"] is None) else None
+            ind["gpa"] = None if any(x is None for x in gps) else _blend_bounded_t(gps, t_gpa, cyc, mode, False, gp_bounds)[0]
     # D2
     acc = [y["accruals"] for y in years[-min(3, n):]]
     ind["accruals"] = None if any(a is None for a in acc) else float(np.mean(acc))
@@ -971,6 +1028,14 @@ def _general(recs, company, res, mode, ttm_info=None):
     else:
         gi["sum_fcf_5y"] = None if any((y["fcf"] is None or not y["fcf_bounded"]) for y in k5) else sum(y["fcf"] for y in k5)
     gi["runway"] = runway
+    if feat("t4b_cash_runway"):
+        # Do not substitute an annual observation for a required but missing TTM.
+        source = (ttm_info.get("rec") or {}) if ttm_req else recs[-1]
+        flows = source.get("v", {})
+        gi["runway"] = _cash_runway(liq_cash, flows)
+        res["t4b"] = {"cash_runway": gi["runway"], "funds": liq_cash, "cfo": _num(flows.get("cfo")),
+                      "capex": _num(flows.get("capex")), "cumulative_fcf": gi["sum_fcf_5y"],
+                      "fiscal_years": len(k5), "period_end": str(source["fy_end"].date()) if source else None}
     gi["equity_negative_losses"] = (last["eq"] is not None and last["eq"] < 0 and
                                     all(y["ni"] is not None for y in years) and sum(y["ni"] for y in years) < 0)
     gi["equity_negative_buybacks"] = (last["eq"] is not None and last["eq"] < 0 and not gi["equity_negative_losses"])
@@ -1082,6 +1147,20 @@ def _ttm_roe(ttm, mode):
     return (TT.get("t_worst_roic", -0.5) if mode == "inf" else TT.get("t_best_roic", 1.0)), True
 
 
+def _financial_latest_loss(fy_ni, ttm, mode):
+    if fy_ni is not None and fy_ni < 0:
+        return True
+    if not (ttm and ttm.get("required") and feat("ttm")):
+        return None if fy_ni is None else False
+    values = ((ttm.get("rec") or {}).get("v") or {})
+    recent = _num(values.get("ni_parent", values.get("ni")))
+    if recent is not None and recent < 0:
+        return True
+    if fy_ni is None or recent is None:
+        return None if mode == "inf" else False
+    return False
+
+
 def _sec_bank_capital(last: dict) -> Optional[dict]:
     """US holding capital (v1.1 entity consistency): undimensioned CommonEquityTierOneCapitalRatio is the
     registrant's consolidated ratio; requirement 4.5% + 2.5% buffer for assets < US$100 bn (12 CFR 217.11).
@@ -1154,12 +1233,8 @@ def _bank(recs, company, res, mode, reg, ttm=None):
     else:
         ind["capital_buffer"] = None
     nsr = []
-    if ((reg or {}).get("npl_context") or {}).get("not_scored") and not (reg or {}).get("npl"):
-        nsr.append("NPL " + reg["npl_context"]["not_scored"])
     if (reg or {}).get("capital_context") and not (reg or {}).get("capital"):
         nsr.append("capital of a partial entity (context only)")
-    if nsr:
-        res["regulatory_not_scored"] = "; ".join(nsr)
     npl = (reg or {}).get("npl")
     if npl and npl.get("npl_eh") is not None:
         ind["npl"] = npl["npl_eh"]
@@ -1177,6 +1252,15 @@ def _bank(recs, company, res, mode, reg, ttm=None):
             res["flags"].add("npl_4966_problem_assets")
         else:
             ind["problem_assets"] = "inapplicable"
+    if ind["npl"] is None and company.variant != "broker":
+        if src == "CVM" and feat("npl_4966") and (reg or {}).get("credit_quality_regime") == "Res. CMN 4.966":
+            pa = (reg or {}).get("npl_4966") or {}
+            why = "partial entity (context only)" if pa.get("entity_consistency") == "partial" else "no usable domestic portfolio disclosure"
+            nsr.append("Res. CMN 4.966 problem assets: " + why)
+        elif ((reg or {}).get("npl_context") or {}).get("not_scored"):
+            nsr.append("NPL " + reg["npl_context"]["not_scored"])
+    if nsr:
+        res["regulatory_not_scored"] = "; ".join(nsr)
     if company.variant == "broker":
         # v1.2 P5: credit-provision measures do not describe a broker-dealer; regulatory net capital coverage instead
         ind["ppop_provisions"] = "inapplicable"
@@ -1193,7 +1277,7 @@ def _bank(recs, company, res, mode, reg, ttm=None):
     k5 = nis[-min(5, n):]
     gi["losses_5y"] = None if any(x is None for x in k5) else sum(x < 0 for x in k5)
     gi["sum_ni_5y"] = None if any(x is None for x in k5) else sum(k5)
-    gi["loss_latest"] = None if nis[-1] is None else nis[-1] < 0
+    gi["loss_latest"] = _financial_latest_loss(nis[-1], ttm, mode)
     gi["all_losses_10y"] = None if any(x is None for x in nis) else sum(x < 0 for x in nis)
     res["years"] = [{"fy": r["fy_end"].strftime("%Y-%m-%d"), "roe": x[0] if x[0] != "neg_equity" else None,
                      "roe_usd": x[1], "ni": x[2]} for r, x in zip(recs, roes)]
@@ -1215,6 +1299,17 @@ def _insurer(recs, company, res, mode, ttm=None):
     roes = _roe_series(adj_recs, mode)
     usd = [x[1] for x in roes]
     nis = [x[2] for x in roes]
+    if ttm and ttm.get("rec") and recs[-1]["v"].get("equity_fv_gains") is not None:
+        rec = ttm["rec"]
+        vals = dict(rec["v"])
+        ni = _num(vals.get("ni_parent", vals.get("ni")))
+        fv = _num(vals.get("equity_fv_gains"))
+        if ni is None or fv is None:
+            vals["ni_parent"] = vals["ni"] = None
+            res["flags"].add("ttm_gap")
+        else:
+            vals["ni_parent"] = ni - 0.79 * fv
+        ttm = {**ttm, "rec": {**rec, "v": vals}}
     t_roe, _ = _ttm_roe(ttm, mode)
     if any(x is None for x in usd):
         ind["roe"] = None
@@ -1225,7 +1320,10 @@ def _insurer(recs, company, res, mode, ttm=None):
     if company.model == "insurer":
         pe = _num(last.get("premiums_earned"))
         cl, ac, ou = _num(last.get("claims")), _num(last.get("acquisition_costs")), _num(last.get("other_underwriting"))
-        ind["combined_ratio"] = ((cl + ac + (ou or 0.0)) / pe) if (None not in (pe, cl, ac) and pe > 0) else None
+        if "sec_combined_ratio" in last or (adj_recs[-1].get("source") == "SEC" and feat("v12")):
+            ind["combined_ratio"] = last.get("sec_combined_ratio")
+        else:
+            ind["combined_ratio"] = ((cl + ac + (ou or 0.0)) / pe) if (None not in (pe, cl, ac) and pe > 0) else None
         ind["premiums_equity"] = (pe / eq) if (pe is not None and eq and eq > 0) else None
         ind["equity_assets_ins"] = (eq / ta) if (eq is not None and ta) else None
     else:
@@ -1250,7 +1348,7 @@ def _insurer(recs, company, res, mode, ttm=None):
     k5 = nis[-min(5, n):]
     gi["losses_5y"] = None if any(x is None for x in k5) else sum(x < 0 for x in k5)
     gi["sum_ni_5y"] = None if any(x is None for x in k5) else sum(k5)
-    gi["loss_latest"] = None if nis[-1] is None else nis[-1] < 0
+    gi["loss_latest"] = _financial_latest_loss(nis[-1], ttm, mode)
     gi["all_losses_10y"] = None if any(x is None for x in nis) else sum(x < 0 for x in nis)
     gi["equity_negative_losses"] = (eq is not None and eq < 0 and gi["sum_ni_5y"] is not None and gi["sum_ni_5y"] < 0)
     res["years"] = [{"fy": r["fy_end"].strftime("%Y-%m-%d"), "roe": x[0] if x[0] != "neg_equity" else None,

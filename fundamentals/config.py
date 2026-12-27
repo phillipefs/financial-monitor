@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import requests
+from . import __version__
 
 PKG_DIR = Path(__file__).resolve().parent
 REPO_DIR = PKG_DIR.parent
@@ -68,13 +69,23 @@ def load_spec(name: str) -> Dict[str, Any]:
     return json.loads((PKG_DIR / name).read_text(encoding="utf-8"))
 
 
-def spec_hashes() -> Dict[str, str]:
-    names = ["methodology_v1.json", "overrides.json", "cpi_monthly.json", "requirements_banks.json"]
-    return {n: _sha256(PKG_DIR / n)[:16] for n in names if (PKG_DIR / n).exists()}
+RUNTIME = PKG_DIR / "freeze" / "runtime_candidate.json"
 
 
-def methodology() -> Dict[str, Any]:
-    return load_spec("methodology_v1.json")
+def methodology_integrity() -> dict:
+    """Check the complete manifest-covered production runtime without relying on Git."""
+    rt = json.loads(RUNTIME.read_text(encoding="utf-8"))
+    actual = {name: hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+              for name in rt["files"] if (path := PKG_DIR / name).is_file()}
+    changed = sorted(n for n, h in rt["files"].items() if actual.get(n) != h)
+    code = hashlib.sha256()
+    for name, digest in sorted(actual.items()):
+        code.update(name.encode())
+        code.update(digest.encode())
+    spec_ok = rt["version"] == "v" + __version__ and actual.get(rt["spec_file"]) == rt["spec_sha256"]
+    return {"version": __version__, "tag": rt.get("tag"), "spec_file": rt["spec_file"], "spec_sha256": rt["spec_sha256"],
+            "frozen_code_sha256": rt["frozen_code_sha256"], "spec_ok": spec_ok, "code_files_changed": changed,
+            "files_checked": len(rt["files"]), "ok": spec_ok and not changed and code.hexdigest() == rt["frozen_code_sha256"]}
 
 
 class RateLimitedSession:

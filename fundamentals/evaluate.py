@@ -1,6 +1,6 @@
 """Company evaluation at a date for one or several specs (shared by the snapshot and the backtest).
 
-Pipeline 1.1: SEC frozen representation (sec_records), CVM TTM from the Q3 ITR, existence of the
+Pipeline 1.1: SEC frozen representation (sec_records), CVM TTM from the latest fiscal-quarter ITR, existence of the
 quarterly filing from the filing index, capital entity consistency, mechanical sector models.
 """
 from __future__ import annotations
@@ -26,8 +26,8 @@ class CompanyData:
     comp: Company
     source: str                                   # CVM | SEC
     cvm_recs: Dict[str, List[dict]] = field(default_factory=dict)      # track -> FY records
-    cvm_ttm: Dict[str, Dict[int, dict]] = field(default_factory=dict)  # track -> {Y: TTM record}
-    ttm_exist: Dict[int, pd.Timestamp] = field(default_factory=dict)   # CVM: Y -> first Q3 ITR receipt
+    cvm_ttm: Dict[str, Dict[pd.Timestamp, dict]] = field(default_factory=dict)  # by ITR reference date
+    ttm_exist: Dict[pd.Timestamp, pd.Timestamp] = field(default_factory=dict)   # ITR end -> first receipt
     books: List[Tuple[dict, dict]] = field(default_factory=list)       # SEC: [(book, presented)] predecessors first
     q_filings: List[Tuple[pd.Timestamp, pd.Timestamp]] = field(default_factory=list)  # SEC: (report date, filed) of 10-Q
     ext_fn: Optional[Callable] = None
@@ -51,22 +51,33 @@ def records_at(cd: CompanyData, D: Optional[pd.Timestamp], track: str) -> Tuple[
     """FY records available at D, TTM info {'required', 'rec'} and availability info."""
     ref = D if D is not None else pd.Timestamp.now().normalize()
     if cd.source == "CVM":
-        recs, info = MT.available(cd.cvm_recs.get(track, []), D, track)
+        annual = cd.cvm_recs.get(track, [])
+        recs, info = MT.available(annual, ref, track)
+        if track == "pit":
+            unknown = [r for r in recs if pd.isna(r.get("filed_value"))]
+            info["pit_gaps"] += len(unknown)
+            info["pit_gap_years"].extend(r["fy_end"].year for r in unknown)
+            recs = [r for r in recs if pd.notna(r.get("filed_value"))]
         ttm_info = {"required": False, "rec": None}
-        if recs:
-            last_end = max(r["fy_end"] for r in recs)
-            for Y, first in sorted(cd.ttm_exist.items()):
-                q_end = pd.Timestamp(f"{Y}-09-30")
-                if q_end <= last_end or pd.isna(first) or first > ref or (ref - q_end).days > 183:
+        last_end = max((r["fy_end"] for r in annual if pd.notna(r.get("filed")) and r["filed"] <= ref), default=None)
+        if last_end is not None:
+            annual_available = any(r["fy_end"] == last_end for r in recs)
+            for q_end, first in sorted(cd.ttm_exist.items(), reverse=True):
+                if not last_end < q_end <= ref or pd.isna(first) or first > ref or (ref - q_end).days > 183:
                     continue
-                rec = cd.cvm_ttm.get(track, {}).get(Y)
-                if rec is not None and track == "pit" and D is not None:
-                    fv = rec.get("filed_value")
-                    if fv is not None and pd.notna(fv) and fv > D:
-                        rec = None                        # PIT: the version held was received after D
-                if rec is not None and rec["after_fy"] != last_end:
+                if C.cvm_fiscal_quarter(last_end, q_end) is None:
+                    continue
+                rec = cd.cvm_ttm.get(track, {}).get(q_end) if annual_available else None
+                if rec is not None and (rec["after_fy"] != last_end or
+                        (track == "pit" and (pd.isna(rec["filed_value"]) or rec["filed_value"] > ref))):
                     rec = None
+                if rec is not None and track == "pit":
+                    opened = rec.get("opening_filed_value")
+                    if pd.isna(opened) or opened > ref:
+                        rec = {**rec, "v": {k: (None if k.startswith("open_") else v) for k, v in rec["v"].items()},
+                               "prov": {k: v for k, v in rec["prov"].items() if not k.startswith("open_")}}
                 ttm_info = {"required": True, "rec": rec, "q_end": q_end}
+                break
         return recs, ttm_info, info
     # SEC
     all_recs, ttm_rec = [], None
@@ -107,15 +118,15 @@ def records_at(cd: CompanyData, D: Optional[pd.Timestamp], track: str) -> Tuple[
     ttm_info = {"required": False, "rec": None}
     if recs:
         last_end = max(r["fy_end"] for r in recs)
-        exists = any(rd > last_end and fd <= ref and (ref - rd).days <= 183 for rd, fd in cd.q_filings)
-        if ttm_rec is not None and ttm_rec["after_fy"] != last_end:
+        needed = max((rd for rd, fd in cd.q_filings if rd > last_end and fd <= ref and 0 <= (ref - rd).days <= 183), default=None)
+        if ttm_rec is not None and (ttm_rec["after_fy"] != last_end or (needed is not None and ttm_rec["fy_end"] != needed)):
             ttm_rec = None
         if ttm_rec is not None:
             _ttm_evidence(ttm_rec, [r for r in all_recs if r["fy_end"] == last_end][0])
-        if exists or ttm_rec is not None:
+        if needed is not None or ttm_rec is not None:
             if ttm_rec is not None and track == "pit" and D is not None:
                 ttm_rec, _ = (lambda x: (x[0][0] if x[0] else None, x[1]))(MT.available([ttm_rec], D, track))
-            ttm_info = {"required": True, "rec": ttm_rec}
+            ttm_info = {"required": True, "rec": ttm_rec, "q_end": needed}
     return recs, ttm_info, info
 
 
@@ -158,7 +169,15 @@ def rate(cd: CompanyData, D: Optional[pd.Timestamp], track: str, specs: Dict[str
                 r_recs, r_ttm, r_reg, comp, rules = V12.prepare(cd, recs, ttm_info, reg, comp, spec)
             mi = MT.compute(r_recs, comp, asof=None, track=track, mode="inf", ttm=r_ttm, reg=r_reg)
             ms = MT.compute(r_recs, comp, asof=None, track=track, mode="sup", ttm=r_ttm, reg=r_reg)
+            if MT.feat("ttm") and r_ttm.get("required"):
+                t = r_ttm.get("rec")
+                date = str(pd.Timestamp(t["fy_end"]).date()) if t is not None else None
+                needed = r_ttm.get("q_end")
+                mi["ttm"] = {**(mi.get("ttm") or {}), "required": True, "q_end": date,
+                             "required_end": str(pd.Timestamp(needed).date()) if pd.notna(needed) else date}
             sc = SC.score(comp, mi, ms, ext)
+            if sc.get("indicators") and spec.get("version") in SP.REVISIONS:
+                _evidence(sc["indicators"], cd, comp, mi, r_recs, r_ttm, r_reg or {})
             sc["model"] = comp.model
             if rules is not None:
                 sc["v12_rules"] = rules
@@ -169,3 +188,55 @@ def rate(cd: CompanyData, D: Optional[pd.Timestamp], track: str, specs: Dict[str
             sc["ttm_available"] = r_ttm.get("rec") is not None
         out[name] = sc
     return out
+
+
+def _evidence(indicators, cd, comp, metrics, recs, ttm, reg):
+    years = {y["fy"]: y for y in metrics.get("years", ())}
+    if not years:
+        return
+    latest = max(years)
+    def attach(key, r, field, tag=None):
+        if key not in indicators or not r.get("prov", {}).get(field):
+            return
+        i = indicators[key]
+        if tag and tag not in i.setdefault("tags", []):
+            i["tags"].append(tag)
+        source = {"period": str(r["fy_end"].date()), "field": field, "evidence": r["prov"][field],
+                  "currency": r["currency"], "account_value": r["v"].get(field)}
+        if r.get("accn"):
+            source["filing"] = r["accn"]
+        source["entity"] = cd.comp.cnpj or cd.comp.cik
+        i.setdefault("provenance", []).append(source)
+    for r in recs:
+        fy = str(r["fy_end"].date())
+        if fy not in years:
+            continue
+        if "v12_p7" in r["prov"]:
+            attach("roic", r, "v12_p7")
+        if "sec_productive_capex" in r["flags"]:
+            attach("fcf_consistency", r, "capex")
+        if fy == latest:
+            for key, field in (("combined_ratio","combined_ratio"), ("npl","npl"), ("ppop_provisions","provisions")):
+                attach(key, r, field)
+            kind = years[fy].get("interest_kind")
+            if kind:
+                tag = "proxy" if kind.startswith("proxy") else "bound" if kind == "bounded" else None
+                if tag == "proxy":
+                    fields = ("interest_proxy",)
+                elif tag == "bound":
+                    fields = ("fin_expense","fin_expense_upper","fin_expense_lower")
+                else:
+                    fields = tuple(k for k in MT._interest_reps(r["source"]) if r["v"].get(k) is not None)[:1]
+                for field in fields:
+                    attach("coverage", r, field, tag)
+    quarter = ttm.get("rec")
+    if quarter:
+        for flag in sorted(quarter.get("flags", ())):
+            if flag.startswith("ttm_carry_forward_"):
+                field = flag.removeprefix("ttm_carry_forward_")
+                attach("roic", quarter, field, "carried")
+                if not comp.cyclical and not field.startswith("open_"):
+                    attach("nd_ebitda", quarter, field, "carried")
+    for key, document in (("capital_buffer", reg.get("capital")), ("problem_assets", reg.get("npl_4966"))):
+        if key in indicators and document and document.get("entity_consistency") == "consistent":
+            indicators[key]["provenance"] = [{k:document[k] for k in ("source","date","anomes","cet1","requirement","problem_assets","domestic_portfolio","entity","entity_consistency") if k in document}]

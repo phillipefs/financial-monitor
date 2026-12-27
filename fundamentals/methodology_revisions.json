@@ -1,0 +1,17 @@
+{
+ "base": "methodology_v1_2.json",
+ "revisions": {
+  "1.2.1": {
+   "description": "Corrective release of v1.2. All weights, anchors, star requirements and risk thresholds, including T4b, are inherited unchanged.",
+   "broker_capital_basis": "Lowest reconciled legal-entity coverage is binding; group aggregate is context, not the scored ratio."
+  },
+  "1.2.2": {
+   "description": "Only the T4b runway changes: use available cash and short-term investments divided by the cash deficit after all reported capex, without an additional noncash SBC deduction. Historical FCF, scored liquidity, sector rules, weights and thresholds are unchanged.",
+   "features": {"t4b_cash_runway": true}
+  },
+  "1.2.3": {
+   "description": "T4b is a financing advisory, not a rating ceiling. A negative cumulative FCF and cash runway below two years flag funding dependence; incomplete evidence is identified separately. Indicator scores, weights and all other gates are unchanged.",
+   "features": {"t4b_advisory": true}
+  }
+ }
+}

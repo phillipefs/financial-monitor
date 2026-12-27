@@ -1,0 +1,21 @@
+{
+  "cik": 896159,
+  "accession": "0000896159-26-000005",
+  "form": "10-K",
+  "filed": "2026-02-27",
+  "period": "2025-12-31",
+  "scope": "consolidated P&C",
+  "filing_url": "https://www.sec.gov/Archives/edgar/data/896159/000089615926000005/cb-20251231.htm",
+  "form_page": 51,
+  "issuer_copy": "https://investors.chubb.com/files/doc_financials/2025/ar/2025-Chubb-Limited-Annual-Report.pdf",
+  "pdf_sha256": "a1a8da98bda418f3915462ab88365f701fac032805131a7c7216f057a425f70e",
+  "pdf_page": 99,
+  "verification": "The Form 10-K reproduced in the official annual report, Item 7, P&C Combined Ratio, excludes Life Insurance. Compare the unadjusted combined ratio to the separate Total P&C calculation on Form 10-K p.64 (PDF p.112): (A+C)/E. Do not use CAY ex CATs or a segment column.",
+  "table": [
+    ["2025", "2024", "2023"],
+    ["Loss and loss expense ratio", "59.1%", "60.4%", "60.6%"],
+    ["Policy acquisition cost ratio", "18.6%", "18.1%", "17.8%"],
+    ["Administrative expense ratio", "8.0%", "8.1%", "8.1%"],
+    ["P&C Combined ratio", "85.7%", "86.6%", "86.5%"]
+  ]
+}

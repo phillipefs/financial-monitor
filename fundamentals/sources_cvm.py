@@ -28,6 +28,21 @@ CAD_PATH = RAW_DIR / "cvm" / "cad" / "cad_cia_aberta.csv"
 STATEMENTS = ("BPA", "BPP", "DRE", "DFC_MI", "DFC_MD")
 SCALE = {"MIL": 1000.0, "UNIDADE": 1.0}
 
+# Independent cash-flow observations, in signed BRL thousands, not issuer-specific rules.
+# Bind the transcription to the indexed document, scope, YTD, account and amount. A new
+# version, a changed value or a different period must supply its own independent evidence.
+PAID_INTEREST_NOTES = {
+    ("156081", "con", "2025-01-01", "2025-12-31", "6.01.03.04"):
+        ("juros pagos/recebidos", -5052396, "CVM DFP 156081, full signed statements p.75, 'Juros pagos' (consolidated); debt roll-forward p.192"),
+    ("156081", "con", "2024-01-01", "2024-12-31", "6.01.03.04"):
+        ("juros pagos/recebidos", -4335392, "CVM DFP 156081, full signed statements p.75, 'Juros pagos' (consolidated comparative)"),
+    ("154939", "con", "2025-01-01", "2025-12-31", "6.01.03.01"):
+        ("pagamento de encargos financeiros", -5831609, "CVM DFP 154939, English FY2025 Financial Statements p.51, 'Payment of interests' "
+                   "(https://api.mziq.com/mzfilemanager/v2/d/abb77a17-3348-4bc7-849a-154998e06ca3/36110832-f9d7-8eb3-259c-12501882eba1)"),
+    ("154939", "con", "2024-01-01", "2024-12-31", "6.01.03.01"):
+        ("pagamento de encargos financeiros", -6650869, "CVM DFP 154939, English FY2025 Financial Statements p.51, 'Payment of interests' (consolidated comparative)"),
+}
+
 
 def download(kind: str, year: int, force: bool = False) -> Path:
     """Download one annual archive (dfp/itr/fca) if missing."""
@@ -173,29 +188,13 @@ def load_cadastro() -> pd.DataFrame:
 DISTRESS_RE = re.compile(r"RECUPERA[ÇC][ÃA]O JUDICIAL|RECUPERA[ÇC][ÃA]O EXTRAJUDICIAL|FAL[ÊE]NCIA|FALIDA|LIQUIDA[ÇC][ÃA]O", re.I)
 
 
-# ------------------------------------------------------------------ v1.1: ITR third quarter (TTM at 31/12)
-def load_itr_q3(year: int, refresh: bool = False) -> Dict[str, pd.DataFrame]:
-    """ITR rows of the third-quarter filings (DT_REFER in September) and the ITR index.
+def load_itr_periods(year: int, refresh: bool = False) -> Dict[str, pd.DataFrame]:
+    """All fiscal quarters. Never reuse the legacy September-only derived cache."""
+    return load_year("itr", year, refresh)
 
-    At an evaluation date of 31/12 the latest quarterly filing is the Q3 ITR: TTM flows are
-    YTD(Q3, t) + FY(t-1) - YTD(Q3, t-1), with the prior-year YTD taken from the same filing.
-    """
-    cache = WORK_DIR / f"cvm_itrq3_{year}.pkl"
-    if cache.exists() and not refresh:
-        return pd.read_pickle(cache)
-    full_cache = WORK_DIR / f"cvm_itr_{year}.pkl"
-    if full_cache.exists():
-        parsed = pd.read_pickle(full_cache)
-    else:
-        parsed = _parse_statement_zip(download("itr", year), "itr", year)
-    rows = parsed["rows"]
-    if not rows.empty:
-        rows = rows[rows["DT_REFER"].astype(str).str[5:7] == "09"].copy()
-        for col in ("CNPJ_CIA", "CD_CVM", "VERSAO", "STMT", "SCOPE", "ORDEM", "DT_INI_EXERC", "DT_FIM_EXERC", "DT_REFER"):
-            rows[col] = rows[col].astype(str).astype("category")
-    out = {"rows": rows, "index": parsed["index"]}
-    pd.to_pickle(out, cache)
-    return out
+
+# Older self-check/backtest callers still use this name.
+load_itr_q3 = load_itr_periods
 
 
 def itr_years() -> List[int]:

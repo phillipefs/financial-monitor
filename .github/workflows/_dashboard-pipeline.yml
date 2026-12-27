@@ -2,7 +2,7 @@ name: Dashboard pipeline (shared)
 
 # Reusable workflow: the single definition of the dashboard pipeline (prices, indicators,
 # strategies, statistics, HTML, history commit, GitHub Pages). Called by update-dashboard.yml
-# (schedule, push, manual) and by update-dashboard-with-fundamentals.yml (manual, after the
+# (schedule, push, manual) and by update-dashboard-with-fundamentals.yml (monthly or manual, after the
 # Fundamentals refresh). It never writes Fundamentals data: the generator only reads the
 # versioned fundamentals.json.
 
@@ -22,13 +22,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.revision.outputs.source }}
+      snapshot: ${{ steps.revision.outputs.snapshot }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0   # full history so the history commit-back can rebase safely
+          fetch-depth: 0
           ref: ${{ inputs.checkout_ref }}
+
+      - name: Identify dashboard inputs
+        id: revision
+        run: |
+          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(git ls-tree HEAD -- fundamentals.json | awk '{print $3}')" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -70,9 +79,9 @@ jobs:
           exit 1
 
       - name: Persist histories
+        if: github.ref_type == 'branch'
         # Commit the rolling KPI + per-asset signal histories back to the repo so
-        # they survive Actions cache eviction. Never fails the job — a bad push
-        # just retries next run.
+        # they survive Actions cache eviction. Never rebase stale histories over a newer build.
         # [skip ci] + the GITHUB_TOKEN both prevent this commit from re-triggering.
         run: |
           git config user.name "github-actions[bot]"
@@ -89,16 +98,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: update dashboard histories [skip ci]"
-          for attempt in 1 2 3; do
-            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "dashboard histories pushed."
-              exit 0
-            fi
-            echo "push failed (attempt ${attempt}/3); rebasing onto latest ${GITHUB_REF_NAME}…"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
-          done
-          echo "::warning::Could not push snapshot history after 3 attempts; will retry next run."
-          exit 0
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}" || echo "::warning::History push not confirmed; no rebase or overwrite."
 
       - name: Prepare Pages artifact
         run: |
@@ -123,6 +123,19 @@ jobs:
       url: ${{ steps.deploy_1.outputs.page_url || steps.deploy_2.outputs.page_url || steps.deploy_3.outputs.page_url }}
 
     steps:
+      - name: Check artifact against the current branch snapshot
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT: ${{ needs.build.outputs.snapshot }}
+        run: |
+          ref=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits" -f "sha=$GITHUB_REF_NAME" -F per_page=1 --jq '.[0].commit.tree.sha')
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$ref" --jq '.tree[] | select(.path == "fundamentals.json") | .sha')
+          if [[ "$current" != "$SNAPSHOT" ]]; then
+            echo "::error::Fundamentals changed after checkout; refusing to deploy a stale artifact."
+            exit 1
+          fi
+
       - name: Deploy to GitHub Pages
         id: deploy_1
         uses: actions/deploy-pages@v5
@@ -146,3 +159,9 @@ jobs:
         id: deploy_3
         if: steps.deploy_1.outcome == 'failure' && steps.deploy_2.outcome == 'failure'
         uses: actions/deploy-pages@v5
+
+      - name: Report actual deployed inputs
+        env:
+          SOURCE: ${{ needs.build.outputs.source }}
+          SNAPSHOT: ${{ needs.build.outputs.snapshot }}
+        run: echo "Pages deployment confirmed for build source $SOURCE, Fundamentals blob ${SNAPSHOT:-absent}." >> "$GITHUB_STEP_SUMMARY"

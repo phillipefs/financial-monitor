@@ -1,15 +1,12 @@
 name: Update dashboard with fundamentals
 
-# Monthly (day 1, schedule below) and on demand. Refreshes the Fundamentals data (methodology v1.2, frozen),
-# validates it, commits fundamentals.json only when every acceptance check passes, then runs
-# exactly the same dashboard pipeline as update-dashboard.yml. If the refresh fails or does
-# not pass validation, nothing is written and the dashboard is published with the last valid
-# fundamentals.json.
+# Monthly and on demand. A failed refresh remains a failed job even if publishing the branch's
+# last valid data succeeds. Local validation, remote confirmation and Pages deployment are separate.
 
 on:
   schedule:
     # Day 1 of every month at 09:17 UTC (06:17 BRT), well before the daily dashboard run at 11:07 UTC.
-    # GitHub can start scheduled runs late; the publish job shares the "pages" group, so runs never overlap.
+    # GitHub can start scheduled runs late; cooperating monthly and daily runs share the "pages" group.
     - cron: "17 9 1 * *"
   workflow_dispatch:
 
@@ -19,21 +16,35 @@ permissions:
   id-token: write
   actions: read     # find the source store artifact of the previous refresh
 
+# The daily caller holds this same lock across its build and deploy. Hold it through the
+# monthly commit AND fallback/normal deploy, not twice (a second acquisition would deadlock).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   refresh-fundamentals:
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    concurrency:
-      group: fundamentals
-      cancel-in-progress: false
     outputs:
-      result: ${{ steps.refresh.outputs.result }}
+      candidate: ${{ steps.refresh.outputs.candidate }}
+      confirmed: ${{ steps.confirm.outputs.confirmed }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0   # full history so the commit-back can rebase safely
+          fetch-depth: 0   # verify producer ancestry; build from the event SHA, never rebase a stale candidate
+
+      - name: Check refresh prerequisites
+        env:
+          FM_SEC_USER_AGENT: ${{ secrets.FM_SEC_USER_AGENT }}
+        run: |
+          if [[ -z "$FM_SEC_USER_AGENT" ]]; then
+            echo "::error::FM_SEC_USER_AGENT missing. No new candidate."
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -54,23 +65,13 @@ jobs:
           done
           exit 1
 
-      - name: Restore source store from the previous refresh
-        # The store holds only what a routine refresh cannot cheaply fetch again: the SEC Financial Statement
-        # Data Sets already filtered to the monitored companies (one small file per quarter) and the CVM annual
-        # archives with their Last-Modified dates. With it, a refresh downloads only new quarters and changed
-        # CVM archives. Without it (first run, or more than 90 days since the last one) the refresh rebuilds
-        # the store from the full public archives.
+      - name: Restore matching verified source store
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=fundamentals-sources&per_page=30" \
-                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty' || true)
-          if [ -n "$id" ] && gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "${RUNNER_TEMP}/store.zip" \
-             && mkdir -p .cache/fundamentals/raw && unzip -q -o "${RUNNER_TEMP}/store.zip" -d .cache/fundamentals/raw; then
-            echo "Source store restored (artifact ${id})."
-          else
-            rm -rf .cache/fundamentals/raw   # never start from a partial store
-            echo "No usable source store: this refresh rebuilds it from the full public archives."
+          if ! python .github/workflows/fundamentals-store.py restore; then
+            rm -rf .cache/fundamentals/raw
+            echo "::warning::Artifact lookup unavailable; rebuilding without any restored files."
           fi
 
       - name: Refresh fundamentals
@@ -80,69 +81,75 @@ jobs:
           FM_SEC_USER_AGENT: ${{ secrets.FM_SEC_USER_AGENT }}
           PYTHONIOENCODING: utf-8
         run: |
-          set +e
-          if [ -z "${FM_SEC_USER_AGENT}" ]; then
-            echo "::warning::FM_SEC_USER_AGENT secret is not set; Fundamentals not refreshed (last valid data kept)."
-            echo "result=kept" >> "$GITHUB_OUTPUT"
-            exit 0
+          set -o pipefail
+          if GITHUB_STEP_SUMMARY='' python -m fundamentals.pipeline refresh |
+              sed -u 's/^- Result: \*\*published\*\*$/- Result: **validated in the local checkout (not yet pushed)**/'; then
+            echo "candidate=validated" >> "$GITHUB_OUTPUT"
+          else
+            code=$?
+            git restore --source=HEAD -- fundamentals.json fundamentals/cpi_monthly.json
+            echo "::error::Refresh rejected or failed (exit $code); no data commit or source store."
+            exit "$code"
           fi
-          python -m fundamentals.pipeline refresh
-          code=$?
-          case "$code" in
-            0) echo "result=published" >> "$GITHUB_OUTPUT" ;;
-            2) echo "::warning::Fundamentals refresh did not pass validation; the last valid fundamentals.json is kept."
-               echo "result=kept" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::warning::Fundamentals refresh failed (exit ${code}); the last valid fundamentals.json is kept."
-               echo "result=kept" >> "$GITHUB_OUTPUT" ;;
-          esac
-          exit 0
 
-      - name: Save source store
-        # Not on cancellation: a cancelled refresh may stop in the middle of the source update.
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: fundamentals-sources
-          path: |
-            .cache/fundamentals/raw
-            !.cache/fundamentals/raw/sec/*.zip
-            !.cache/fundamentals/raw/sec/*.sqlite
-            !.cache/fundamentals/raw/**/*.part
-            !.cache/fundamentals/raw/tmp_*
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 90
-
-      - name: Commit fundamentals
-        if: steps.refresh.outputs.result == 'published'
-        # One commit with the validated file (and the refreshed CPI table, an input of the
-        # inflation adjustment). [skip ci] + the GITHUB_TOKEN keep it from re-triggering.
+      - name: Prepare atomic data commit and verify complete source store
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add fundamentals.json fundamentals/cpi_monthly.json
-          if git diff --cached --quiet; then
-            echo "fundamentals.json unchanged — nothing to commit."
-            exit 0
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh fundamentals [skip ci]"
           fi
-          git commit -m "chore: refresh fundamentals [skip ci]"
-          for attempt in 1 2 3; do
-            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "fundamentals pushed."
-              exit 0
-            fi
-            echo "push failed (attempt ${attempt}/3); rebasing onto latest ${GITHUB_REF_NAME}…"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
-          done
-          echo "::warning::Could not push fundamentals after 3 attempts; the dashboard keeps the last valid data."
-          exit 0
+          python .github/workflows/fundamentals-store.py seal
+
+      - name: Confirm candidate on the remote branch
+        id: confirm
+        run: |
+          set -euo pipefail
+          ref="refs/heads/$GITHUB_REF_NAME"
+          candidate=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$GITHUB_SHA" "$candidate"
+          if [[ "$(git ls-remote --exit-code origin "$ref" | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "::error::Branch advanced; refusing to rebase or publish an obsolete candidate."
+            exit 1
+          fi
+          if [[ "$candidate" != "$GITHUB_SHA" ]]; then
+            # Compare-and-swap ONLY from the validated base, even if the branch moves after ls-remote.
+            git push --force-with-lease="$ref:$GITHUB_SHA" origin "HEAD:$ref" || echo "::warning::Push not acknowledged; checking remote."
+          fi
+          if [[ "$(git ls-remote --exit-code origin "$ref" | cut -f1)" != "$candidate" ]]; then
+            echo "::error::Remote publication not confirmed; no source store promoted."
+            exit 1
+          fi
+          echo "confirmed=$candidate" >> "$GITHUB_OUTPUT"
+
+      - name: Save verified source store
+        id: store
+        if: success() && steps.confirm.outputs.confirmed != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fundamentals-sources-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/fundamentals/publish-store/
+          include-hidden-files: true   # only inventory members were linked into this clean directory
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Report refresh and remote outcome
+        if: always()
+        env:
+          CANDIDATE: ${{ steps.refresh.outputs.candidate }}
+          CONFIRMED: ${{ steps.confirm.outputs.confirmed }}
+          CONFIRM_STEP: ${{ steps.confirm.outcome }}
+          STORE: ${{ steps.store.outcome }}
+        run: |
+          if [[ -n "$CONFIRMED" ]]; then remote="confirmed at $CONFIRMED"
+          elif [[ "$CONFIRM_STEP" == "failure" ]]; then remote="not confirmed; branch advanced or remote state unverified"
+          else remote="last valid data retained; no publication attempted"; fi
+          echo "Candidate: ${CANDIDATE:-not validated}; remote: $remote; store upload: $STORE. Pages deployment is reported separately." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: refresh-fundamentals
-    if: ${{ always() }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
+    if: ${{ !cancelled() && github.ref_type == 'branch' }}
     uses: ./.github/workflows/_dashboard-pipeline.yml
     with:
-      checkout_ref: ${{ github.ref_name }}   # branch head: includes the fundamentals commit just pushed
+      checkout_ref: ${{ github.ref }}   # branch head, not the ephemeral refresh checkout

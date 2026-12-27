@@ -173,13 +173,22 @@ def blank_check_accessions(cik: int) -> set:
     c = con()
     if c is None:
         return set()
-    out = {a for (a,) in c.execute("SELECT accn FROM sub WHERE cik = ? AND sic = ?", (int(cik), BLANK_CHECK_SIC))}
-    # the shell's last report can be filed after the SIC change (merger closed after year end): a balance sheet
-    # presenting a trust account together with deferred underwriting commissions is a blank-check report
-    for (a,) in c.execute("SELECT accn FROM sub WHERE cik = ?", (int(cik),)):
-        bs = {t for (t,) in c.execute("SELECT tag FROM pre WHERE accn = ? AND stmt = 'BS'", (a,))}
-        if any(t.startswith("AssetsHeldInTrust") for t in bs) and any(t.startswith("DeferredUnderwriting") for t in bs):
-            out.add(a)
+    rows = c.execute("SELECT s.accn,s.name,s.period,s.sic,p.tag,p.plabel FROM sub s LEFT JOIN pre p "
+                     "ON p.accn=s.accn AND p.stmt='BS' AND p.inpth=0 WHERE s.cik=?", (int(cik),))
+    ledgers = {}
+    for accn, name, period, sic, tag, label in rows:
+        ledgers.setdefault((accn, name, period, sic), []).append((tag or "", label or ""))
+    out, shell_until = set(), {}
+    for (accn, name, period, sic), bs in ledgers.items():
+        trust = any(t.startswith("AssetsHeldInTrust") or re.search(r"held in (?:the )?trust account", l, re.I) for t, l in bs)
+        underwriting = any(t.startswith("DeferredUnderwriting") or re.search(r"deferred underwriting (?:fee|commission)", l, re.I)
+                           for t, l in bs)
+        redeemable = any(re.search(r"(?:common stock|shares?) subject to (?:possible )?redemption", l, re.I) for _, l in bs)
+        if trust and (underwriting or redeemable):
+            out.add(accn)
+            shell_until[name] = max(period, shell_until.get(name, ""))
+    # A different operating issuer's comparative is NOT the shell just because its FY predates the transaction.
+    out.update(a for a, name, period, sic in ledgers if sic == BLANK_CHECK_SIC and period <= shell_until.get(name, ""))
     return out
 
 

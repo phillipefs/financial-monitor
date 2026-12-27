@@ -253,7 +253,7 @@ def facts(cik: int, accn: str, hint: Optional[str] = None) -> List[dict]:
         if _local(c.tag) != "context":
             continue
         cid = c.get("id")
-        d = {"dims": {}, "start": None, "end": None, "instant": None}
+        d = {"dims": {}, "start": None, "end": None, "instant": None, "entity_id": None}
         for e in c.iter():
             ln = _local(e.tag)
             if ln == "explicitMember":
@@ -266,6 +266,8 @@ def facts(cik: int, accn: str, hint: Optional[str] = None) -> List[dict]:
                 d["end"] = (e.text or "").strip()[:10]
             elif ln == "instant":
                 d["instant"] = (e.text or "").strip()[:10]
+            elif ln == "identifier" and e.get("scheme", "").rstrip("/") in ("http://www.sec.gov/CIK", "https://www.sec.gov/CIK"):
+                d["entity_id"] = (e.text or "").strip()
         ctx[cid] = d
     units: Dict[str, str] = {}
     for u in root.iter():
@@ -291,7 +293,7 @@ def facts(cik: int, accn: str, hint: Optional[str] = None) -> List[dict]:
         c = ctx.get(cref, {})
         out.append({"tag": _local(el.tag), "prefix": prefix, "value": val, "start": c.get("start"), "end": c.get("end"),
                     "instant": c.get("instant"), "dims": c.get("dims", {}), "unit": units.get(el.get("unitRef"), ""),
-                    "decimals": el.get("decimals"), "accn": accn})
+                    "decimals": el.get("decimals"), "accn": accn, "entity_id": c.get("entity_id")})
     return out
 
 
@@ -355,6 +357,7 @@ def broker_net_capital(cik: int, accn: str, period_end: str) -> Optional[dict]:
            if "" in req and "" in exc else None)
     if not rows and agg is None:
         return None
-    bind = min(rows, key=lambda x: x["coverage"]) if rows else agg
-    return {"coverage": bind["coverage"], "binding_entity": bind.get("entity", "aggregate"), "entities": rows, "aggregate": agg,
+    complete = {e for e in req if e} == {e for e in exc if e}
+    bind = min(rows, key=lambda x: x["coverage"]) if rows and complete else None
+    return {"coverage": bind["coverage"] if bind else None, "binding_entity": bind["entity"] if bind else None, "entities": rows, "aggregate": agg,
             "date": period_end, "accn": accn, "source": f"SEC XBRL instance {accn} (regulated operating subsidiaries, entity level)"}
