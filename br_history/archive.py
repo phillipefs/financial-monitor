@@ -1,7 +1,11 @@
-"""Import historical B3 files and rebuild a local, read-only runtime database."""
+"""Import historical B3 files and rebuild a local, read-only runtime database.
+
+Package v2 holds standard-lot (TPMERC 010) daily quotes of every instrument, with prices per
+share (divided by the B3 quote factor), plus the ex-dates observed in the sources and the
+reviewed corporate-action ledger. The CI rebuilds the SQLite from the versioned package.
+"""
 
 import argparse
-import bz2
 import csv
 import gzip
 import hashlib
@@ -11,38 +15,51 @@ import re
 import sqlite3
 import tempfile
 import zipfile
+from bisect import bisect_right
 from contextlib import closing
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
+
+import numpy as np
 
 FIELDS = (
     "day", "ticker", "isin", "market", "bdi", "currency", "source",
     "open", "high", "low", "close", "trades", "quantity", "volume", "quote_unit",
+    "especi", "dismes",
 )
-CWI_FIELDS = (
-    "DATPRE", "CODNEG", "CODISI", "TPMERC", "CODBDI", "MODREF",
-    "PREABE", "PREMAX", "PREMIN", "PREULT", "TOTNEG", "QUATOT", "VOLTOT", "FATCOT",
+EXDATE_FIELDS = ("ticker", "isin", "last_cum", "ex", "kind", "source")
+EVENT_FIELDS = (
+    "root", "type_stock", "isin", "label", "kind", "last_cum", "value", "shares",
+    "quoted_per_shares", "prior_close", "approved_on", "source", "retrieved",
 )
-PULSE_FIELDS = (
-    "refdate", "symbol", "isin", "instrument_market", "bdi_code", "trading_currency",
-    "open", "high", "low", "close", "trade_quantity", "traded_contracts", "volume",
-    "allocation_lot_size",
-)
-VERSION = 1
+VERSION = 2
+STANDARD_LOT = "010"
 CREATE = """
 CREATE TABLE quotes (
     day TEXT NOT NULL, ticker TEXT NOT NULL, isin TEXT NOT NULL, market TEXT NOT NULL,
     bdi TEXT NOT NULL, currency TEXT NOT NULL, source TEXT NOT NULL,
     open REAL, high REAL, low REAL, close REAL, trades INTEGER, quantity INTEGER,
-    volume REAL, quote_unit INTEGER
+    volume REAL, quote_unit INTEGER, especi TEXT NOT NULL, dismes TEXT NOT NULL
+);
+CREATE TABLE exdates (
+    ticker TEXT NOT NULL, isin TEXT NOT NULL, last_cum TEXT NOT NULL, ex TEXT NOT NULL,
+    kind TEXT NOT NULL, source TEXT NOT NULL
+);
+CREATE TABLE events (
+    root TEXT NOT NULL, type_stock TEXT NOT NULL, isin TEXT NOT NULL, label TEXT NOT NULL,
+    kind TEXT NOT NULL, last_cum TEXT NOT NULL, value REAL, shares REAL,
+    quoted_per_shares REAL, prior_close REAL, approved_on TEXT NOT NULL,
+    source TEXT NOT NULL, retrieved TEXT NOT NULL
 );
 CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+# Rows a check input may have on one side only (ticker relabels such as GTDP4B) before failing.
+CHECK_ONE_SIDED = 0.005
+EX_MARKER = re.compile(r"^E[A-Z]{1,3}$")
 
 
 def digest(path):
-    with path.open("rb") as stream:
+    with Path(path).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
@@ -50,80 +67,144 @@ def read_only(path):
     return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
 
 
-def cotahist(values, source, price_scale):
-    day, ticker, isin, market, bdi, currency, *numbers = values
-    market = market.zfill(3)
-    if market not in {"010", "020"}:
+def ex_kind(especi):
+    """The ex-right markers of a COTAHIST specification field (ON  EJ -> EJ)."""
+    return "+".join(token for token in especi.split()[1:] if EX_MARKER.match(token))
+
+
+def cotahist_lines(path):
+    path = Path(path)
+    if path.suffix.upper() == ".ZIP":
+        with zipfile.ZipFile(path) as archive:
+            for name in archive.namelist():
+                filename = Path(name).name.upper()
+                if filename.endswith(".TXT") or re.fullmatch(r"COTAHIST\.A\d{4}", filename):
+                    with archive.open(name) as stream:
+                        yield from io.TextIOWrapper(stream, encoding="latin-1")
+    else:
+        with path.open(encoding="latin-1") as stream:
+            yield from stream
+
+
+def parse_cotahist(line, source):
+    """Standard-lot quote in reais, prices per share. None for other records."""
+    if not line.startswith("01") or line[24:27] != STANDARD_LOT:
         return None
-    prices = [float(Decimal(value) / price_scale) for value in numbers[:4]]
-    trades, quantity, volume, unit = numbers[4:]
+    if len(line.rstrip("\r\n")) < 245:
+        raise ValueError("Truncated COTAHIST row")
+    currency = line[52:56].strip()
+    if currency != "R$":
+        return None
+    unit = int(line[210:217])
+    if unit <= 0:
+        raise ValueError(f"Invalid quote factor: {line[:40]}")
+    prices = [float(Decimal(line[a:b]) / 100 / unit) for a, b in ((56, 69), (69, 82), (82, 95), (108, 121))]
     return (
-        date.fromisoformat(day).isoformat(), ticker.strip(), isin.strip(), market,
-        bdi.zfill(2), currency.strip(), source, *prices,
-        int(trades), int(quantity), float(Decimal(volume) / 100), int(unit),
+        f"{line[2:6]}-{line[6:8]}-{line[8:10]}", line[12:24].strip(), line[230:242].strip(),
+        STANDARD_LOT, line[10:12], currency, source, *prices,
+        int(line[147:152]), int(line[152:170]), float(Decimal(line[170:188]) / 100), unit,
+        line[39:49].strip(), line[242:245].strip(),
     )
 
 
-def input_rows(path, kind, source):
-    if kind == "bovdb":
+def entry_paths(config_dir, entry):
+    paths = entry.get("paths") or [entry["path"]]
+    return [config_dir / path for path in paths]
+
+
+def input_rows(config_dir, entry):
+    first, last = entry.get("from", "0000-00-00"), entry.get("until", "9999-99-99")
+    if entry["kind"] == "bovdb":
+        # BovDB V2 holds the BDI 02 standard-lot rows of COTAHIST, already per share.
+        path, = entry_paths(config_dir, entry)
         with closing(read_only(path)) as db:
             yield from db.execute("""
-                SELECT p.date, trim(t.ticker), coalesce(trim(t.codisi), ''), '', '', 'R$', ?,
-                       p.open, p.high, p.low, p.close, p.business, p.amount_stock, p.volume, NULL
+                SELECT p.date, trim(t.ticker), coalesce(trim(t.codisi), ''), ?, '02', 'R$', ?,
+                       p.open, p.high, p.low, p.close, p.business, p.amount_stock, p.volume, 1, '', ''
                 FROM price p JOIN ticker t ON p.id_ticker = t.id_ticker
-            """, (source,))
-    elif kind == "cotahist":
-        with zipfile.ZipFile(path) as archive:
-            for name in archive.namelist():
-                if not name.lower().endswith(".txt"):
-                    continue
-                with archive.open(name) as stream:
-                    for line in io.TextIOWrapper(stream, encoding="latin-1"):
-                        if not line.startswith("01"):
-                            continue
-                        if len(line.rstrip("\r\n")) < 245:
-                            raise ValueError(f"Truncated COTAHIST row in {name}")
-                        day = f"{line[2:6]}-{line[6:8]}-{line[8:10]}"
-                        values = (day, line[12:24], line[230:242], line[24:27], line[10:12],
-                                  line[52:56], line[56:69], line[69:82], line[82:95],
-                                  line[108:121], line[147:152], line[152:170], line[170:188],
-                                  line[210:217])
-                        row = cotahist(values, source, 100)
-                        if row is not None:
-                            yield row
-    else:
-        stream_open, fields, record, precision = (
-            (bz2.open, CWI_FIELDS, "TIPREG", 1) if kind == "cwi"
-            else (gzip.open, PULSE_FIELDS, "regtype", 100)
-        )
-        with stream_open(path, "rt", encoding="utf-8-sig", newline="") as stream:
-            for item in csv.DictReader(stream):
-                if item[record].zfill(2) != "01":
-                    continue
-                row = cotahist(tuple(item[k] for k in fields), source, precision)
-                if row is not None:
+                WHERE p.date BETWEEN ? AND ?
+            """, (STANDARD_LOT, entry["id"], first, last))
+    elif entry["kind"] == "cotahist":
+        for path in entry_paths(config_dir, entry):
+            for line in cotahist_lines(path):
+                row = parse_cotahist(line, entry["id"])
+                if row is not None and first <= row[0] <= last:
                     yield row
+    else:
+        raise ValueError(f"Unknown input kind: {entry['kind']}")
 
 
-def insert(db, rows):
-    return db.executemany("INSERT INTO quotes VALUES (" + ",".join("?" for _ in FIELDS) + ")", rows).rowcount
+def bovdb_exdates(config_dir, entry):
+    """BovDB eventprice dates are the last cum-right session (data-com)."""
+    path, = entry_paths(config_dir, entry)
+    first, last = entry.get("from", "0000-00-00"), entry.get("until", "9999-99-99")
+    with closing(read_only(path)) as db:
+        return db.execute("""
+            SELECT DISTINCT trim(t.ticker), coalesce(trim(t.codisi), ''), e.date, v.ds_bovespa
+            FROM eventprice e JOIN event v ON v.id_event = e.id_event
+            JOIN ticker t ON t.id_ticker = e.id_ticker
+            WHERE e.date BETWEEN ? AND ?
+        """, (first, last)).fetchall()
 
 
-def finish(db):
-    db.execute("CREATE INDEX quotes_ticker ON quotes(ticker, isin, day)")
-    db.execute(f"PRAGMA user_version = {VERSION}")
-    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-        raise ValueError("Quote database failed its integrity check")
+def insert(db, table, rows):
+    columns = {"quotes": FIELDS, "check_quotes": FIELDS, "exdates": EXDATE_FIELDS, "events": EVENT_FIELDS}[table]
+    return db.executemany(f"INSERT INTO {table} VALUES ({','.join('?' for _ in columns)})", rows).rowcount
 
 
-def export(db, folder):
+def compare_check(db, check_id, against, first, last):
+    """Every common (ticker, day) must match the packaged source exactly."""
+    query = f"""
+        SELECT a.open, a.high, a.low, a.close, a.quantity, b.open, b.high, b.low, b.close, b.quantity
+        FROM check_quotes a JOIN quotes b ON a.ticker = b.ticker AND a.day = b.day
+        WHERE a.source = ? AND b.source = ? AND a.bdi = '02' AND a.day BETWEEN ? AND ?
+    """
+    rows = np.array(db.execute(query, (check_id, against, first, last)).fetchall(), dtype=float)
+    common = len(rows)
+    mismatches = 0
+    if common:
+        prices = ~np.isclose(rows[:, :4], rows[:, 5:9], rtol=1e-9, atol=1e-9).all(axis=1)
+        mismatches = int((prices | (rows[:, 4] != rows[:, 9])).sum())
+    count = lambda sql, *args: db.execute(sql, args).fetchone()[0]
+    only_check = count(f"""
+        SELECT count(*) FROM check_quotes a WHERE a.source = ? AND a.bdi = '02' AND a.day BETWEEN ? AND ?
+          AND NOT EXISTS (SELECT 1 FROM quotes b WHERE b.source = ? AND b.ticker = a.ticker AND b.day = a.day)
+    """, check_id, first, last, against)
+    only_source = count(f"""
+        SELECT count(*) FROM quotes b WHERE b.source = ? AND b.day BETWEEN ? AND ?
+          AND NOT EXISTS (SELECT 1 FROM check_quotes a WHERE a.source = ? AND a.ticker = b.ticker AND a.day = b.day)
+    """, against, first, last, check_id)
+    result = {"id": check_id, "against": against, "from": first, "until": last, "common": common,
+              "mismatches": mismatches, "only_check": only_check, "only_source": only_source}
+    if not common or mismatches or max(only_check, only_source) > CHECK_ONE_SIDED * common:
+        raise ValueError(f"Source check failed: {json.dumps(result)}")
+    return result
+
+
+def cotahist_exdates(db, sources, seeds):
+    """A change in DISMES marks the first ex-right session of an instrument."""
+    placeholders = ",".join("?" for _ in sources + seeds)
+    rows = db.execute(f"""
+        SELECT ticker, isin, day, dismes, especi, source FROM (
+            SELECT ticker, isin, day, dismes, especi, source FROM quotes WHERE source IN ({placeholders})
+            UNION ALL
+            SELECT ticker, isin, day, dismes, especi, source FROM check_quotes WHERE source IN ({placeholders})
+        ) ORDER BY ticker, isin, day
+    """, (*sources, *seeds, *sources, *seeds))
+    found, previous = [], None
+    for ticker, isin, day, dismes, especi, source in rows:
+        if previous and previous[:2] == (ticker, isin) and dismes and previous[3] and dismes != previous[3]:
+            if source in sources:
+                found.append((ticker, isin, previous[2], day, ex_kind(especi), source))
+        previous = (ticker, isin, day, dismes)
+    return found
+
+
+def export_quotes(db, folder):
     folder.mkdir(parents=True, exist_ok=True)
-    files = []
-    current = None
+    files, current, writer = [], None, None
     try:
-        query = f"""SELECT DISTINCT {','.join(FIELDS)} FROM quotes
-                    ORDER BY {','.join(FIELDS)}"""
-        for row in db.execute(query):
+        for row in db.execute(f"SELECT DISTINCT {','.join(FIELDS)} FROM quotes ORDER BY {','.join(FIELDS)}"):
             year = row[0][:4]
             if not files or files[-1]["year"] != year:
                 if current:
@@ -131,8 +212,7 @@ def export(db, folder):
                 if not re.fullmatch(r"\d{4}", year):
                     raise ValueError(f"Invalid archive year: {year}")
                 files.append({"year": year, "file": f"{year}.csv.gz", "rows": 0})
-                path = folder / files[-1]["file"]
-                current = io.TextIOWrapper(gzip.GzipFile(filename=str(path), mode="wb", mtime=0),
+                current = io.TextIOWrapper(gzip.GzipFile(filename=str(folder / files[-1]["file"]), mode="wb", mtime=0),
                                            encoding="utf-8", newline="")
                 writer = csv.writer(current, lineterminator="\n")
                 writer.writerow(FIELDS)
@@ -146,44 +226,84 @@ def export(db, folder):
     return files
 
 
-def atomic_database(target, populate):
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
-        staging = Path(temp) / "quotes.sqlite"
-        with closing(sqlite3.connect(staging)) as db, db:
-            db.executescript(CREATE)
-            populate(db)
-            finish(db)
-        staging.replace(target)
+def write_table(path, fields, rows):
+    count = 0
+    with io.TextIOWrapper(gzip.GzipFile(filename=str(path), mode="wb", mtime=0), encoding="utf-8", newline="") as out:
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(fields)
+        for row in rows:
+            writer.writerow(row)
+            count += 1
+    return {"file": path.name, "rows": count, "sha256": digest(path)}
 
 
 def create_package(config, folder):
     inputs = json.loads(config.read_text(encoding="utf-8"))
-    sources = []
+    sources, checks = [], []
     with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
         with closing(sqlite3.connect(Path(temp) / "raw.sqlite")) as db, db:
             db.executescript(CREATE)
+            db.execute(f"CREATE TABLE check_quotes AS SELECT * FROM quotes WHERE 0")
+            package_ids = [entry["id"] for entry in inputs if not entry.get("check_against")]
+            check_ids = [entry["id"] for entry in inputs if entry.get("check_against")]
+            if len(set(package_ids + check_ids)) != len(inputs):
+                raise ValueError("Duplicate source id")
             for entry in inputs:
-                path = config.parent / entry["path"]
-                source = entry["id"]
-                if any(item["id"] == source for item in sources):
-                    raise ValueError(f"Duplicate source: {source}")
-                count = insert(db, input_rows(path, entry["kind"], source))
+                table = "check_quotes" if entry.get("check_against") else "quotes"
+                count = insert(db, table, input_rows(config.parent, entry))
                 if not count:
-                    raise ValueError(f"No rows from {path}")
-                first, last = db.execute(
-                    "SELECT min(day), max(day) FROM quotes WHERE source = ?", (source,)
-                ).fetchone()
-                sources.append({k: v for k, v in entry.items() if k != "path"} |
-                               {"sha256": digest(path), "first": first, "last": last, "rows": count})
-                print(f"{source}: {count:,} rows ({first} to {last})", flush=True)
-            files = export(db, folder)
+                    raise ValueError(f"No rows from {entry['id']}")
+                first, last = db.execute(f"SELECT min(day), max(day) FROM {table} WHERE source = ?",
+                                         (entry["id"],)).fetchone()
+                print(f"{entry['id']}: {count:,} rows ({first} to {last})", flush=True)
+                if entry.get("check_against"):
+                    db.execute("CREATE INDEX IF NOT EXISTS quotes_source_day ON quotes(source, ticker, day)")
+                    db.execute("CREATE INDEX IF NOT EXISTS check_source_day ON check_quotes(source, ticker, day)")
+                    checks.append(compare_check(db, entry["id"], entry["check_against"], first, last))
+                    print(f"  check: {checks[-1]}", flush=True)
+                    continue
+                files = [{"file": path.name, "sha256": digest(path)} for path in entry_paths(config.parent, entry)]
+                meta = {k: v for k, v in entry.items() if k not in ("path", "paths")}
+                sources.append(meta | {"inputs": files, "first": first, "last": last, "rows": count})
+            db.execute("CREATE INDEX quotes_ticker ON quotes(ticker, isin, day)")
+            sessions = [row[0] for row in db.execute("SELECT DISTINCT day FROM quotes ORDER BY day")]
+            exdates = []
+            for entry in inputs:
+                if entry["kind"] == "bovdb" and not entry.get("check_against"):
+                    until = entry.get("until", "9999-99-99")
+                    for ticker, isin, last_cum, kind in bovdb_exdates(config.parent, entry):
+                        position = bisect_right(sessions, last_cum)
+                        # Later ex-dates belong to the next source, which records its own.
+                        if position < len(sessions) and sessions[position] <= until:
+                            exdates.append((ticker, isin, last_cum, sessions[position], kind, entry["id"]))
+            cotahist = [entry["id"] for entry in inputs if entry["kind"] == "cotahist" and not entry.get("check_against")]
+            seeds = [entry["id"] for entry in inputs if entry["kind"] == "cotahist" and entry.get("check_against")]
+            exdates += cotahist_exdates(db, cotahist, seeds)
+            files = export_quotes(db, folder)
+            exdate_file = write_table(folder / "exdates.csv.gz", EXDATE_FIELDS, sorted(set(exdates)))
     if not files:
         raise ValueError("Empty archive")
-    (folder / "manifest.json").write_text(
-        json.dumps({"version": VERSION, "sources": sources, "files": files}, indent=2) + "\n",
-        encoding="utf-8", newline="\n",
-    )
+    manifest = {"version": VERSION, "sources": sources, "checks": checks, "files": files, "exdates": exdate_file}
+    write_manifest(folder / "manifest.json", manifest)
+
+
+def write_manifest(path, manifest):
+    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+
+def read_table(path, fields, expected):
+    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+        rows = csv.reader(stream)
+        if tuple(next(rows)) != fields:
+            raise ValueError(f"Unexpected columns: {path}")
+        out = []
+        for row in rows:
+            if len(row) != len(fields):
+                raise ValueError(f"Unexpected row in {path}")
+            out.append(row)
+    if len(out) != expected:
+        raise ValueError(f"Row count mismatch: {path}")
+    return out
 
 
 def build(manifest_path, target, *, public=False):
@@ -197,16 +317,22 @@ def build(manifest_path, target, *, public=False):
     ):
         raise ValueError("Archive contains data without a recorded publication approval")
 
+    def checked_file(item):
+        path = manifest_path.parent / item["file"]
+        if digest(path) != item["sha256"]:
+            raise ValueError(f"Checksum mismatch: {path}")
+        return path
+
     def populate(db):
         years = set()
+        numeric = {FIELDS.index(name) for name in ("open", "high", "low", "close", "trades", "quantity",
+                                                    "volume", "quote_unit")}
         for file in manifest["files"]:
             year = file["year"]
             if not re.fullmatch(r"\d{4}", year) or year in years or file["file"] != f"{year}.csv.gz":
                 raise ValueError(f"Invalid archive partition: {year}")
             years.add(year)
-            path = manifest_path.parent / file["file"]
-            if digest(path) != file["sha256"]:
-                raise ValueError(f"Checksum mismatch: {path}")
+            path = checked_file(file)
             with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
                 rows = csv.reader(stream)
                 if tuple(next(rows)) != FIELDS:
@@ -216,14 +342,70 @@ def build(manifest_path, target, *, public=False):
                     for row in rows:
                         if len(row) != len(FIELDS) or row[6] not in sources or row[0][:4] != year:
                             raise ValueError(f"Unexpected row in {path}")
-                        yield tuple(value if value != "" or i < 7 else None for i, value in enumerate(row))
+                        yield tuple(None if i in numeric and value == "" else value for i, value in enumerate(row))
 
-                if insert(db, checked()) != file["rows"]:
+                if insert(db, "quotes", checked()) != file["rows"]:
                     raise ValueError(f"Row count mismatch: {path}")
+        exdates = manifest.get("exdates")
+        if exdates:
+            insert(db, "exdates", read_table(checked_file(exdates), EXDATE_FIELDS, exdates["rows"]))
+        events = manifest.get("events")
+        if events:
+            rows = read_table(checked_file(events), EVENT_FIELDS, events["rows"])
+            numbers = {EVENT_FIELDS.index(name) for name in ("value", "shares", "quoted_per_shares", "prior_close")}
+            insert(db, "events", [tuple(None if i in numbers and value == "" else value
+                                        for i, value in enumerate(row)) for row in rows])
+        db.execute("CREATE INDEX exdates_ticker ON exdates(ticker, isin, ex)")
+        db.execute("CREATE INDEX events_root ON events(root, type_stock, last_cum)")
         db.execute("INSERT INTO metadata VALUES ('manifest_sha256', ?)", (digest(manifest_path),))
         db.execute("INSERT INTO metadata VALUES ('public', ?)", ("1" if public else "0",))
 
     atomic_database(target, populate)
+
+
+def finish(db):
+    db.execute("CREATE INDEX quotes_ticker ON quotes(ticker, isin, day)")
+    db.execute("CREATE INDEX quotes_day ON quotes(day)")
+    db.execute(f"PRAGMA user_version = {VERSION}")
+    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        raise ValueError("Quote database failed its integrity check")
+
+
+def atomic_database(target, populate):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        staging = Path(temp) / "quotes.sqlite"
+        with closing(sqlite3.connect(staging)) as db, db:
+            db.executescript(CREATE)
+            populate(db)
+            finish(db)
+        staging.replace(target)
+
+
+def cached_public_archive(manifest, folder):
+    """Reuse a local public build only for the same versioned manifest."""
+    checksum = digest(manifest)
+    target = folder / f"br-quotes-v{VERSION}-{checksum}.sqlite"
+
+    def matches():
+        if not target.is_file():
+            return False
+        try:
+            with closing(read_only(target)) as db:
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                metadata = dict(db.execute("SELECT key, value FROM metadata"))
+        except sqlite3.DatabaseError:
+            return False
+        return version == VERSION and metadata.get("manifest_sha256") == checksum and metadata.get("public") == "1"
+
+    if not matches():
+        try:
+            build(manifest, target, public=True)
+        except PermissionError:
+            # Another generator may have finished the same build while this one was running.
+            if not matches():
+                raise
+    return target
 
 
 def main():

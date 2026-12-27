@@ -1,50 +1,179 @@
 import csv
 import gzip
 import json
+import sqlite3
 import tempfile
 import unittest
-import zipfile
 from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
-from br_history.archive import FIELDS, build, digest, input_rows, read_only
-from br_history.history import COLUMNS, OHLC, HistoricalPrices, adjust_for_events, calibrate_archive, join_yahoo, select_quotes
+from br_history.archive import (
+    EVENT_FIELDS, EXDATE_FIELDS, FIELDS, VERSION, build, cached_public_archive, create_package, digest,
+    parse_cotahist, read_only, write_table,
+)
+from br_history.events import normalize_record
+from br_history.history import (
+    COLUMNS, OHLC, HistoricalPrices, adjust_for_events, join_yahoo, select_quotes, yahoo_daily,
+)
 
 
 def bars(days, values):
-    return pd.DataFrame([[v, v, v, v, 10] for v in values], index=days, columns=COLUMNS)
+    return pd.DataFrame([[v, v, v, v, 10] for v in values], index=days, columns=COLUMNS, dtype=float)
+
+
+def cotahist_line(day, ticker, isin, close, *, market="010", bdi="02", unit=1, especi="ON  NM", dismes="100",
+                  currency="R$"):
+    record = [" "] * 245
+    price = f"{round(close * 100):013d}"
+    for start, value in {
+        0: "01" + day.replace("-", ""), 10: bdi, 12: f"{ticker:<12}", 24: market, 39: f"{especi:<10}",
+        52: f"{currency:<4}", 56: price, 69: price, 82: price, 108: price, 147: "00010",
+        152: "000000000000001000", 170: "000000000000100000", 210: f"{unit:07d}", 230: f"{isin:<12}",
+        242: f"{dismes:>3}",
+    }.items():
+        record[start:start + len(value)] = value
+    return "".join(record) + "\n"
+
+
+def bovdb_fixture(path, rows, events=()):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript("""
+            CREATE TABLE ticker (id_ticker INT, id_company INT, ticker TEXT, id_type INT, codisi TEXT);
+            CREATE TABLE price (id_ticker INTEGER, date TEXT, open REAL, high REAL, low REAL, average REAL,
+                close REAL, buy_offer REAL, business INTEGER, sell_offer REAL, amount_stock INTEGER,
+                volume REAL, factor REAL);
+            CREATE TABLE event (id_event INTEGER PRIMARY KEY, description TEXT, ds_bovespa TEXT);
+            CREATE TABLE eventprice (id_ticker INTEGER, date DATE, id_event INTEGER, factor REAL, applied INTEGER);
+            INSERT INTO ticker VALUES (1, 1, 'OLDX3', 1, 'BROLDXACNOR1');
+            INSERT INTO event VALUES (1, 'ex-dividendos', 'ED');
+        """)
+        db.executemany("INSERT INTO price VALUES (1, ?, ?, ?, ?, ?, ?, 0, 5, 0, 1000, 1000, 1)",
+                       [(day, close, close, close, close, close) for day, close in rows])
+        db.executemany("INSERT INTO eventprice VALUES (1, ?, 1, 0.9, 1)", [(day,) for day in events])
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_cotahist_rows_are_per_share_standard_lot_in_reais(self):
+        row = parse_cotahist(cotahist_line("2004-01-09", "BBAS3", "BRBBASACNOR3", 25.85, unit=1000,
+                                           especi="ON  EG", dismes="174"), "s")
+        self.assertEqual(row[:7], ("2004-01-09", "BBAS3", "BRBBASACNOR3", "010", "02", "R$", "s"))
+        self.assertAlmostEqual(row[10], 0.02585)
+        self.assertEqual(row[14:], (1000, "ON  EG", "174"))
+        self.assertIsNone(parse_cotahist(cotahist_line("2004-01-09", "BBAS3F", "X", 1, market="020"), "s"))
+        self.assertIsNone(parse_cotahist(cotahist_line("1994-06-01", "BBAS3", "X", 1, currency="CR$"), "s"))
+
+    def test_package_checks_overlap_and_records_ex_dates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bovdb_fixture(root / "bovdb.db", [("2020-12-28", 10), ("2020-12-29", 10), ("2020-12-30", 11)],
+                          events=["2020-12-28"])
+            (root / "check.txt").write_text("".join(
+                cotahist_line(day, "OLDX3", "BROLDXACNOR1", close, dismes="100")
+                for day, close in [("2020-12-28", 10), ("2020-12-29", 10), ("2020-12-30", 11)]), encoding="latin-1")
+            (root / "new.txt").write_text(
+                cotahist_line("2021-01-04", "OLDX3", "BROLDXACNOR1", 11, dismes="100")
+                + cotahist_line("2021-01-05", "OLDX3", "BROLDXACNOR1", 10, especi="ON  EJ", dismes="101")
+                + cotahist_line("2021-01-05", "FUND11", "BRFUNDCTF000", 99, bdi="12"), encoding="latin-1")
+            inputs = [
+                {"id": "bovdb", "kind": "bovdb", "path": "bovdb.db", "until": "2020-12-30",
+                 "publication": "approved", "publication_evidence": "fixture"},
+                {"id": "cotahist", "kind": "cotahist", "paths": ["new.txt"], "from": "2021-01-01",
+                 "publication": "approved", "publication_evidence": "fixture"},
+                {"id": "check", "kind": "cotahist", "path": "check.txt", "check_against": "bovdb",
+                 "publication": "local_review"},
+            ]
+            config = root / "inputs.json"
+            config.write_text(json.dumps(inputs), encoding="utf-8")
+            create_package(config, root / "pkg")
+            manifest = json.loads((root / "pkg" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["checks"][0]["mismatches"], 0)
+            self.assertEqual([s["id"] for s in manifest["sources"]], ["bovdb", "cotahist"])
+            build(root / "pkg" / "manifest.json", root / "quotes.sqlite", public=True)
+            with closing(read_only(root / "quotes.sqlite")) as db:
+                exdates = db.execute("SELECT last_cum, ex, kind, source FROM exdates ORDER BY ex").fetchall()
+                funds = db.execute("SELECT count(*) FROM quotes WHERE bdi = '12'").fetchone()[0]
+            # BovDB records the last cum-right session; COTAHIST marks the first ex session.
+            self.assertEqual(exdates, [("2020-12-28", "2020-12-29", "ED", "bovdb"),
+                                       ("2021-01-04", "2021-01-05", "EJ", "cotahist")])
+            self.assertEqual(funds, 1)
+            # Any different quote in the overlap fails the package.
+            (root / "check.txt").write_text(cotahist_line("2020-12-29", "OLDX3", "BROLDXACNOR1", 9),
+                                            encoding="latin-1")
+            with self.assertRaisesRegex(ValueError, "Source check failed"):
+                create_package(config, root / "pkg2")
+
+    def test_build_verifies_checksums_publication_and_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            partition = root / "2024.csv.gz"
+            with gzip.open(partition, "wt", encoding="utf-8", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(FIELDS)
+                writer.writerow(["2024-01-02", "OUTX11", "BROUTX", "010", "12", "R$", "s",
+                                 5, 6, 4, 5, 1, 5, 25, 1, "CI", "100"])
+            exdates = write_table(root / "exdates.csv.gz", EXDATE_FIELDS, [])
+            manifest = root / "manifest.json"
+            payload = {"version": VERSION, "sources": [{"id": "s", "publication": "local_review"}],
+                       "files": [{"file": partition.name, "rows": 1, "year": "2024", "sha256": digest(partition)}],
+                       "exdates": exdates}
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "publication"):
+                build(manifest, root / "local.sqlite", public=True)
+            build(manifest, root / "local.sqlite")
+            original = partition.read_bytes()
+            partition.write_bytes(b"broken")
+            with self.assertRaisesRegex(ValueError, "Checksum"):
+                build(manifest, root / "other.sqlite")
+            partition.write_bytes(original)
+            payload["sources"][0].update(publication="approved", publication_evidence="fixture")
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            cached = cached_public_archive(manifest, root / "cache")
+            built_at = cached.stat().st_mtime_ns
+            self.assertEqual(cached_public_archive(manifest, root / "cache"), cached)
+            self.assertEqual(cached.stat().st_mtime_ns, built_at)
+            with closing(read_only(cached)) as db:
+                daily, notes = select_quotes(db, "OUTX11", "BROUTX", "2024-01-01", "2024-12-31")
+            self.assertEqual(daily.Close.iloc[0], 5)
+
+
+class EventsTest(unittest.TestCase):
+    def test_b3_records_normalize_units_ratios_and_recent_cash(self):
+        record = {"root": "BBAS", "retrieved": "2026-12-27", "cash": [
+            {"typeStock": "PN", "valueCash": "0,1237", "corporateAction": "DIVIDENDO", "lastDatePriorEx": "29/09/1997",
+             "closingPricePriorExDate": "12,39", "quotedPerShares": "1000", "dateApproval": "29/09/1997"},
+            {"typeStock": "ON", "valueCash": "0,5", "corporateAction": "REST CAP DIN", "lastDatePriorEx": "01/02/2021",
+             "closingPricePriorExDate": "20", "quotedPerShares": "1", "dateApproval": "01/01/2021"},
+        ], "supplement": {
+            "cashDividends": [
+                {"isinCode": "BRBBASACNOR3", "label": "JRS CAP PROPRIO", "rate": "0,10", "lastDatePrior": "01/09/2026"},
+                {"isinCode": "BRBBASACNOR3", "label": "REST CAP DIN", "rate": "0,50", "lastDatePrior": "01/02/2021"},
+            ],
+            "stockDividends": [
+                {"label": "DESDOBRAMENTO", "factor": "100,0", "isinCode": "BRBBASACNOR3", "lastDatePrior": "15/04/2024"},
+                {"label": "GRUPAMENTO", "factor": "0,001", "isinCode": "BRBBASACNOR3", "lastDatePrior": "23/01/2004"},
+                {"label": "BONIFICACAO", "factor": "3,0", "isinCode": "BRBBASACNOR3", "lastDatePrior": "23/12/2025"},
+                {"label": "CIS RED CAP", "factor": "100,0", "isinCode": "BRBBASACNOR3", "lastDatePrior": "01/10/2021"},
+            ],
+            "subscriptions": [{"isinCode": "BRBBASACNOR3", "label": "SUBSCRICAO", "percentage": "9,6",
+                               "priceUnit": "22,26", "lastDatePrior": "12/07/2004"}],
+        }}
+        rows = {(r[3], r[5]): dict(zip(EVENT_FIELDS, r)) for r in normalize_record(record)}
+        old = rows[("DIVIDENDO", "1997-09-29")]
+        self.assertAlmostEqual(old["value"], 0.0001237)
+        self.assertAlmostEqual(old["prior_close"], 0.01239)
+        self.assertEqual(rows[("REST CAP DIN", "2021-02-01")]["kind"], "cash")
+        self.assertEqual(sum(1 for key in rows if key == ("REST CAP DIN", "2021-02-01")), 1)
+        self.assertEqual(rows[("JRS CAP PROPRIO", "2026-09-01")]["type_stock"], "ON")
+        self.assertEqual(rows[("DESDOBRAMENTO", "2024-04-15")]["shares"], 2)
+        self.assertEqual(rows[("GRUPAMENTO", "2004-01-23")]["shares"], 0.001)
+        self.assertAlmostEqual(rows[("BONIFICACAO", "2025-12-23")]["shares"], 1.03)
+        self.assertEqual(rows[("CIS RED CAP", "2021-10-01")]["kind"], "other")
+        self.assertAlmostEqual(rows[("SUBSCRICAO", "2004-07-12")]["shares"], 0.096)
 
 
 class HistoryTest(unittest.TestCase):
-    def test_native_cotahist_trade_fields(self):
-        record = [" "] * 245
-        for start, value in {
-            0: "0120200312", 10: "02WEGE3       010", 52: "R$  ",
-            56: "0000000002570", 69: "0000000002600", 82: "0000000002400",
-            108: "0000000002490", 147: "29781", 152: "000000000007630000",
-            170: "000000019455500000", 210: "0000001", 230: "BRWEGEACNOR0",
-        }.items():
-            record[start:start + len(value)] = value
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "native.zip"
-            with zipfile.ZipFile(path, "w") as archive:
-                archive.writestr("COTAHIST.TXT", "".join(record) + "\n")
-            row, = input_rows(path, "cotahist", "2020-fixture")
-        self.assertEqual(row[:5], ("2020-03-12", "WEGE3", "BRWEGEACNOR0", "010", "02"))
-        self.assertEqual(row[11:13], (29781, 7630000))
-
-    def test_calibration_does_not_extrapolate_to_unobserved_history(self):
-        days = pd.bdate_range("2020-01-01", periods=72)
-        archive = bars(days[:67], range(100, 167))
-        reference = bars(days[10:], range(220, 344, 2)).drop(days[40])
-        joined, count = calibrate_archive(archive, reference)
-        self.assertEqual(count, 57)
-        self.assertEqual(joined.index[0], days[10])
-        self.assertEqual(joined.loc[days[40], "Close"], 280)
-        self.assertEqual(joined.index[-1], days[-1])
-
     def test_ex_date_scales_all_price_fields_and_split_volume(self):
         days = pd.bdate_range("2020-03-10", periods=4)
         raw = bars(days, [39.61, 36.19, 31.25, 36.49])
@@ -57,26 +186,36 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(split.Volume.iloc[1], 25)
         with self.assertRaises(ValueError):
             adjust_for_events(raw, {"2020-03-12": {"cash": 50, "evidence": "fixture"}})
+        with self.assertRaises(ValueError):
+            adjust_for_events(raw, {"2020-03-12": {"cash": -1, "evidence": "fixture"}})
 
-    def test_tail_and_gap_require_matching_observation_bases(self):
+    def test_yahoo_ohlc_tolerates_only_float_roundoff(self):
+        days = pd.bdate_range("2014-01-23", periods=4)
+        incoming = bars(days, [6.22280502319336, 6, 6, 6])
+        incoming.loc[days[0], "Close"] = 6.222805023193359
+        incoming.loc[days[1], "Close"] = 6.001
+        incoming.loc[days[2], "Volume"] = 0
+        incoming.loc[days[3], "High"] = float("nan")
+        checked = yahoo_daily(incoming)
+        self.assertEqual(checked.index.tolist(), [days[0]])
+        self.assertEqual(checked["Low"].iloc[0], incoming.loc[days[0], "Close"])
+
+    def test_seam_tolerates_a_stray_close_but_not_a_basis_change(self):
         days = pd.bdate_range("2024-01-01", periods=140)
-        archive = bars(days[:130], range(100, 230)).drop(index=days[65:70])
+        archive = bars(days[:130], range(100, 230))
         yahoo = bars(days, range(200, 480, 2))
-        gap = [(str(days[65].date()), str(days[69].date()))]
-        joined, reviews = join_yahoo(archive, yahoo, days, gap)
-        pd.testing.assert_frame_equal(joined, yahoo, check_dtype=False, check_freq=False)
-        self.assertEqual(reviews["gaps"][0]["filled"], 5)
+        yahoo.loc[days[100], OHLC] *= 1.02
+        joined, reviews = join_yahoo(archive, yahoo, days)
+        self.assertTrue(reviews["tail"]["ok"])
+        self.assertEqual(reviews["tail"]["outliers"], 1)
         self.assertEqual(reviews["tail"]["added"], 10)
-        yahoo.loc[days[95], OHLC] /= 2
-        joined, reviews = join_yahoo(archive, yahoo, days, gap)
-        self.assertEqual(reviews["gaps"][0]["filled"], 0)
-        self.assertEqual(reviews["tail"]["added"], 0)
+        self.assertEqual(joined["Close"].iloc[-1], yahoo["Close"].iloc[-1])
+        # A distribution only Yahoo knows shifts every earlier session of the overlap.
+        shifted = yahoo.copy()
+        shifted.loc[:days[120], OHLC] *= 0.98
+        joined, reviews = join_yahoo(archive, shifted, days)
+        self.assertFalse(reviews["tail"]["ok"])
         pd.testing.assert_frame_equal(archive, joined)
-        exception = {str(days[95].date()): "Independent close fixture"}
-        joined, reviews = join_yahoo(archive, yahoo, days, gap, exception)
-        self.assertEqual(reviews["gaps"][0]["filled"], 5)
-        self.assertEqual(reviews["tail"]["added"], 10)
-        self.assertEqual(joined["Close"].loc[days[95]], 390)
 
     def test_missing_yahoo_preserves_reviewed_archive(self):
         days = pd.bdate_range("2024-01-01", periods=65)
@@ -85,53 +224,108 @@ class HistoryTest(unittest.TestCase):
         self.assertFalse(review["tail"]["ok"])
         pd.testing.assert_frame_equal(combined, archive)
 
-    def test_cash_action_inside_gap_uses_reviewed_previous_session(self):
-        days = pd.to_datetime(["2024-06-28", "2025-01-02"])
-        raw = bars(days, [40, 52])
-        payout = {
-            "cash": 1, "evidence": "event fixture",
-            "previous_close": {"session": "2024-08-02", "price": 50, "evidence": "quote fixture"},
-        }
-        revised = adjust_for_events(raw, {"2024-08-05": payout})
-        self.assertAlmostEqual(revised.Close.iloc[0], 39.2)
-        self.assertEqual(revised.Close.iloc[-1], 52)
-        payout["previous_close"]["session"] = "2024-08-05"
-        with self.assertRaisesRegex(ValueError, "reference close"):
-            adjust_for_events(raw, {"2024-08-05": payout})
-
-    def test_package_integrity_scope_and_publication(self):
+    def test_lineage_ledger_and_rights_issue(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            partition = root / "2024.csv.gz"
-            day = "2024-01-02"
-            with gzip.open(partition, "wt", encoding="utf-8", newline="") as stream:
-                writer = csv.writer(stream)
-                writer.writerow(FIELDS)
-                writer.writerow([day, "OUTX11", "BROUTX", "010", "12", "R$", "s", 4000, 6000, 3000, 5000, 1, 5, 25, 1000])
-                writer.writerow([day, "OUTX11", "BROUTX", "020", "96", "R$", "s", 4, 6, 3, 6, 1, 5, 25, 1])
-                writer.writerow([day, "OUTX11", "NEWISIN", "010", "12", "R$", "s", 4, 6, 3, 6, 1, 5, 25, 1])
+            days = pd.bdate_range("2012-01-02", periods=320)
+            rows = []
+            for i, day in enumerate(days):
+                old = i < 200
+                price = 50.0 if old else 10.0
+                rows.append([str(day.date()), "OLDX3" if old else "NEWX3", "BROLDXACNOR1" if old else "BRNEWXACNOR1",
+                             "010", "02", "R$", "s", price, price, price, price, 5, 100, 1000, 1, "ON", "1"])
+            files = []
+            for year in ("2012", "2013"):
+                partition = root / f"{year}.csv.gz"
+                part = [row for row in rows if row[0].startswith(year)]
+                with gzip.open(partition, "wt", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(FIELDS)
+                    writer.writerows(part)
+                files.append({"file": partition.name, "rows": len(part), "year": year, "sha256": digest(partition)})
+            cum = str(days[249].date())
+            events = write_table(root / "events.csv.gz", EVENT_FIELDS, [
+                ("NEWX", "ON", "", "DIVIDENDO", "cash", cum, 1.0, "", 1, 10.0, cum, "fixture", "2026-12-27"),
+                ("NEWX", "ON", "BRNEWXACNOR1", "SUBSCRICAO", "subscription", str(days[279].date()), 5.0, 0.5,
+                 "", "", cum, "fixture", "2026-12-27"),
+            ])
             manifest = root / "manifest.json"
             manifest.write_text(json.dumps({
-                "version": 1, "sources": [{"id": "s", "publication": "local_review"}],
-                "files": [{"file": partition.name, "rows": 3, "year": "2024", "sha256": digest(partition)}],
+                "version": VERSION, "sources": [{"id": "s", "publication": "local_review"}],
+                "files": files, "exdates": write_table(root / "exdates.csv.gz", EXDATE_FIELDS, []), "events": events,
             }), encoding="utf-8")
-            dbfile = root / "local.sqlite"
-            with self.assertRaisesRegex(ValueError, "publication"):
-                build(manifest, dbfile, public=True)
-            build(manifest, dbfile)
-            with closing(read_only(dbfile)) as db:
-                daily, notes = select_quotes(db, "OUTX11", "BROUTX", day, day, ["s"])
-            self.assertEqual(daily.Close.iloc[0], 5)
-            self.assertEqual(notes["conflicts"], 0)
-            prior = digest(dbfile)
-            partition.write_bytes(b"broken")
-            with self.assertRaisesRegex(ValueError, "Checksum"):
-                build(manifest, dbfile)
-            self.assertEqual(digest(dbfile), prior)
-            registry = root / "approved.json"
-            registry.write_text('{"version": 1, "assets": {"OUTX11.SA": {}}}', encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "public"):
-                HistoricalPrices(dbfile, registry, public=True)
+            build(manifest, root / "quotes.sqlite")
+            anchor = str((days[0] - pd.Timedelta(days=days[0].weekday())).date())
+            registry = {"version": VERSION, "manifest_sha256": digest(manifest), "assets": {"NEWX3.SA": {
+                "start": anchor, "end": str(days[-1].date()), "anchor": anchor, "review": "fixture",
+                "lineage": [{"ticker": "OLDX3", "isin": "BROLDXACNOR1", "until": str(days[199].date()), "evidence": "x"},
+                            {"ticker": "NEWX3", "isin": "BRNEWXACNOR1", "from": str(days[200].date()),
+                             "conversion": 5, "evidence": "Each OLDX3 became 5 NEWX3"}],
+                "b3_events": [{"root": "NEWX", "type": "ON"}],
+            }}}
+            history = HistoricalPrices(root / "quotes.sqlite", registry)
+            daily, summary = history.cache["NEWX3.SA"]
+            # Conversion 1:5, then a 10% cash distribution, then rights 50% at R$ 5 when the close is R$ 10:
+            # (10 + 0.5 * 5) / (1.5 * 10) = 0.8333.
+            rights = (10 + 0.5 * 5) / (1.5 * 10)
+            self.assertAlmostEqual(daily.Close.iloc[0], 50 / 5 * 0.9 * rights)
+            self.assertAlmostEqual(daily.Close.iloc[260], 10 * rights)
+            self.assertEqual(daily.Close.iloc[-1], 10)
+            self.assertEqual(summary["rights_issues"], 1)
+            self.assertEqual(summary["source_counts"], {"s": 320})
+            self.assertEqual(history.coverage("NEWX3.SA"), (str(days[0].date()), ""))
+
+
+class ReviewTest(unittest.TestCase):
+    def test_liquidity_anchor_and_simple_ratios(self):
+        from br_history.review import coverage_start, liquidity_anchor, nice, thin_windows
+        # Trades every 70 business days (14 weeks), then every day: the history starts after the last gap.
+        sparse = pd.bdate_range("2000-01-03", "2002-12-31")[::70]
+        dense = pd.bdate_range("2003-01-06", "2006-12-29")
+        # The last sparse trade is within 13 weeks of the dense period, so the history starts at its week.
+        last_sparse_week = sparse[-1] - pd.Timedelta(days=sparse[-1].weekday())
+        self.assertLess((dense[0] - sparse[-1]).days, 13 * 7)
+        self.assertEqual(liquidity_anchor(sparse.append(dense)), last_sparse_week.strftime("%Y-%m-%d"))
+        self.assertIsNone(liquidity_anchor(sparse))
+        # Gaps shorter than 13 weeks do not move the start, but thin windows are reported.
+        every_eighth = pd.bdate_range("2000-01-03", "2002-12-31")[::40]
+        self.assertEqual(liquidity_anchor(every_eighth.append(dense)), "2000-01-03")
+        share, years = thin_windows(every_eighth.append(dense), "2000-01-03")
+        self.assertLess(share, 0.8)
+        self.assertIn(2001, years)
+        self.assertEqual(nice(1 / 0.0995), 10)
+        self.assertEqual(nice(1 / 997), 0.001)
+        self.assertEqual(nice(1.408), 1.4)
+        marks = [(pd.Timestamp("2004-02-13"), False), (pd.Timestamp("2004-07-26"), False),
+                 (pd.Timestamp("2004-09-01"), True), (pd.Timestamp("2006-07-26"), False)]
+        self.assertEqual(coverage_start(marks), pd.Timestamp("2004-07-27"))
+
+    def test_ledger_matches_a_shifted_record_date_without_trades_between(self):
+        from br_history.review import ledger_coverage
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE exdates (ticker, isin, last_cum, ex, kind, source)")
+        db.executemany("INSERT INTO exdates VALUES ('GEPA4', 'BRGEPAACNPR9', ?, ?, 'ED', 'bovdb')",
+                       [("2016-10-10", "2016-10-11"), ("2017-04-25", "2017-04-26")])
+        segments = [{"ticker": "GEPA4", "isin": "BRGEPAACNPR9"}]
+        # B3 records both distributions 16 and 3 days after the exchange's ex-dates.
+        events = {"2016-10-27": {"cash": 1.0}, "2017-04-29": {"cash": 1.0}}
+        idle = pd.DatetimeIndex(["2016-10-03", "2016-11-04", "2017-04-20", "2017-05-05"])
+        busy = idle.append(pd.DatetimeIndex(["2016-10-17"])).sort_values()
+        span = (pd.Timestamp("2016-01-01"), pd.Timestamp("2017-12-31"))
+        self.assertEqual([m for _, m in ledger_coverage(db, segments, events, *span, idle)], [True, True])
+        # A trade between the two dates would land the adjustment on the wrong side of it.
+        self.assertEqual([m for _, m in ledger_coverage(db, segments, events, *span, busy)], [False, True])
+
+    def test_long_runs_without_trades_are_critical(self):
+        from generate_dashboard import _dd_quality
+        weeks = pd.date_range("2020-01-06", periods=80, freq="7D")
+        frame = pd.DataFrame({"Close": 10.0, "Volume": 1.0, "Filled": False}, index=weeks)
+        frame.loc[weeks[10:40], "Filled"] = True
+        codes = {note["code"]: note for note in _dd_quality(frame, {}, None)}
+        self.assertEqual(codes["ILLIQUID_GAP"]["level"], "critical")
+        self.assertIn("30 consecutive weeks", codes["ILLIQUID_GAP"]["text"])
+        frame["Filled"] = False
+        self.assertNotIn("ILLIQUID_GAP", {note["code"] for note in _dd_quality(frame, {}, None)})
 
 
 if __name__ == "__main__":

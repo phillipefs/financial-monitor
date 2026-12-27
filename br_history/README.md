@@ -1,40 +1,61 @@
 # Histórico diário da B3
 
-O pacote anual é a fonte versionável. O SQLite é reconstruído a partir do pacote e aberto em modo somente leitura pelo gerador. A importação abrange o universo dos arquivos, inclusive deslistados. O mercado fracionário é preservado na base. O Drawdown Map consulta o lote padrão e registros da BovDB cujo mercado de origem não está identificado. A ativação exige conferir a identidade e o período de cada papel.
+O Drawdown Map dos ativos brasileiros usa uma base própria, versionada em `database/`, sem depender de outro projeto em tempo de execução. O CI reconstrói o SQLite a partir do pacote e nunca consulta a B3, a BovDB ou outro terceiro.
 
-## Reconstrução local
+## Fontes
+
+| Período | Cotações | Observação |
+|---|---|---|
+| 1995-01-02 a 2020-12-30 | BovDB V2 (CC BY-NC 4.0) | Idêntica ao COTAHIST oficial: 0 divergências nos 122.138 pregões de 2020 e nas amostras de 1997, 2000, 2004 e 2008. |
+| 2021-01-04 em diante | COTAHIST anual da B3, baixado manualmente | A BovDB a partir de fev/2021 tem tickers com a série de outro papel (ex.: CXSE3 = CMIN3) e fica fora. |
+| Depois do último COTAHIST | Yahoo Finance | Entra só após a emenda validada (ver abaixo). |
+
+O pacote guarda o lote padrão (TPMERC 010) de todos os instrumentos (ações, units, FIIs, ETFs e BDRs), com preços por ação (divididos pelo FATCOT), ISIN, `ESPECI` e `DISMES`. Um ativo novo encontra histórico sem novo download.
+
+Proventos e eventos vêm da B3 (`GetListedCashDividends` e `GetListedSupplementCompany`, os mesmos endpoints usados pelo projeto b3-pipeline-data-and-backtest-framework), com três correções: a data-ex é o pregão seguinte à data-com (`lastDatePriorEx`), não há teto de fator, e os valores e preços de referência são divididos por `quotedPerShares`. Os dividendos recentes que o histórico paginado ainda não mostra vêm do resumo de 12 meses do complemento. Restituição de capital em dinheiro (`REST CAP DIN`) conta como provento.
+
+## Montar o pacote
+
+Os arquivos `COTAHIST_A{ano}.TXT` ficam em `cotahist_download/` (fora do Git) e a BovDB em `tests/Database_define.db`. A receita está em `br_history/package_inputs.json`.
 
 ```sh
-python -m br_history.archive package tests/br_history_review/inputs.json tests/br_history_review/v2
-python -m br_history.archive build tests/br_history_review/v2/manifest.json tests/br_history_review/quotes_v2.sqlite
-python -m unittest br_history.test_history
+python -m br_history.archive package br_history/package_inputs.json tests/br_history_review/v3pkg
+python -m br_history.events fetch tests/br_history_review/b3_events ABEV BBAS ...   # raízes dos emissores
+python -m br_history.events normalize tests/br_history_review/b3_events tests/br_history_review/v3pkg/manifest.json
+python -m br_history.archive build tests/br_history_review/v3pkg/manifest.json tests/br_history_review/v3.sqlite
 ```
 
-`package` recebe um JSON com uma lista de insumos. Cada entrada tem `id`, `path` relativo ao JSON, `kind` (`bovdb`, `cotahist` para ZIP de largura fixa, `cwi` ou `pulse`), `origin` e `publication`. Use `local_review` para uma avaliação local. O pacote registra SHA-256, cobertura, contagem de registros e autoria/origem informada. As cotações nominais e os eventos são tratados separadamente.
+`package` falha se o COTAHIST de verificação (2020) divergir em qualquer pregão comum da BovDB. Ele registra as datas-ex de cada papel: a BovDB grava a data-com (a data-ex é o pregão seguinte) e, no COTAHIST, a mudança de `DISMES` marca o primeiro pregão ex. Atualização anual: baixe o novo arquivo do ano, inclua-o na receita, gere uma nova versão do pacote e do livro de eventos e rode a revisão.
 
-## Drawdown e publicação
+## Revisão por ativo
 
-Para gerar uma prévia, configure `FM_BR_HISTORY_DB` e `FM_BR_HISTORY_REGISTRY`. Use `FM_DASHBOARD_OUTPUT` para escrever a prévia em outro arquivo e `FM_PERSIST_HISTORY=0` para dispensar a gravação dos históricos de sinais.
+```sh
+python -m br_history.review tests/br_history_review/v3.sqlite tests/br_history_review/v3pkg/manifest.json \
+    tests/br_history_review/dashboard_head.html tests/br_history_review/yahoo_raw tests/br_history_review/review \
+    --as-of 2026-12-27
+```
 
-O registro é um JSON com `version: 1`, `manifest_sha256` e `assets`. Cada chave em `assets` é um ticker Yahoo brasileiro. Preencha `isin`, `start`, `end`, `anchor` (segunda-feira), `sources` por ordem de preferência e `review` com a evidência da revisão da série e dos eventos. O campo opcional `events` é indexado pela data-ex. Cada entrada registra `cash` por papel anterior ao evento, `shares` em papéis novos por papel antigo e `evidence`. Use `yahoo_gaps` para intervalos de datas autorizados para preenchimento, e `resolved_scale_break_evidence` quando uma quebra de escala registrada estiver comprovadamente resolvida.
+A pasta Yahoo contém um CSV por ticker com `Close`, `Adj Close`, `Dividends` e `Stock Splits` (download diário com `auto_adjust=False` e `actions=True`). Para cada ativo, a revisão:
 
-O Yahoo só entra na emenda com ao menos 20 sessões coincidentes entre os 60 pregões de referência e diferença máxima de 0,1% na escala normalizada. Uma lacuna interior requer uma emenda válida de cada lado. O último pregão confiável fica visível em Data Quality quando o complemento falha.
+1. **Linhagem.** Une as trocas de ticker de `br_history/lineage.json` (ex.: ITAU4 → ITUB4, DROG3 → RADL3, AMBV3 → ABEV3 com conversão de 5 ações) e as conversões de classe (ex.: LEVE4 → LEVE3 e UGPA4 → UGPA3 na migração para o Novo Mercado, CLSC6 → CLSC4). Cada troca tem a evidência dos preços na data e, quando o Yahoo emendou a mesma série, a estabilidade da razão. O livro de proventos de cada trecho vem da raiz do próprio ticker ou de qualquer sucessora, porque a B3 pode guardar o histórico na raiz intermediária (TCSL3 sob TIMP).
+2. **Eventos de ações.** Confronta desdobramentos, grupamentos e bonificações da B3 e do Yahoo com o preço nominal e com as marcas de data-ex da bolsa (`EB`/`EG`/`DISMES`). Fontes que dão datas diferentes para o mesmo evento, sem pregão entre elas, viram um único evento. Um evento que nenhuma fonte lista é inferido quando a marca da bolsa coincide com um salto para uma razão simples. Os eventos aceitos ficam em `share_events`, cada um com a evidência; os rejeitados vão para o relatório. `br_history/reviewed_events.json` guarda, com evidência, os eventos que as fontes erram (desdobramento 3:1 da BBDC4 em 2004, bonificação de 100% da GOAU3 junto com o grupamento de 2003, devolução de capital em ações da Vale pela BRAP4 em 2021) e substitui o que a revisão infere.
+3. **Proventos.** Aplica o livro da B3 na data-ex e confere cada marca de dinheiro da bolsa (`ED`/`EJ`). Uma marca casa com o livro quando há provento até 4 dias dela, ou até 45 dias quando o papel não negociou entre as duas datas (a B3 às vezes registra outra data-com; o ajuste cai no mesmo pregão). A âncora começa depois das marcas sem valor que antecedem a cobertura do livro. Subscrições com preço abaixo do fechamento entram pelo fator de direitos, `(P + r·S) / ((1 + r)·P)`. Quando a B3 dá o direito de uma unit em ações por unit ao preço por ação (SANB11 em 2013), a revisão o converte para a unit antes de comparar o preço. Cisões e devoluções de capital em ações usam o valor do Yahoo quando existe; senão, o gap de abertura da data-ex, com aviso para revisão.
+4. **Liquidez.** A âncora proposta é a segunda-feira seguinte à última sequência de 13 semanas ou mais sem negócio (regra aprovada pelo dono em 27/12/2026). Lacunas menores só repetem o último fechamento por algumas semanas; a revisão avisa quando alguma janela de 52 semanas depois da âncora tem menos da metade das semanas negociadas. Um problema sem solução no primeiro ano, ou antes do início publicado, leva a âncora para depois dele.
+5. **Checagens.** Saltos nominais e mudanças de base do Yahoo perto de uma marca de evento de ações bloqueiam o ativo; num papel ilíquido vale a marca em qualquer dia entre os dois negócios. Um salto acima de 3× que nenhum evento explica também bloqueia (evento faltando ou negócio isolado fora de preço) e, no primeiro ano, leva a âncora para depois dele. Os demais saltos são movimentos de mercado ou inconsistências do Yahoo e ficam só no relatório. A emenda com o Yahoo exige ao menos 20 pregões comuns entre os 60 últimos, até 25% de pregões isolados com diferença acima de 0,1% (fechamentos de leilão diferentes) e os 5 mais recentes dentro de 0,1%.
 
-Quando um evento ocorre em uma lacuna, registre a cotação nominal imediatamente anterior à data-ex em `previous_close`, com `session`, `price` e `evidence`. Confira a unidade da cotação e compare as duas fontes nos pregões em torno da lacuna antes de registrar a referência.
+Saídas: `review.csv` (status, motivos, métricas antes e depois), `rules.json`, `payload.json` e `registry_preview.json`. Os status são `candidate`, `decision` (encurta o histórico publicado ou começa antes de um `history_start` registrado) e `pending` (fica no Yahoo: FIIs e BDRs, cujos proventos a B3 não traz, e ativos com problema aberto).
 
-`reviewed_yahoo_differences` aceita um mapa de data para evidência da cotação nominal confirmada. Use esse campo quando uma referência independente confirma a barra arquivada em uma sessão na qual o Yahoo diverge. Essa sessão fica fora do teste de sobreposição e o preço da base continua no gráfico.
+## Registro e publicação
 
-O workflow lê `br_history/approved.json` e `database/manifest.json`. Fontes publicáveis declaram `publication: "approved"` e `publication_evidence` no pacote. O registro também contém `publication_evidence`, incluindo a autorização do conteúdo derivado exibido pela página. A âncora pública de cada ativo precisa coincidir com a aprovada no projeto. Para voltar a uma versão anterior, restaure juntos o pacote e seu registro, com as âncoras correspondentes.
+`br_history/approved.json` (versão 2) contém só os ativos aprovados, e `owner_decisions` registra as decisões do dono sobre inícios que mudam um `history_start` ou encurtam o histórico publicado. Cada entrada tem `start`, `end`, `anchor` (segunda-feira), `lineage`, `b3_events` (emissor, classe e período do livro de proventos), `share_events`, `events` (valores revisados de uma data-ex, que substituem o dinheiro da data e preservam o evento de ações), `drop_events` e `review`. Sem ativos aprovados, o gerador mantém todos os brasileiros no Yahoo.
 
-`method: "calibrated"` usa OHLC arquivado em trechos com pelo menos 20 pregões de referência sobrepostos que confirmam uma escala estável. A série diária do Yahoo cobre os demais pregões. Para instrumentos novos com um único ISIN, o gerador tenta a mesma verificação nas fontes de `discovery_sources`. As séries em `yahoo_daily` usam o Yahoo diário sob a âncora registrada após a comparação de risco. O objeto `pending` explica o motivo da revisão por ticker.
-
-O SQLite de avaliação, os insumos e as prévias ficam em `tests/br_history_review/`. Essa pasta está no `.gitignore`. Dados sem autorização de redistribuição ficam fora do Git público e do GitHub Pages.
+`python generate_dashboard.py` usa o pacote de `database/`, construído em `.cache/br_history/` e reaproveitado enquanto o SHA-256 do manifesto não mudar. Para testar outro pacote, informe juntos `FM_BR_HISTORY_DB` e `FM_BR_HISTORY_REGISTRY`, e use `FM_DASHBOARD_OUTPUT` para gravar a prévia em outro arquivo. Em produção, a âncora de cada ativo aprovado precisa coincidir com `drawdown_anchors.json`. Para voltar a uma versão anterior, restaure juntos o pacote, o registro e as âncoras.
 
 ## Auditoria
 
 ```sh
-python -m br_history.review tests/br_history_review/quotes_v2.sqlite tests/br_history_review/v2/manifest.json tests/b3_pipeline_comparison/dashboard_yahoo.html tests/br_history_review/yahoo tests/br_history_review/full_audit --as-of 2026-12-27
-python -m br_history.audit tests/br_history_review/quotes_v2.sqlite tests/br_history_review/v2/manifest.json tests/b3_pipeline_comparison/dashboard_yahoo.html tests/br_history_review/dashboard_public.html tests/br_history_review/yahoo tests/br_history_review/full_audit --as-of 2026-12-27
+python -m br_history.audit tests/br_history_review/dashboard_head.html tests/br_history_review/dashboard_preview.html tests/br_history_review/audit
+python -m unittest br_history.test_history
 ```
 
-Passe os dois HTMLs gerados e uma pasta que contenha os CSVs diários do Yahoo por ticker Yahoo, por exemplo `WEGE3.SA.csv.gz`. A auditoria usa o JavaScript do dashboard em Node.js e gera inventário, cobertura por ativo, diferenças de métricas, contagens de entradas e resultados de 1, 3 e 5 anos nas janelas disponíveis.
+A auditoria compara dois dashboards gerados e roda o JavaScript do Drawdown Map em Node.js. Para cada janela, método (Walk-Forward e In-Sample) e execução (Close Below e Line Price), ela confere drawdown, CAGR e ordem dos percentis, entradas só em semanas observadas e fechadas, execução na abertura seguinte, horizontes de 1, 3 e 5 anos e a igualdade entre os pontos do gráfico e o Results.

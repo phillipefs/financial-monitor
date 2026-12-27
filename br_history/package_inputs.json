@@ -1,0 +1,39 @@
+[
+  {
+    "id": "bovdb",
+    "kind": "bovdb",
+    "path": "../tests/Database_define.db",
+    "until": "2020-12-30",
+    "origin": "https://github.com/Ginfofinance/BovDBrepository",
+    "publication": "approved",
+    "license": "CC BY-NC 4.0",
+    "attribution": "BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG. Daily standard-lot prices to 2020-12-30, exported without BovDB adjustment factors. Later BovDB rows are excluded: from Feb/2021 several tickers carry another instrument's series.",
+    "publication_evidence": "https://github.com/Ginfofinance/BovDBrepository/blob/main/LICENSE.md"
+  },
+  {
+    "id": "cotahist",
+    "kind": "cotahist",
+    "paths": [
+      "../cotahist_download/COTAHIST_A2021.TXT",
+      "../cotahist_download/COTAHIST_A2022.TXT",
+      "../cotahist_download/COTAHIST_A2023.TXT",
+      "../cotahist_download/COTAHIST_A2024.TXT",
+      "../cotahist_download/COTAHIST_A2025.TXT",
+      "../cotahist_download/COTAHIST_A2026.TXT"
+    ],
+    "from": "2021-01-01",
+    "origin": "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/",
+    "publication": "approved",
+    "license": "B3 market data. B3 terms of use allow personal use and restrict redistribution.",
+    "attribution": "B3 COTAHIST annual series, downloaded manually by the owner. Standard lot (TPMERC 010), prices divided by the quote factor.",
+    "publication_evidence": "Owner decision on 2026-12-27 to version the derived daily quotes in this repository for personal, noncommercial use, aware that B3 terms restrict redistribution."
+  },
+  {
+    "id": "cotahist_2020_check",
+    "kind": "cotahist",
+    "path": "../cotahist_download/COTAHIST_A2020.TXT",
+    "check_against": "bovdb",
+    "origin": "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/",
+    "publication": "local_review"
+  }
+]

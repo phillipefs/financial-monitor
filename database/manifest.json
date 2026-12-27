@@ -1,19 +1,75 @@
 {
-  "version": 1,
+  "version": 2,
   "sources": [
     {
       "id": "bovdb",
       "kind": "bovdb",
+      "until": "2020-12-30",
       "origin": "https://github.com/Ginfofinance/BovDBrepository",
       "publication": "approved",
       "license": "CC BY-NC 4.0",
-      "attribution": "BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG. Daily prices exported without BovDB adjustment factors.",
+      "attribution": "BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG. Daily standard-lot prices to 2020-12-30, exported without BovDB adjustment factors. Later BovDB rows are excluded: from Feb/2021 several tickers carry another instrument's series.",
       "publication_evidence": "https://github.com/Ginfofinance/BovDBrepository/blob/main/LICENSE.md",
-      "edition_evidence": "https://github.com/Ginfofinance/BovDBrepository/blob/main/BovdbV2/link_database.txt",
-      "sha256": "157401b8199f534015ceacbde4290903c841984eb8d3504eb00dde5bd8db0694",
+      "inputs": [
+        {
+          "file": "Database_define.db",
+          "sha256": "157401b8199f534015ceacbde4290903c841984eb8d3504eb00dde5bd8db0694"
+        }
+      ],
       "first": "1995-01-02",
-      "last": "2024-06-28",
-      "rows": 2352460
+      "last": "2020-12-30",
+      "rows": 1843399
+    },
+    {
+      "id": "cotahist",
+      "kind": "cotahist",
+      "from": "2021-01-01",
+      "origin": "https://www.b3.com.br/pt_br/market-data-e-indices/servicos-de-dados/market-data/historico/mercado-a-vista/cotacoes-historicas/",
+      "publication": "approved",
+      "license": "B3 market data. B3 terms of use allow personal use and restrict redistribution.",
+      "attribution": "B3 COTAHIST annual series, downloaded manually by the owner. Standard lot (TPMERC 010), prices divided by the quote factor.",
+      "publication_evidence": "Owner decision on 2026-12-27 to version the derived daily quotes in this repository for personal, noncommercial use, aware that B3 terms restrict redistribution.",
+      "inputs": [
+        {
+          "file": "COTAHIST_A2021.TXT",
+          "sha256": "fc2f662fe036d6b60d13c4f13c7a1082867c1c561ad0a92b193fbb0cc44f41a9"
+        },
+        {
+          "file": "COTAHIST_A2022.TXT",
+          "sha256": "daf46ac3e9d471dfa1acb8faa9c1ea2f5c4586f7b43078eaa239b19c488afb05"
+        },
+        {
+          "file": "COTAHIST_A2023.TXT",
+          "sha256": "344a50f86548a4aa664f5949bf4a5e3bafb80eb6c4486e3aefc234b7ae915ea4"
+        },
+        {
+          "file": "COTAHIST_A2024.TXT",
+          "sha256": "82bc408dcc7a280997f587b6dc463f4849e1d20a936db994ee5f00743976193d"
+        },
+        {
+          "file": "COTAHIST_A2025.TXT",
+          "sha256": "0af1d21672d799dd1d7fa67fd001e84f1d22203a33a17ebdbe2b5f322ff0b044"
+        },
+        {
+          "file": "COTAHIST_A2026.TXT",
+          "sha256": "f11e0c332596d7204f1ecbd9bdd469400b0be4b0193745cede6101cc873d2dee"
+        }
+      ],
+      "first": "2021-01-04",
+      "last": "2026-12-23",
+      "rows": 1900858
+    }
+  ],
+  "checks": [
+    {
+      "id": "cotahist_2020_check",
+      "against": "bovdb",
+      "from": "2020-01-02",
+      "until": "2020-12-30",
+      "common": 122138,
+      "mismatches": 0,
+      "only_check": 88,
+      "only_source": 88
     }
   ],
   "files": [
@@ -21,181 +77,316 @@
       "year": "1995",
       "file": "1995.csv.gz",
       "rows": 54990,
-      "sha256": "58ac18f1ba304c7afbbb5e7b30ac1a7398c99714088f0e3c82126d0e47eeb7e1"
+      "sha256": "a2cd379b2c4a33ea9a31a4b9e2e48e0a375aeb531d95d4947005e95bdf20185d"
     },
     {
       "year": "1996",
       "file": "1996.csv.gz",
       "rows": 57225,
-      "sha256": "e138ea7c89cab5a867007adfcc25541d3214d4cfb3d0e918fabbf9418ff3c38d"
+      "sha256": "7fd89e6709589e99e319e0ce286bd971c00be3b7988adeab0b8d06f17332e5cf"
     },
     {
       "year": "1997",
       "file": "1997.csv.gz",
       "rows": 56139,
-      "sha256": "721dccc277811f78a09494df913afcb3743812eb9b6d5c3911fd74cd22de12bd"
+      "sha256": "81112c09da5fd43fb09485b5955495eb4df586e520f9270bdab0541aa68b472f"
     },
     {
       "year": "1998",
       "file": "1998.csv.gz",
       "rows": 48851,
-      "sha256": "cb14307a5002f9a2c994803ca5546e1720d358d0200bcfa489a6d07e248a74da"
+      "sha256": "324098ba4dec00d2757cc14e20c6127c850d14f4d73b810f4844a3016c8d455c"
     },
     {
       "year": "1999",
       "file": "1999.csv.gz",
       "rows": 57505,
-      "sha256": "440922a510a31bb52ee203251b20505d5b1ccb1a5c095af2839037caa29a4547"
+      "sha256": "b12f0d6b923a9409251900086c353aacfae213eef703e812dda7795fcfb80a03"
     },
     {
       "year": "2000",
       "file": "2000.csv.gz",
       "rows": 58304,
-      "sha256": "77b61d17f62f19ca97d2eab426a96a81b0a1aa98b4725af85282728044528aca"
+      "sha256": "c215e373cc512804a20fbf770059f8340f7bbc0baa0959a428172380010e404e"
     },
     {
       "year": "2001",
       "file": "2001.csv.gz",
       "rows": 50714,
-      "sha256": "868767aa8369cc8ccb4388d65e31c09ab24874ab603912762c299d0edfac32f8"
+      "sha256": "8f7970220e7c552b0c3b8e8189d642feffdf751ab443b773d18034433ee4a37c"
     },
     {
       "year": "2002",
       "file": "2002.csv.gz",
       "rows": 48619,
-      "sha256": "2a7c43d3a55a800d8087e420f96eeb61f4e2d5011b2119cca3ffda6f4c516db3"
+      "sha256": "3531e78d79adfa6a941d53b985020b6048ae34b164ccef9315efea5ab52fbfb8"
     },
     {
       "year": "2003",
       "file": "2003.csv.gz",
       "rows": 51336,
-      "sha256": "6bd117c82264dd4ee645e4deddb063586ea49f914c0cfb2e8712b3103c0efa71"
+      "sha256": "92846823f40069a26f2b6a316e1593d504f41056638e921a3811625fb9a81dce"
     },
     {
       "year": "2004",
       "file": "2004.csv.gz",
       "rows": 54469,
-      "sha256": "6679c5ee04d711f18ebdc395ad7da68624a4fc6550df6365e4fc4da50b038bba"
+      "sha256": "0465d42e1c914bd7cc11d4c974b9fa238af07812f999615ade72485c4ddf082d"
     },
     {
       "year": "2005",
       "file": "2005.csv.gz",
       "rows": 56233,
-      "sha256": "479715431a9e7f99ce506654e92e497176be74d6fec42d33c358c390989d2e5a"
+      "sha256": "3a15c644988ed1751aef30a35df5674670a2a7da4f5708d516497f17cc049896"
     },
     {
       "year": "2006",
       "file": "2006.csv.gz",
       "rows": 58702,
-      "sha256": "e741e3943a44c3acec87970587f6db382b303eb94a444e0f1cd66475f47eabd3"
+      "sha256": "0057e5256d1565567574488496cc242f3edb42d1936296032c729f990a6753d3"
     },
     {
       "year": "2007",
       "file": "2007.csv.gz",
       "rows": 83214,
-      "sha256": "6a267a3288f1cdc993885784d35950d56b64b9f5d071846f797bd855a5de1c2d"
+      "sha256": "2518bd7270ecb917a749ca5711fc921d0be56e2ecaa8b353bb176976c57c18df"
     },
     {
       "year": "2008",
       "file": "2008.csv.gz",
       "rows": 87533,
-      "sha256": "df7e2902509411360e5189aee5dc65a24d457afa0ef82edc29cdbe60800f3f8f"
+      "sha256": "178c7e4da25223ce2d0c38b34d04f6d095a304dcbde643e287fb393018250151"
     },
     {
       "year": "2009",
       "file": "2009.csv.gz",
       "rows": 81747,
-      "sha256": "b8d653afb97a8183b2b0b514df7049583b7e036b60bd46fa13983d8af2653f15"
+      "sha256": "318a3d62975ce964a4a08e4843bc6bd01ed91cde816e9c974ab65729385bba88"
     },
     {
       "year": "2010",
       "file": "2010.csv.gz",
       "rows": 81715,
-      "sha256": "7a89fa71371a9eb0fd59e1fd6dfed9d59a306dd5c9d815b7787983c2de153b7c"
+      "sha256": "83474a4135102fc3686710800ec25315369c84bcde542ed402f298aebdc6d8e1"
     },
     {
       "year": "2011",
       "file": "2011.csv.gz",
       "rows": 82194,
-      "sha256": "20302eb427b6597e191f65bfc79680f896c1aeb29eb03dd72037a521a81868b6"
+      "sha256": "02d318bb92b88993d82ede2af007786ba9eeb8ab796a9d4b0527dc8d800e73af"
     },
     {
       "year": "2012",
       "file": "2012.csv.gz",
       "rows": 78614,
-      "sha256": "6b3bc59da4a98df364245acf845e9b5cb6fbd4265f4cf3d77940ed413b187587"
+      "sha256": "c8f740630493ef4ba7f2b5bbceeb591f639c6b8c531c14b977fc40e1d4fc1f91"
     },
     {
       "year": "2013",
       "file": "2013.csv.gz",
       "rows": 78960,
-      "sha256": "8350a6fb7281720c09f971f0bb1b5840ba93ac9d81419bc0b5152b9a617206da"
+      "sha256": "b7ef041bffab2f0e1453048aae3e041326bdf5aa06f385f8df9e2e110e9ffde9"
     },
     {
       "year": "2014",
       "file": "2014.csv.gz",
       "rows": 78255,
-      "sha256": "616e60ae04281e1cdae3d16b365e354edad5fc92a8dfa0ecd0363766345cb1f0"
+      "sha256": "a263ff1da491836f14f4336d1a09e30f0ffb8ae7d72fbe3595ddbad6ab4d74af"
     },
     {
       "year": "2015",
       "file": "2015.csv.gz",
       "rows": 77184,
-      "sha256": "bf4c4ddf483407178323814c716b3dbe5710899e64a538468e492a443ebd4b36"
+      "sha256": "391d823cdb691610832f0bc22450aac352c0299525cb473d1f65686662fae608"
     },
     {
       "year": "2016",
       "file": "2016.csv.gz",
       "rows": 78450,
-      "sha256": "78741527e2c4376803831b2d45f52f4209a095c11b0468f429f2724c90f2615e"
+      "sha256": "9b46a75d4fd17ee3ab8b4923d485fc287268514d514aa02b56b524ad9edb7f4f"
     },
     {
       "year": "2017",
       "file": "2017.csv.gz",
       "rows": 81721,
-      "sha256": "ad0aff28c92896a639038e67150487e01938bc29a8fa58ac110648b42c913d4c"
+      "sha256": "b05d036d3bc39ef779d92f93e4e18a8a3f7e180780df237245aa137a6a4841d4"
     },
     {
       "year": "2018",
       "file": "2018.csv.gz",
       "rows": 88400,
-      "sha256": "2bf058d5a647b5045f40f4022f678c44316f7d97a4c5d79131000673ac3e7b1d"
+      "sha256": "1d93e9dbd73a74eb1bf5a23ff7b70cec87cf5233d07f2b0fcea786117e7d0bd7"
     },
     {
       "year": "2019",
       "file": "2019.csv.gz",
       "rows": 90099,
-      "sha256": "e32c5c4ccef4fe1a131cd82ae22e43d5eed5bfa02ec9df21d201a851391018cb"
+      "sha256": "9dd224960d508144bad03adb01414fd87ee05b20a32b1d981e9e30a370a75024"
     },
     {
       "year": "2020",
       "file": "2020.csv.gz",
       "rows": 122226,
-      "sha256": "eedc9117021c245f65f500ee9237016c940701158c37b0add7964bff9f09442d"
+      "sha256": "13bc895547562898da7282dcf636de0fc1c124de43f41c0bcf7dc001d58cad0b"
     },
     {
       "year": "2021",
       "file": "2021.csv.gz",
-      "rows": 195327,
-      "sha256": "ed3625fde7a785aefa0b30d7c41c93509e2e0e3ab6f2c846f5da7aef8315710f"
+      "rows": 277399,
+      "sha256": "55b79d0536c8d4a4a1af5c9b56204c0565f1c574978131a4429efb2e59d342c2"
     },
     {
       "year": "2022",
       "file": "2022.csv.gz",
-      "rows": 183278,
-      "sha256": "6f33b35ff5a59181dbd45ca4e8962a7d63bd21513743855c9e8b1f89c3ee0ede"
+      "rows": 308865,
+      "sha256": "4c9a6ef425bbefb6d0a774b74a99c21b283c99a72aa9d0a9c577b0b2ea804132"
     },
     {
       "year": "2023",
       "file": "2023.csv.gz",
-      "rows": 87483,
-      "sha256": "de04648f9efb1f30298b1a5a66aefffc100c697c835f3495cbdb2f94479208b9"
+      "rows": 307936,
+      "sha256": "2e394b3838de44b40beb11f44e894dc6e4e39106f895cd2c414c60c06a1edbaa"
     },
     {
       "year": "2024",
       "file": "2024.csv.gz",
-      "rows": 42973,
-      "sha256": "dced652693e55f99a7883f532707b602085b9bf142aa92fa333d4cc063161522"
+      "rows": 322397,
+      "sha256": "dd33fbfa1fee04fe02d7dc967ba633b32fab805642db79210ba4317c8056cbee"
+    },
+    {
+      "year": "2025",
+      "file": "2025.csv.gz",
+      "rows": 335874,
+      "sha256": "8955dc7928ed56095ade5451203247c9a10aaf11e72b72ab5a53834c76d8f5ad"
+    },
+    {
+      "year": "2026",
+      "file": "2026.csv.gz",
+      "rows": 348387,
+      "sha256": "00d97abdec1ceec311d6549d9de8f221419aba58f51b9e14ebcdeb555528ab74"
     }
-  ]
+  ],
+  "exdates": {
+    "file": "exdates.csv.gz",
+    "rows": 71662,
+    "sha256": "d4110b683815c802afcc5bca9a6570a636f8b973788905e9ec4613d40457de56"
+  },
+  "events": {
+    "file": "events.csv.gz",
+    "rows": 13211,
+    "sha256": "d13b034aaf79c4087dc4481c0a815e36d62e1ba2140875a3a907401f196b9476",
+    "issuers": [
+      "ABCB",
+      "ABEV",
+      "AGRO",
+      "ALUP",
+      "AMBV",
+      "AXIA",
+      "B3SA",
+      "BAZA",
+      "BBAS",
+      "BBDC",
+      "BBSE",
+      "BEES",
+      "BGIP",
+      "BMEB",
+      "BMGB",
+      "BPAC",
+      "BRAP",
+      "BRBI",
+      "BRSR",
+      "BTLG",
+      "BVMF",
+      "CCRO",
+      "CEBR",
+      "CEEB",
+      "CESP",
+      "CGAS",
+      "CGRA",
+      "CLSC",
+      "CMIG",
+      "CPFE",
+      "CPLE",
+      "CSMG",
+      "CURY",
+      "CXSE",
+      "CYRE",
+      "DIRR",
+      "DROG",
+      "EGIE",
+      "EKTR",
+      "ELET",
+      "ELPL",
+      "EMBJ",
+      "EMBR",
+      "ENGI",
+      "EQPA",
+      "EQTL",
+      "EZTC",
+      "FESA",
+      "FLRY",
+      "FRAS",
+      "GEPA",
+      "GGBR",
+      "GOAU",
+      "GRND",
+      "GUAR",
+      "HGLG",
+      "HRTP",
+      "IGTA",
+      "IGTI",
+      "ISAE",
+      "ITAU",
+      "ITSA",
+      "ITUB",
+      "JBSS",
+      "KEPL",
+      "KLBN",
+      "KNRI",
+      "LEVE",
+      "LIGT",
+      "LREN",
+      "MDIA",
+      "MOTV",
+      "MULT",
+      "PETR",
+      "POMO",
+      "PRIO",
+      "PSSA",
+      "RADL",
+      "RAIA",
+      "RANI",
+      "RAPT",
+      "RDOR",
+      "RENT",
+      "RIAA",
+      "ROMI",
+      "SANB",
+      "SAPR",
+      "SAUD",
+      "SBSP",
+      "SHUL",
+      "SLCE",
+      "SOJA",
+      "SUZB",
+      "TAEE",
+      "TBLE",
+      "TCSL",
+      "TGMA",
+      "TIMP",
+      "TIMS",
+      "TLPP",
+      "TOTS",
+      "TRPL",
+      "UGPA",
+      "UNIP",
+      "VALE",
+      "VBBR",
+      "VIVT",
+      "VULC",
+      "WEGE",
+      "XPML"
+    ],
+    "origin": "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/"
+  }
 }

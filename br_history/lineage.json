@@ -1,0 +1,195 @@
+{
+  "about": "Curated ticker lineages for Brazilian assets. Each predecessor runs until its last session; the next segment starts the following day. 'conversion' is the number of new shares per predecessor share. Evidence records the archived prices at the change and, where Yahoo carried the history, the share of overlapping sessions in which Yahoo's split-adjusted close keeps a stable ratio to the predecessor (checked on 2026-12-27). 'yahoo_differs' marks a predecessor whose period Yahoo fills with another series, so the Yahoo comparison starts after it.",
+  "assets": {
+    "ITUB4.SA": [
+      {
+        "ticker": "ITAU4",
+        "until": "2009-05-19",
+        "evidence": "Ticker change ITAU4 -> ITUB4 (Itau Unibanco Holding). Last ITAU4 close R$ 29.45 on 2009-05-19, first ITUB4 open R$ 29.50 on 2009-05-20. B3's ITUB ledger carries cash distributions from 1995."
+      }
+    ],
+    "RADL3.SA": [
+      {
+        "ticker": "DROG3",
+        "until": "2011-12-16",
+        "evidence": "Drogasil became Raia Drogasil. Last DROG3 close R$ 13.35 on 2011-12-16, first RADL3 open R$ 13.34 on 2011-12-19. Yahoo's RADL3 history is DROG3 (stable ratio in 97% of 1,170 sessions)."
+      }
+    ],
+    "VIVT3.SA": [
+      {
+        "ticker": "TLPP3",
+        "until": "2011-10-05",
+        "evidence": "Ticker change TLPP3 -> VIVT3 (Telefonica Brasil). Last TLPP3 close R$ 40.50 on 2011-10-05, first VIVT3 open R$ 41.23. Yahoo's VIVT3 history is TLPP3 (stable in 99% of 2,915 sessions)."
+      }
+    ],
+    "ABEV3.SA": [
+      {
+        "ticker": "AMBV3",
+        "until": "2013-11-08",
+        "conversion": 5,
+        "evidence": "Ambev S.A. incorporated Companhia de Bebidas das Americas: each AMBV3 share became 5 ABEV3 shares. Last AMBV3 close R$ 87.00 on 2013-11-08, first ABEV3 open R$ 17.30 (ratio 0.199). Yahoo's ABEV3 history is AMBV3 (stable in 98% of 3,306 sessions)."
+      }
+    ],
+    "TIMS3.SA": [
+      {
+        "ticker": "TCSL3",
+        "until": "2011-08-02",
+        "evidence": "TIM Participacoes: TCSL3 -> TIMP3. Last TCSL3 close R$ 9.35 on 2011-08-02, first TIMP3 open R$ 9.31 on 2011-08-03. Yahoo's TIMS3 history is TCSL3 (ratio 1.000)."
+      },
+      {
+        "ticker": "TIMP3",
+        "until": "2020-10-09",
+        "evidence": "TIM S.A. incorporated TIM Participacoes: TIMP3 -> TIMS3. Last TIMP3 close R$ 13.46 on 2020-10-09, first TIMS3 open R$ 13.22 on 2020-10-13. Yahoo's TIMS3 history is TIMP3 (stable in 100% of 2,273 sessions)."
+      }
+    ],
+    "EGIE3.SA": [
+      {
+        "ticker": "TBLE3",
+        "until": "2016-07-20",
+        "evidence": "Ticker change TBLE3 -> EGIE3 (Tractebel Energia -> Engie Brasil Energia). Last TBLE3 close R$ 41.39 on 2016-07-20, first EGIE3 open R$ 41.39 on 2016-07-21."
+      }
+    ],
+    "PRIO3.SA": [
+      {
+        "ticker": "HRTP3",
+        "until": "2015-06-25",
+        "evidence": "Ticker change HRTP3 -> PRIO3 (HRT Participacoes -> PetroRio). Last HRTP3 close R$ 4.25 on 2015-06-25, first PRIO3 open R$ 4.23 on 2015-06-26."
+      }
+    ],
+    "SUZB3.SA": [
+      {
+        "ticker": "SUZB5",
+        "until": "2017-11-09",
+        "evidence": "Suzano converted its preferred shares (SUZB5) into common shares (SUZB3) one for one on joining the Novo Mercado. Last SUZB5 close R$ 21.13 on 2017-11-09, first SUZB3 open R$ 21.12 on 2017-11-10."
+      }
+    ],
+    "B3SA3.SA": [
+      {
+        "ticker": "BVMF3",
+        "until": "2018-03-23",
+        "evidence": "Ticker change BVMF3 -> B3SA3 (BM&FBovespa -> B3). Last BVMF3 close R$ 25.43 on 2018-03-23, first B3SA3 open R$ 25.80 on 2018-03-26."
+      }
+    ],
+    "ISAE4.SA": [
+      {
+        "ticker": "TRPL4",
+        "until": "2024-11-14",
+        "evidence": "Ticker change TRPL4 -> ISAE4 (ISA CTEEP -> ISA Energia). Last TRPL4 close R$ 24.20 on 2024-11-14, first ISAE4 open R$ 24.20 on 2024-11-18."
+      }
+    ],
+    "ISAE3.SA": [
+      {
+        "ticker": "TRPL3",
+        "until": "2024-11-14",
+        "evidence": "Ticker change TRPL3 -> ISAE3 (ISA CTEEP -> ISA Energia). Last TRPL3 close R$ 30.75 on 2024-11-14, first ISAE3 open R$ 30.75 on 2024-11-18."
+      }
+    ],
+    "AXIA3.SA": [
+      {
+        "ticker": "ELET3",
+        "until": "2025-11-07",
+        "evidence": "Ticker change ELET3 -> AXIA3 (Eletrobras -> Axia Energia). Last ELET3 close R$ 58.68 on 2025-11-07, first AXIA3 open R$ 59.36 on 2025-11-10."
+      }
+    ],
+    "EMBJ3.SA": [
+      {
+        "ticker": "EMBR3",
+        "until": "2025-10-31",
+        "evidence": "Ticker change EMBR3 -> EMBJ3 (Embraer). Last EMBR3 close R$ 86.99 on 2025-10-31, first EMBJ3 open R$ 88.55 on 2025-11-03."
+      }
+    ],
+    "MOTV3.SA": [
+      {
+        "ticker": "CCRO3",
+        "until": "2025-04-30",
+        "evidence": "Ticker change CCRO3 -> MOTV3 (CCR -> Motiva). Last CCRO3 close R$ 13.45 on 2025-04-30, first MOTV3 open R$ 13.27 on 2025-05-02."
+      }
+    ],
+    "RIAA3.SA": [
+      {
+        "ticker": "GUAR3",
+        "until": "2026-02-04",
+        "evidence": "Ticker change GUAR3 -> RIAA3 (Guararapes -> Riachuelo). Last GUAR3 close R$ 10.14 on 2026-02-04, first RIAA3 open R$ 10.16 on 2026-02-05."
+      }
+    ],
+    "SAUD3.SA": [
+      {
+        "ticker": "ODPV3",
+        "until": "2026-05-04",
+        "evidence": "Ticker change ODPV3 -> SAUD3. Last ODPV3 close R$ 15.02 on 2026-05-04, first SAUD3 open R$ 15.43 on 2026-05-05. Yahoo's SAUD3 history is ODPV3 (stable in 99% of 4,806 sessions)."
+      }
+    ],
+    "TAEE11.SA": [
+      {
+        "ticker": "TRNA11",
+        "until": "2012-05-25",
+        "evidence": "Ticker change TRNA11 -> TAEE11 (Terna Participacoes -> Taesa). Last TRNA11 close and first TAEE11 open differ by 2.3%. Yahoo's TAEE11 history is TRNA11 (stable in 99% of 899 sessions)."
+      }
+    ],
+    "EQPA3.SA": [
+      {
+        "ticker": "CELP3",
+        "until": "2019-12-17",
+        "evidence": "Ticker change CELP3 -> EQPA3 (Celpa -> Equatorial Para). Last CELP3 close and first EQPA3 open differ by 3.9%. Yahoo's EQPA3 history is CELP3 (ratio 1.000, stable in 97% of 964 sessions)."
+      }
+    ],
+    "WEGE3.SA": [
+      {
+        "ticker": "ELMJ4",
+        "until": "2004-07-30",
+        "evidence": "Ticker change ELMJ4 -> WEGE4 (Eletromotores Jaragua -> WEG). Last ELMJ4 close R$ 7.11 on 2004-07-30, first WEGE4 open R$ 7.13 on 2004-08-02.",
+        "yahoo_differs": true
+      },
+      {
+        "ticker": "WEGE4",
+        "until": "2007-05-31",
+        "evidence": "WEG converted its preferred shares (WEGE4) into common shares (WEGE3) one for one on joining the Novo Mercado. Last WEGE4 close R$ 16.10 on 2007-05-31, first WEGE3 open in the regular market R$ 16.52 on 2007-06-01. WEGE3 traded only 34 sessions before the conversion.",
+        "yahoo_differs": true
+      }
+    ],
+    "VBBR3.SA": [
+      {
+        "ticker": "BRDT3",
+        "until": "2021-10-21",
+        "evidence": "Ticker change BRDT3 -> VBBR3 (BR Distribuidora -> Vibra Energia). Last BRDT3 close R$ 22.03 on 2021-10-21, first VBBR3 open R$ 21.32 on 2021-10-22."
+      }
+    ],
+    "LEVE3.SA": [
+      {
+        "ticker": "LEVE4",
+        "until": "2011-01-07",
+        "evidence": "Mahle Metal Leve's preferred shares (LEVE4, the traded class since 1995) stopped trading on 2011-01-07 when the company moved to common shares only; LEVE3 had no trade in the three years before. Last LEVE4 close R$ 44.49, first LEVE3 open R$ 44.99 on 2011-01-12 (ratio 1.011): one common share per preferred share. Yahoo's LEVE3 history before 2011 is another series (stable ratio to LEVE4 in 8% of 439 sessions).",
+        "yahoo_differs": true
+      }
+    ],
+    "UGPA3.SA": [
+      {
+        "ticker": "UGPA4",
+        "until": "2011-08-16",
+        "evidence": "Ultrapar converted its preferred shares (UGPA4, traded daily since 2000) into common shares on 2011-08-17; UGPA3 traded 3 sessions in the three years before. Last UGPA4 close R$ 27.10 on 2011-08-16, first UGPA3 open R$ 26.99 on 2011-08-17 (ratio 0.996): one for one. Yahoo's UGPA3 history before the conversion is another series (stable ratio to UGPA4 in 5% of 495 sessions).",
+        "yahoo_differs": true
+      }
+    ],
+    "CLSC4.SA": [
+      {
+        "ticker": "CLSC6",
+        "until": "2012-01-19",
+        "evidence": "Celesc's class B preferred shares (CLSC6, BRCLSCACNPB7, traded daily since 1995) were renamed CLSC4 (BRCLSCACNPR3). Last CLSC6 close R$ 34.10 on 2012-01-19, first CLSC4 open R$ 34.40 on 2012-01-20 (ratio 1.009). Yahoo's CLSC4 history starts on 2012-01-20."
+      }
+    ],
+    "CGAS5.SA": [
+      {
+        "ticker": "CGAS4",
+        "until": "2001-06-01",
+        "evidence": "Comgas's preferred shares (CGAS4, BRCGASACNPR7, traded daily from 1998) became class A preferred shares CGAS5 (BRCGASACNPA3). Last CGAS4 close R$ 0.1575 on 2001-06-01, first CGAS5 open R$ 0.1560 on 2001-06-04 (ratio 0.991). Yahoo's CGAS5 history starts on 2001-06-06."
+      }
+    ],
+    "EQTL3.SA": [
+      {
+        "ticker": "EQTL11",
+        "until": "2008-04-04",
+        "evidence": "Equatorial's units (EQTL11) were replaced by its common shares. Last EQTL11 close R$ 17.40 on 2008-04-04, first EQTL3 open R$ 17.85 on 2008-04-07 (ratio 1.026): one common share per unit. The archive carries EQTL11 from 2007-08-01; Yahoo's EQTL3 history starts on 2008-04-07."
+      }
+    ]
+  }
+}

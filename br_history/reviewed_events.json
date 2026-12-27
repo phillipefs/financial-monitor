@@ -1,0 +1,29 @@
+{
+  "about": "Corporate actions that B3's ledger, the exchange marks or Yahoo get wrong, reviewed by hand. A share event replaces the one the review infers for that ex-date ('shares' = new shares per old share). An event's 'cash' replaces B3's cash for that ex-date and includes it. Checked on 2026-12-27 against the archived nominal prices of every share class.",
+  "assets": {
+    "BBDC4.SA": {
+      "share_events": {
+        "2004-12-14": {
+          "shares": 3,
+          "evidence": "Bradesco 3-for-1 split approved at the November 2004 special stockholders' meeting (SEC 6-K, 2004-11-22). The exchange marks the ex-date (EX) on 2004-12-14, when both classes open at a third of the previous close: BBDC4 R$ 203.20 to R$ 69.00, BBDC3 x0.331. B3's ledger and Yahoo list no event."
+        }
+      }
+    },
+    "GOAU3.SA": {
+      "share_events": {
+        "2003-05-02": {
+          "shares": 0.002,
+          "evidence": "B3 lists a 1,000-to-1 reverse split for Metalurgica Gerdau on 2003-04-30, and the exchange marks a bonus together with it (EB+EG). GOAU4 went from R$ 0.0664 on 2003-04-30 to R$ 33.20 on 2003-05-02, exactly 500 times: the reverse split plus a 100% bonus. Gerdau S.A. did the same on that day with a 30% bonus (GGBR4 x791; Yahoo split x1.3). GOAU3 traded next on 2003-05-09 at 533 times its last close."
+        }
+      }
+    },
+    "BRAP4.SA": {
+      "events": {
+        "2021-12-17": {
+          "cash": 32.78,
+          "evidence": "Bradespar paid R$ 6.04385 per PN share and returned capital in Vale shares: 33.2373453 VALE3 per 100 shares (B3 REST CAP ACOES, last cum-right 2021-12-16), worth R$ 26.74 at VALE3's R$ 80.44 close on 2021-12-16. Total R$ 32.78 of the R$ 55.78 close; BRAP4 opened at R$ 23.50 on 2021-12-17."
+        }
+      }
+    }
+  }
+}

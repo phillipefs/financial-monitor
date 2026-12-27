@@ -226,3 +226,7 @@ __marimo__/
 # them but do not persist changes unless FM_PERSIST_HISTORY=1 is set.
 
 tests/
+
+# Raw B3 COTAHIST downloads (hundreds of MB each; B3 terms forbid redistributing them).
+# Only the derived, reviewed package in database/ is versioned.
+cotahist_download/

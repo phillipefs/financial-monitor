@@ -59,7 +59,6 @@ jobs:
           exit 1
 
       - name: Build reviewed Brazilian price history
-        if: ${{ hashFiles('br_history/approved.json', 'database/manifest.json') != '' }}
         run: |
           test -f br_history/approved.json
           python -m br_history.archive build database/manifest.json "${RUNNER_TEMP}/br-quotes.sqlite" --public
