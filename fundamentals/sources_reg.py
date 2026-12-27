@@ -25,14 +25,24 @@ CET1_MIN = 0.045  # Basel III minimum common equity Tier 1 (CMN Resolution 4.193
 
 
 def _get(url: str) -> list:
+    import time
     for attempt in range(4):
         try:
             r = requests.get(url, timeout=180)
-            if r.status_code == 200 and r.text.strip().startswith("{"):
-                return r.json().get("value", [])
-        except requests.RequestException:
-            pass
-    return []
+            if r.status_code == 200:
+                body = r.json()
+                if isinstance(body, dict) and isinstance(body.get("value"), list):
+                    return body["value"]                 # [] is meaningful only in a successful OData response
+                last = "invalid OData response"
+            else:
+                last = f"HTTP {r.status_code}"
+                if r.status_code not in (403, 408, 429) and r.status_code < 500:
+                    break                                # a missing endpoint is not an empty result set
+        except (requests.RequestException, ValueError) as exc:
+            last = str(exc)
+        if attempt < 3:
+            time.sleep(2 ** (attempt + 1))
+    raise RuntimeError(f"IF.data unavailable: {last}")
 
 
 def cadastro(anomes: int) -> List[dict]:
@@ -91,32 +101,6 @@ def conglomerates_for_root(root: Optional[str], anomes: int, name_hint: Optional
             match, leader, name_found = "name", x.get("CnpjInstituicaoLider"), x.get("NomeInstituicao")
     return {"prudential": prud, "financial": fin, "match": match, "leader_root": leader, "rated_root": root,
             "name_matched": name_found}
-
-
-def conglomerates_for_root_v10(root: str, anomes: int, name_hint: Optional[str] = None) -> Dict[str, Optional[str]]:
-    """Prudential and financial conglomerate codes for a CNPJ root, with how they were matched.
-
-    match: 'leader' (the root leads the conglomerate), 'member' (the root is an institution of it),
-    'name' (only a name match: the measured entity is not shown to be the rated one)."""
-    prud = fin = match = leader = None
-    for x in cadastro(anomes):
-        if x.get("CnpjInstituicaoLider") == root:
-            prud = prud or x.get("CodConglomeradoPrudencial")
-            fin = fin or x.get("CodConglomeradoFinanceiro")
-            match, leader = "leader", root
-    if prud is None:
-        for x in cadastro(anomes):
-            if x.get("CodInst") == root:
-                prud = prud or x.get("CodConglomeradoPrudencial")
-                fin = fin or x.get("CodConglomeradoFinanceiro")
-                match, leader = "member", x.get("CnpjInstituicaoLider")
-    if prud is None and name_hint:
-        for x in cadastro(anomes):
-            if name_hint.upper() in str(x.get("NomeInstituicao", "")).upper():
-                prud = prud or x.get("CodConglomeradoPrudencial")
-                fin = fin or x.get("CodConglomeradoFinanceiro")
-                match, leader = "name", x.get("CnpjInstituicaoLider")
-    return {"prudential": prud, "financial": fin, "match": match, "leader_root": leader}
 
 
 def _col(rows: List[dict], startswith: str) -> Optional[float]:

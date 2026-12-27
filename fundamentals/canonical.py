@@ -13,7 +13,6 @@ import re
 from collections import Counter, defaultdict
 from typing import Dict, Iterable, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
 TOL_REL = 0.01
@@ -30,12 +29,17 @@ ISSUE_EXCL = re.compile(r"deb[êe]nture|nota|bond|empr[ée]stimo|financiament|n[
 TREASURY_RE = re.compile(r"tesouraria|recompra|a[çc][õo]es pr[óo]prias", re.I)
 DIVPAID_RE = re.compile(r"dividendo|juros sobre (o )?capital|jcp", re.I)
 DIVREC_RE = re.compile(r"(dividendo|juros sobre (o )?capital|jcp).*receb|receb.*(dividendo|juros sobre (o )?capital|jcp)", re.I)
-INTPAID_RE = re.compile(r"juros pagos|pagamento[s]? de juros|juros (de|sobre) (empr|financ|deb|arrend|capta)|encargos financeiros pagos|juros .*pagos", re.I)
-INTPAID_EXCL = re.compile(r"capital pr[óo]prio|dividendo|jcp|receb", re.I)
+INTPAID_RE = re.compile(r"\bjuros\b.{0,65}\bpagos?\b|\bpagamentos? (?:d[eo]s? )?juros\b|"
+                        r"\bpagamentos?.{0,20}(?:empr[ée]stimo|financiamento|deb[êe]nture).{0,40}[-:–]\s*juros\s*$|"
+                        r"^juros (de|sobre) (empr|financ|deb|arrend|capta)", re.I)
+INTPAID_EXCL = re.compile(r"capital pr[óo]prio|dividendo|jcp|receb|l[íi]quid[oa]|principal|amortiza|"
+                          r"multa|comiss|derivativ|varia[çc][ãaõo]|monet[áa]ri|cambial|taxas?\b", re.I)
+INTPAID_AMBIGUOUS = re.compile(r"\bjuros\b.{0,30}(pagos?.{0,12}receb|l[íi]quid[oa])|"
+                               r"\bpagamento[s]? de encargos financeiros\b|\bencargos financeiros pagos\b", re.I)
 LEASE_RE = re.compile(r"arrendament|leasing|direito de uso", re.I)
 # ---- pipeline 1.1 (v1.1 plan sections 4 and 6.5)
-INTACCR_RE = re.compile(r"juros.{0,60}(empr[ée]stimo|financiament|deb[êe]nture|d[íi]vida|arrendament|capta|t[íi]tulos|bonds|notes|cr[ée]dito)|encargos financeiros.{0,30}(empr|financ|deb|d[íi]vida)|despesas? de juros", re.I)
-INTACCR_EXCL = re.compile(r"pago|pagamento|capital pr[óo]prio|jcp|dividendo|aplica[çc]|receita|rendimento|\bativos?\b|m[úu]tuo.{0,20}(concedido|receb)|varia[çc][ãa]o cambial(?!.*juros)", re.I)
+INTACCR_RE = re.compile(r"juros.{0,60}(empr[ée]stimo|financiament|deb[êe]nture|d[íi]vida|arrendament|capta|t[íi]tulos|bonds|notes|cr[ée]dito)|despesas? de juros", re.I)
+INTACCR_EXCL = re.compile(INTPAID_EXCL.pattern + r"|pago|pagamento|aplica[çc]|receita|rendimento|\bativos?\b|concedid", re.I)
 FLEET_ASSET = r"(carros?|ve[íi]culos?|frota|autom[óo]ve|caminh[õo]|equipamentos?.{0,25}loca|ativos?.{0,25}loca|m[áa]quinas.{0,25}loca|bens.{0,20}loca)"
 FLEET_BUY_RE = re.compile(r"(aquisi[çc][ãa]o|aquisi[çc][õo]es|compras?|investimentos?) (de |em )?" + FLEET_ASSET, re.I)
 FLEET_SELL_RE = re.compile(r"(venda|vendas|aliena[çc]|receita|baixa).{0,40}" + FLEET_ASSET, re.I)
@@ -54,7 +58,14 @@ def _depth(code: str) -> int:
 class _Rows:
     """Fast lookups over one company's rows for one file / order / scope."""
 
-    def __init__(self, df: pd.DataFrame):
+    def __init__(self, df: pd.DataFrame, document: str = ""):
+        self.document = document
+        self.cash_period = {}
+        if document:
+            self.cash_period = {(str(s), str(c)): (str(scope), str(start), str(end))
+                                for s, c, scope, start, end in
+                                zip(df["STMT"], df["CD_CONTA"], df["SCOPE"], df["DT_INI_EXERC"], df["DT_FIM_EXERC"])
+                                if s in ("DFC_MI", "DFC_MD")}
         self.by_stmt: Dict[str, Dict[str, Tuple[float, str]]] = defaultdict(dict)
         for stmt, code, desc, vl in zip(df["STMT"].astype(str), df["CD_CONTA"].astype(str),
                                         df["DS_CONTA"].astype(str), df["VL"]):
@@ -113,6 +124,42 @@ def _sum_matching(kids, include: re.Pattern, exclude: Optional[re.Pattern] = Non
         total += vl
         codes.append(code)
     return total, codes
+
+
+def _cash_interest(cur, stmt, financing_ok):
+    from .sources_cvm import PAID_INTEREST_NOTES
+    hits, unverified = {}, []
+    for code, (vl, desc) in cur.by_stmt[stmt].items():
+        operating = code.startswith("6.01.") and not (stmt == "DFC_MI" and code.startswith("6.01.01."))
+        if not (operating or code.startswith("6.03.")):
+            continue
+        explicit = (INTPAID_RE.search(desc) and not INTPAID_EXCL.search(desc)) or re.fullmatch(
+            r"amortiza[çc][õo]es de juros de (?:financiamentos|empr[ée]stimos|deb[êe]ntures)", desc.strip(), re.I)
+        ambiguous = INTPAID_AMBIGUOUS.search(desc)
+        if not (explicit or ambiguous):
+            continue
+        if vl is None or vl > 0:
+            unverified.append(code)
+            continue
+        if code.startswith("6.03.") and not financing_ok and vl:
+            unverified.append(code)
+            continue
+        note = None
+        if not explicit:
+            scope_dates = cur.cash_period.get((stmt, code), ())
+            note = PAID_INTEREST_NOTES.get((cur.document, *scope_dates, code))
+            if note is None or desc.strip().casefold() != note[0] or vl != 1000 * note[1]:
+                if vl:
+                    unverified.append(code)
+                continue
+        hits[code] = (-vl, note[2] if note else desc)
+    # Use a recognized subtotal once, not both the total and its details.
+    roots = [c for c in hits if not any(c.startswith(p + ".") for p in hits)]
+    if any(not any(c.startswith(p + ".") for p in roots) for c in unverified):
+        return None, "unverified interest cash-flow disclosure"
+    if not roots or not any(hits[c][0] for c in roots):
+        return None, "no separate interest cash outflow"
+    return sum(hits[c][0] for c in roots), stmt + " " + "; ".join(f"{c} ({hits[c][1]})" for c in roots)
 
 
 NI_INCL = re.compile(r"(lucro|preju[íi]zo|resultado).{0,40}(per[íi]odo|exerc[íi]cio|consolidado)", re.I)
@@ -288,9 +335,8 @@ def map_cvm_general(cur: _Rows, opening: Optional[_Rows], template: str = "gener
         put("dividends_received", s_inv + s_op, f"{dfc} " + (",".join(c_inv + c_op) or "(none)"))
     else:
         put("dividends_received", None, f"{dfc} 6.02 does not reconcile")
-    s_op, c_op = _sum_matching(op_all, INTPAID_RE, INTPAID_EXCL, sign=-1)
-    s_fin, c_fin = _sum_matching(fin_kids, INTPAID_RE, INTPAID_EXCL, sign=-1) if ok_fin else (0.0, [])
-    put("interest_paid", -(s_op + s_fin) if (c_op or c_fin) else None, f"{dfc} " + ",".join(c_op + c_fin))
+    interest, evidence = _cash_interest(cur, dfc, ok_fin)
+    put("interest_paid", interest, evidence)
     _map_cvm_v11(cur, dfc, put, flags, ok_adj, ok_inv, ok_fin, adj_kids, inv_kids, fin_kids, op_all)
     return v, prov, flags
 
@@ -346,8 +392,11 @@ def _map_cvm_v11(cur, dfc, put, flags, ok_adj, ok_inv, ok_fin, adj_kids, inv_kid
 
 
 COVERAGE_V112 = False      # v1.1.2 coverage release (set by run112.activate); off = v1.1.1 mapping
-ECL_RE_V112 = (r"perdas? (de cr[ée]dito )?esperadas?.{0,60}cr[ée]dito|perdas? esperadas? (decorrentes|associadas)|"
+ECL_RE_V112 = (r"perdas? (de cr[ée]dito )?esperadas?.{0,90}(cr[ée]dito|ativos financeiros|garantias financeiras)|"
                r"provis[ãa]o (ao|para o) valor recuper[áa]vel de ativos financeiros")
+CREDIT_EXPENSE = re.compile(r"cr[ée]dito.{0,40}(liquida|esperada)|perda.{0,50}cr[ée]dito|provis[ãa]o para cr[ée]dito|"
+                            r"pcld|prov\.? (?:p/|para) cr[eé]d\w*\.? liq\w*\.? duvid|"
+                            + ECL_RE_V112, re.I)
 
 
 def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]:
@@ -362,16 +411,20 @@ def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]
     put("bank_income", rev, "DRE 3.01")
     ie, c = cur.find("DRE", r"despesas? de juros|despesas? de capta|opera[çc][õo]es de capta", prefix="3.02")
     put("bank_interest_expense", ie, f"DRE {c}")
-    prov_exp, c = cur.find("DRE", r"cr[ée]dito.{0,40}(liquida|esperada)|perda.{0,30}cr[ée]dito|provis[ãa]o para cr[ée]dito|pcld|perdas esperadas", prefix="3.02")
-    if prov_exp is None:
-        prov_exp, c = cur.find("DRE", r"cr[ée]dito.{0,40}(liquida|esperada)|perda.{0,30}cr[ée]dito|provis[ãa]o para cr[ée]dito|pcld", prefix="3.")
-    if prov_exp is None and COVERAGE_V112:
-        # v1.1.2: IFRS 9 template wording ('Perdas esperadas decorrentes/associadas ao risco de crédito'), same concept
-        prov_exp, c = cur.find("DRE", ECL_RE_V112, prefix="3.")
-        if prov_exp is not None:
-            flags.add("provisions_ifrs9_wording")
-    put("provisions", abs(prov_exp) if prov_exp is not None else None, f"DRE {c}")
-    if COVERAGE_V112 and v.get("bank_interest_expense") is None and prov_exp is not None and (c or "").startswith("3.01"):
+    matches = {k: (val, label) for k, (val, label) in cur.by_stmt["DRE"].items()
+               if k.startswith(("3.01.", "3.02.", "3.04.")) and CREDIT_EXPENSE.search(label)}
+    roots = [k for k in matches if not any(k.startswith(p + ".") for p in matches)]
+    if any(re.search(ECL_RE_V112, matches[k][1], re.I) for k in roots):
+        flags.add("provisions_ifrs9_wording")
+    # The DRE uses a negative sign for expense and a positive sign for reversals.
+    # A parent already includes its details; a zero in a second template is not a substitute.
+    reliable = all(matches[k][0] is not None and
+                   (not any(c.startswith(k + ".") for c in matches) or _reconciles(cur, "DRE", k))
+                   for k in roots)
+    prov_exp = -sum(matches[k][0] for k in roots) if roots and reliable else None
+    put("provisions", prov_exp, "DRE " + ", ".join(f"{k} ({matches[k][1]})" for k in roots))
+    net_codes = [k for k in roots if k.startswith("3.01.")]
+    if COVERAGE_V112 and v.get("bank_interest_expense") is None and prov_exp is not None and net_codes:
         tot302, _ = cur.get("DRE", "3.02")
         if tot302 is not None and abs(tot302) < 1.0:
             # v1.1.2: net presentation (IFRS): intermediation result already net of funding costs (3.02 reported as
@@ -379,14 +432,9 @@ def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]
             v["bank_interest_expense"] = 0.0
             prov["bank_interest_expense"] = "DRE 3.02 reported as zero (net presentation)"
             if v.get("bank_income") is not None:
-                v["bank_income"] = v["bank_income"] + abs(prov_exp)
-                prov["bank_income"] = f"DRE 3.01 + |{c}| (net presentation, before credit losses)"
+                v["bank_income"] -= sum(matches[k][0] for k in net_codes)
+                prov["bank_income"] = "DRE 3.01 before net credit losses: " + ", ".join(net_codes)
             flags.add("bank_net_presentation")
-    # Other credit-loss lines in 3.02 (e.g. other financial assets): net them in
-    other_prov, c_other = cur.find("DRE", r"perda.{0,30}cr[ée]dito esperada com demais|demais ativos financeiros", prefix="3.02")
-    if other_prov is not None and v.get("provisions") is not None:
-        v["provisions"] = max(0.0, v["provisions"] - other_prov) if other_prov > 0 else v["provisions"] + abs(other_prov)
-        prov["provisions"] += f" net {c_other}"
     pers, c1 = cur.find("DRE", r"despesas? (de|com) pessoal", prefix="3.04")
     adm, c2 = cur.find("DRE", r"despesas? (de )?administrativas", prefix="3.04")
     fee34, c3 = cur.find("DRE", r"receitas? de presta[çc][ãa]o de servi[çc]os|tarifas", prefix="3.04")
@@ -414,6 +462,39 @@ def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]
     return v, prov, flags
 
 
+def _cvm_filings(rows_by_file, index, cnpj, all_scopes=False):
+    """One actual statement version and scope per reference date; the bulk archive holds the latest."""
+    ix = index[index["CNPJ_CIA"] == cnpj] if index is not None and not index.empty else pd.DataFrame()
+    indexed = {pd.Timestamp(k): g for k, g in ix.groupby("DT_REFER")} if not ix.empty else {}
+    filings = {}
+    for year, rows in sorted(rows_by_file.items()):
+        if rows is None or rows.empty:
+            continue
+        for ref, d in rows.groupby("DT_REFER", observed=True):
+            end = pd.to_datetime(ref, errors="coerce")
+            nums = pd.to_numeric(d["VERSAO"], errors="coerce")
+            if pd.isna(end) or nums.isna().all():
+                continue
+            version = int(nums.max())
+            d = d[nums == version]
+            cur = d[d["ORDEM"] == "U"]
+            active = set(cur.loc[cur["VL"].fillna(0).ne(0), "SCOPE"])
+            scope = "con" if "con" in active else "ind" if "ind" in active else None
+            if scope is None:
+                continue
+            g = indexed.get(end)
+            held = g[pd.to_numeric(g["VERSAO"], errors="coerce") == version] if g is not None else None
+            receipts = pd.to_datetime(held["DT_RECEB"], errors="coerce") if held is not None else None
+            doc = str(held.iloc[0].get("ID_DOC", "")) if held is not None and not held.empty else ""
+            filings[end] = {
+                "rows": d if all_scopes else d[d["SCOPE"] == scope], "scope": scope, "file_year": year, "document": doc, "version": version,
+                "filed": pd.to_datetime(g["DT_RECEB"], errors="coerce").min() if g is not None else pd.NaT,
+                "filed_value": receipts.min() if receipts is not None else pd.NaT,
+                "n_versions": g["VERSAO"].nunique() if g is not None else 0,
+            }
+    return filings
+
+
 def cvm_company_records(rows_by_file: Dict[int, pd.DataFrame], index: pd.DataFrame, track: str = "pit") -> List[dict]:
     """Build FY records for one CNPJ.
 
@@ -422,59 +503,44 @@ def cvm_company_records(rows_by_file: Dict[int, pd.DataFrame], index: pd.DataFra
     track 'rev': FY t values as restated in the next filing (DFP t+1 comparatives) when available.
     """
     records: List[dict] = []
-    years = sorted(rows_by_file)
-    for y in years:
-        df = rows_by_file[y]
-        if df is None or df.empty:
-            continue
-        def _active(scope_):
-            # a scope is used when its statements carry any non-zero value (TIM files zeroed
-            # consolidated statements); not tied to a single account, so removing one account
-            # never switches the scope (G2)
-            x = df[(df["SCOPE"].astype(str) == scope_) & (df["ORDEM"].astype(str) == "U")]["VL"]
-            return bool((x.fillna(0.0).abs() > 0).any())
-        scope = "con" if _active("con") else ("ind" if _active("ind") else "con")
-        d = df[df["SCOPE"].astype(str) == scope]
-        cur_df = d[d["ORDEM"].astype(str) == "U"]
-        open_df = d[d["ORDEM"].astype(str) == "P"]
-        src_year = y
-        if track == "rev" and (y + 1) in rows_by_file and rows_by_file[y + 1] is not None:
-            nxt = rows_by_file[y + 1]
-            nscope = scope
-            nd = nxt[(nxt["SCOPE"].astype(str) == nscope) & (nxt["ORDEM"].astype(str) == "P")]
-            # Restated comparatives cover flows and the closing balance; keep the
-            # opening balance from the year's own filing (its latest restatement is in DFP y).
-            if not nd.empty and nd["DT_FIM_EXERC"].astype(str).max() == cur_df["DT_FIM_EXERC"].astype(str).max():
-                cur_df = nd
-                src_year = y + 1
+    cnpj = next((str(d["CNPJ_CIA"].iloc[0]) for d in rows_by_file.values() if d is not None and not d.empty), None)
+    filings = _cvm_filings(rows_by_file, index, cnpj)
+    ends = sorted(filings)
+    for i, fy_end in enumerate(ends):
+        filing = source = filings[fy_end]
+        d, scope = filing["rows"], filing["scope"]
+        end = str(fy_end.date())
+        cur_df = d[(d["ORDEM"] == "U") & (d["DT_FIM_EXERC"] == end)]
+        open_df = d[d["ORDEM"] == "P"]
+        dre_start = cur_df.loc[cur_df["STMT"] == "DRE", "DT_INI_EXERC"].dropna().astype(str)
+        annual_start = dre_start.min() if not dre_start.empty else None
+        if track == "rev" and i + 1 < len(ends):
+            nxt = filings[ends[i + 1]]
+            nd = nxt["rows"]
+            nd = nd[(nd["ORDEM"] == "P") & (nd["DT_FIM_EXERC"] == end)]
+            if nxt["scope"] == scope and (nd["STMT"].eq("DRE") & nd["DT_INI_EXERC"].eq(annual_start)).any():
+                source, cur_df = nxt, nd
         if cur_df.empty:
             continue
-        dre = cur_df[cur_df["STMT"].astype(str) == "DRE"]
-        fy_end = pd.to_datetime(cur_df["DT_FIM_EXERC"].astype(str).max(), errors="coerce")
-        fy_start = pd.to_datetime(dre["DT_INI_EXERC"].astype(str).min(), errors="coerce") if not dre.empty else pd.NaT
+        fy_start = pd.to_datetime(annual_start, errors="coerce") if annual_start is not None else pd.NaT
+        if pd.notna(fy_start):
+            cur_df = cur_df[cur_df["STMT"].isin(("BPA", "BPP")) | (cur_df["DT_INI_EXERC"] == annual_start)]
+            open_df = open_df[open_df["DT_FIM_EXERC"] == str((fy_start - pd.Timedelta(days=1)).date())]
         days = (fy_end - fy_start).days + 1 if pd.notna(fy_start) and pd.notna(fy_end) else None
-        cur = _Rows(cur_df)
+        cur = _Rows(cur_df, source["document"])
         opening = _Rows(open_df) if not open_df.empty else None
         template = detect_template(cur)
         if template == "bank":
             v, prov, flags = map_cvm_bank(cur, opening)
         else:
             v, prov, flags = map_cvm_general(cur, opening, template)
-        # Filing dates (index): first version receipt = availability; version present = value date
-        cnpj = str(df["CNPJ_CIA"].iloc[0])
-        idx = index[(index["CNPJ_CIA"] == cnpj) & (index["FILE_YEAR"] == y)] if index is not None else pd.DataFrame()
-        ver_present = pd.to_numeric(df["VERSAO"].astype(str), errors="coerce").max()
-        filed_first = idx["DT_RECEB"].min() if not idx.empty else pd.NaT
-        filed_value = idx.loc[idx["VERSAO"] == ver_present, "DT_RECEB"].min() if not idx.empty else pd.NaT
-        if pd.isna(filed_value):
-            filed_value = idx["DT_RECEB"].max() if not idx.empty else pd.NaT
-        n_versions = int(idx["VERSAO"].nunique()) if not idx.empty else 1
         if scope == "ind":
             flags.add("individual_statements")
         records.append({
             "source": "CVM", "cnpj": cnpj, "fy_end": fy_end, "fy_start": fy_start, "days": days,
-            "currency": "BRL", "template": template, "scope": scope, "file_year": y, "value_file_year": src_year,
-            "filed": filed_first, "filed_value": filed_value, "n_versions": n_versions,
+            "currency": "BRL", "template": template, "scope": scope, "file_year": filing["file_year"],
+            "value_file_year": source["file_year"], "document": source["document"], "version": source["version"],
+            "filed": filing["filed"], "filed_value": source["filed_value"], "n_versions": int(filing["n_versions"]),
             "v": v, "prov": prov, "flags": flags,
         })
     # one record per fiscal year end (keep latest file if duplicated)
@@ -622,298 +688,6 @@ def _days(a: str, b: str) -> int:
     return (pd.Timestamp(b) - pd.Timestamp(a)).days + 1
 
 
-class _FactIndex:
-    """Facts of one company in one currency, indexed by (tag, end) for O(1) picks."""
-
-    def __init__(self, facts: dict, unit: str):
-        self.facts = facts
-        self.unit = unit
-        self._idx: Dict[Tuple[str, str], Dict[str, list]] = {}
-
-    def _index(self, tax: str, tag: str) -> Dict[str, list]:
-        key = (tax, tag)
-        if key not in self._idx:
-            units = self.facts.get(tax, {}).get(tag, {}).get("units", {})
-            vals = units.get(self.unit)
-            if vals is None:
-                vals = units.get("pure", [])
-            d: Dict[str, list] = defaultdict(list)
-            for x in vals:
-                d[x.get("end")].append(x)
-            self._idx[key] = d
-        return self._idx[key]
-
-    def vals(self, tax: str, tag: str) -> Iterable[dict]:
-        for lst in self._index(tax, tag).values():
-            yield from lst
-
-    def pick(self, tax, tag, end, start=None, track="pit"):
-        cands = []
-        for x in self._index(tax, tag).get(end, ()):
-            s = x.get("start")
-            if start is not None:
-                if s is None or abs((pd.Timestamp(s) - pd.Timestamp(start)).days) > 10:
-                    continue
-            elif s is not None:
-                continue
-            cands.append(x)
-        if not cands:
-            return None
-        cands.sort(key=lambda x: x.get("filed", ""))
-        x = cands[0] if track == "pit" else cands[-1]
-        return float(x["val"]), x.get("filed"), x.get("form")
-
-
-def sec_annual_periods(idx: _FactIndex) -> Dict[str, Tuple[str, str]]:
-    periods: Dict[str, Counter] = defaultdict(Counter)
-    filed: Dict[str, str] = {}
-    for tax, tag in KEY_FLOW_TAGS:
-        for x in idx.vals(tax, tag):
-            if x.get("form") not in ANNUAL_FORMS or not x.get("start"):
-                continue
-            d = _days(x["start"], x["end"])
-            if 350 <= d <= 380:
-                periods[x["end"]][x["start"]] += 1
-                f = x.get("filed")
-                if f and (x["end"] not in filed or f < filed[x["end"]]):
-                    filed[x["end"]] = f
-    out = {end: (starts.most_common(1)[0][0], filed.get(end)) for end, starts in periods.items()}
-    # 52/53-week calendars sometimes tag the same fiscal year with end dates days apart:
-    # keep one end per fiscal year (the one with more facts).
-    kept: Dict[str, Tuple[str, str]] = {}
-    last = None
-    for end in sorted(out):
-        if last is not None and (pd.Timestamp(end) - pd.Timestamp(last)).days < 45:
-            if sum(periods[end].values()) > sum(periods[last].values()):
-                del kept[last]
-                kept[end] = out[end]
-                last = end
-            continue
-        kept[end] = out[end]
-        last = end
-    return kept
-
-
-def _rank_tags(idx: _FactIndex, tags, periods, duration: bool):
-    cover = []
-    for i, (tax, tag) in enumerate(tags):
-        n = sum(1 for end, (start, _) in periods.items()
-                if idx.pick(tax, tag, end, start if duration else None, track="rev") is not None)
-        if n:
-            cover.append((-n, i, tax, tag))
-    cover.sort()
-    return [(tax, tag) for _, _, tax, tag in cover]
-
-
-DURATION_FIELDS = {"revenue", "cogs", "gross_profit", "ebit", "fin_expense", "interest_paid", "pretax", "tax", "ni",
-                   "ni_parent", "equity_income", "cfo", "cfi", "cff", "provisions", "bank_net_revenue",
-                   "noninterest_expense", "premiums_earned", "claims", "acquisition_costs", "other_underwriting",
-                   "equity_fv_gains"}
-ABS_FIELDS = {"capex", "sbc", "issuance", "buybacks", "dividends_paid", "dividends_received"}
-
-
-def sec_company_records(facts_json: dict, track: str = "pit") -> List[dict]:
-    """FY records from company facts.
-
-    PIT: each field takes the earliest-filed fact among all candidate tags (the
-    value as first reported; later restatements and re-tagging are ignored).
-    REV: the coverage-ranked tag's latest-filed fact (restated view).
-    ``vf`` keeps the filing date of every value for as-of filtering.
-    """
-    facts = facts_json.get("facts", {})
-    unit = _choose_currency(facts)
-    if unit is None:
-        return []
-    idx = _FactIndex(facts, unit)
-    periods = sec_annual_periods(idx)
-    if not periods:
-        return []
-    ranked = {f: _rank_tags(idx, tags, periods, f in DURATION_FIELDS) for f, tags in TAGS.items()}
-    taxonomies = {tax for tax in (US, IF) if tax in facts}
-    records = []
-    prev_end = None
-    for end in sorted(periods):
-        start, filed_first = periods[end]
-        v, vf, prov, flags = {}, {}, {}, set()
-
-        def choose(cands, at, st, dur):
-            hits = []
-            for rank, (tax, tag) in enumerate(cands):
-                h = idx.pick(tax, tag, at, st if dur else None, track=track)
-                if h is not None:
-                    hits.append((h[1] or "9999", rank, tax, tag, h))
-                    if track == "rev":
-                        break
-            if not hits:
-                return None
-            hits.sort(key=lambda t: (t[0], t[1]) if track == "pit" else (t[1],))
-            _, _, tax, tag, h = hits[0]
-            return h[0], h[1], f"{tax}:{tag} ({h[2]} {h[1]})"
-
-        def take(field, at=end, st=start, prefix=""):
-            dur = field in DURATION_FIELDS
-            hit = choose(ranked.get(field, []), at, st, dur)
-            if hit is None:
-                v[prefix + field] = None
-            else:
-                v[prefix + field], vf[prefix + field], prov[prefix + field] = hit
-
-        for f in TAGS:
-            take(f)
-        if v.get("fin_expense") is not None:
-            v["fin_expense"] = abs(v["fin_expense"])
-        if v.get("provisions") is not None:
-            v["provisions"] = abs(v["provisions"])
-        if v.get("gross_profit") is None and v.get("revenue") is not None and v.get("cogs") is not None:
-            v["gross_profit"] = v["revenue"] - v["cogs"]
-            vf["gross_profit"] = max(vf.get("revenue", ""), vf.get("cogs", ""))
-            prov["gross_profit"] = "derived revenue - cogs"
-        if v.get("pretax") is None:
-            dom = idx.pick(US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic", end, start, track=track)
-            forn = idx.pick(US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign", end, start, track=track)
-            if dom is not None and forn is not None:
-                v["pretax"] = dom[0] + forn[0]
-                vf["pretax"] = max(dom[1] or "", forn[1] or "")
-                prov["pretax"] = "us-gaap: BeforeIncomeTaxes Domestic + Foreign"
-            else:
-                cont = idx.pick(US, "IncomeLossFromContinuingOperations", end, start, track=track)
-                if cont is not None and v.get("tax") is not None:
-                    v["pretax"] = cont[0] + v["tax"]
-                    vf["pretax"] = max(cont[1] or "", vf.get("tax", "") or "")
-                    prov["pretax"] = "derived IncomeLossFromContinuingOperations + IncomeTaxExpenseBenefit"
-        if v.get("fin_expense") is None:
-            net = choose([(US, "InterestIncomeExpenseNonoperatingNet"), (US, "InterestIncomeExpenseNet")], end, start, True)
-            if net is not None and net[0] < 0:
-                v["fin_expense"], vf["fin_expense"] = -net[0], net[1]
-                prov["fin_expense"] = net[2] + " (net interest expense, approximation of gross)"
-                flags.add("interest_net_proxy")
-        if v.get("pretax") is None and v.get("ni") is not None and v.get("tax") is not None:
-            v["pretax"] = v["ni"] + v["tax"]
-            vf["pretax"] = max(vf.get("ni", "") or "", vf.get("tax", "") or "")
-            prov["pretax"] = "derived net income + income tax (assumes no discontinued operations)"
-            flags.add("pretax_derived")
-        if v.get("ebit") is None and v.get("pretax") is not None and v.get("fin_expense") is not None:
-            v["ebit"] = v["pretax"] + v["fin_expense"] - (v.get("equity_income") or 0.0)
-            vf["ebit"] = max(vf.get("pretax", ""), vf.get("fin_expense", ""))
-            prov["ebit"] = "derived pretax + interest expense - equity income"
-            flags.add("ebit_derived")
-
-        def sum_tags(field, at=end, st=start, dur=True):
-            sgn = abs if field in ABS_FIELDS else (lambda z: z)
-            agg = choose(ALT_AGGREGATES.get(field, []), at, st, dur)
-            if agg is not None:
-                return sgn(agg[0]), agg[1], agg[2]
-            total, found, fdates = 0.0, [], []
-            for tax, tag in SUM_TAGS[field]:
-                h = idx.pick(tax, tag, at, st if dur else None, track=track)
-                if h is not None:
-                    total += sgn(h[0])
-                    found.append(f"{tax}:{tag}")
-                    fdates.append(h[1] or "")
-            if not found:
-                return None, None, None
-            return total, max(fdates), "+".join(found)
-
-        for f in ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "dividends_received"):
-            v[f], vf[f], src = sum_tags(f)
-            if src:
-                prov[f] = src
-        # Short-term investments: first available tag (the candidate concepts overlap; summing double counts)
-        hit = choose(SUM_TAGS["st_investments"], end, None, False)
-        v["st_investments"], vf["st_investments"] = (hit[0], hit[1]) if hit else (None, None)
-        if hit:
-            prov["st_investments"] = hit[2]
-        v["lt_provisions"], vf["lt_provisions"], src = sum_tags("lt_provisions", dur=False)
-        if src:
-            prov["lt_provisions"] = src
-        hit = choose(DA_TAGS, end, start, True)
-        if hit is None:
-            for parts in DA_PARTS:
-                hs = [idx.pick(t, g, end, start, track=track) for t, g in parts]
-                if any(h is not None for h in hs):
-                    hit = (sum(abs(h[0]) for h in hs if h is not None), max(h[1] or "" for h in hs if h is not None),
-                           "+".join(g for (t, g), h in zip(parts, hs) if h is not None))
-                    break
-        v["da"], vf["da"] = (abs(hit[0]), hit[1]) if hit else (None, None)
-        if hit:
-            prov["da"] = hit[2]
-
-        def debt_at(at):
-            hit = choose(DEBT_TOTAL_INCL_LEASE, at, None, False)
-            if hit is not None:
-                return hit[0], None, hit[1], hit[2], True
-            st = choose(DEBT_ST, at, None, False)
-            if st is None:
-                parts = [(g, idx.pick(t, g, at, None, track=track)) for t, g in DEBT_ST_PARTS]
-                found = [(g, h) for g, h in parts if h is not None]
-                if found:
-                    st = (sum(h[0] for _, h in found), max(h[1] or "" for _, h in found), "+".join(g for g, _ in found))
-            lt = choose(DEBT_LT, at, None, False)
-            if lt is None:
-                h = idx.pick(US, "LongTermDebt", at, None, track=track)
-                if h is not None:
-                    c = idx.pick(US, "LongTermDebtCurrent", at, None, track=track)
-                    lt = (h[0] - (c[0] if c else 0.0), h[1], "us-gaap:LongTermDebt - LongTermDebtCurrent")
-            if st is None and lt is None:
-                h = idx.pick(US, "DebtInstrumentCarryingAmount", at, None, track=track)
-                if h is not None:
-                    return h[0], None, h[1], "us-gaap:DebtInstrumentCarryingAmount (total)", False
-                return None, None, None, None, False
-            incl_lease = bool(lt and "CapitalLease" in lt[2])
-            fdate = max((st[1] if st else "") or "", (lt[1] if lt else "") or "")
-            return ((st[0] if st else 0.0) + (lt[0] if lt else 0.0), (st[0] if st else 0.0), fdate,
-                    f"{st[2] if st else '-'} | {lt[2] if lt else '-'}", incl_lease)
-
-        def lease_at(at):
-            hit = choose(LEASE_IF_TOTAL, at, None, False)
-            if hit is not None:
-                return hit[0], hit[1], hit[2]
-            parts = [(g, idx.pick(t, g, at, None, track=track)) for t, g in (LEASE_IF if IF in taxonomies else LEASE_US)]
-            found = [(g, h) for g, h in parts if h is not None]
-            if found:
-                return sum(h[0] for _, h in found), max(h[1] or "" for _, h in found), "+".join(g for g, _ in found)
-            return None, None, None
-
-        for at, pf in ((end, ""), (prev_end, "open_")):
-            if at is None:
-                continue
-            total, st_debt, fdate, src, incl = debt_at(at)
-            v[pf + "debt_total"], vf[pf + "debt_total"] = total, fdate
-            v[pf + "st_debt"] = st_debt
-            if src:
-                prov[pf + "debt_total"] = src
-            if incl:
-                v[pf + "lease_liab"], prov[pf + "lease_liab"] = 0.0, "included in debt"
-            else:
-                v[pf + "lease_liab"], vf[pf + "lease_liab"], src = lease_at(at)
-                if src:
-                    prov[pf + "lease_liab"] = src
-            if pf:
-                for f in ("total_assets", "current_assets", "cash", "current_liabilities", "equity_total",
-                          "equity_parent", "ppe_net", "loans"):
-                    take(f, at=at, prefix=pf)
-                hit = choose(SUM_TAGS["st_investments"], at, None, False)
-                v[pf + "st_investments"], vf[pf + "st_investments"] = (hit[0], hit[1]) if hit else (None, None)
-                v[pf + "lt_provisions"], vf[pf + "lt_provisions"], _ = sum_tags("lt_provisions", at=at, dur=False)
-        records.append({
-            "source": "SEC", "fy_end": pd.Timestamp(end), "fy_start": pd.Timestamp(start),
-            "days": _days(start, end), "currency": unit, "template": "general",
-            "taxonomy": "ifrs-full" if any("ifrs-full:" in p for p in prov.values()) else "us-gaap",
-            "filed": pd.Timestamp(filed_first) if filed_first else pd.NaT, "filed_value": None,
-            "v": v, "vf": vf, "prov": prov, "flags": flags,
-        })
-        prev_end = end
-    deduped: List[dict] = []
-    for r in records:
-        if deduped and (r["fy_end"] - deduped[-1]["fy_end"]).days < 45:
-            nn = lambda x: sum(val is not None for val in x["v"].values())
-            if nn(r) >= nn(deduped[-1]):
-                deduped[-1] = r
-            continue
-        deduped.append(r)
-    return deduped
-
-
 OPTIONAL_SEC = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "dividends_received", "st_investments",
                 "lt_provisions", "equity_income", "lease_liab", "open_lease_liab", "open_st_investments",
                 "open_lt_provisions", "da")
@@ -1029,7 +803,7 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
                 r["prov"][key] = "no debt tags, no material interest, not sandwiched by debt -> zero"
 
 
-# ---------------------------------------------------------------- v1.1: CVM TTM from the Q3 ITR
+# ---------------------------------------------------------------- CVM TTM from a fiscal-quarter ITR
 TTM_FLOW_CVM = ("revenue", "cogs", "gross_profit", "ebit", "pretax", "tax", "ni", "ni_parent", "equity_income",
                 "fin_expense", "cfo", "capex", "da", "sbc", "dividends_received", "interest_paid", "interest_accrued",
                 "fleet_purchases", "fleet_sales", "inventory_change_cash", "bank_income", "bank_interest_expense",
@@ -1038,69 +812,85 @@ TTM_BAL_CVM = ("total_assets", "current_assets", "cash", "st_investments", "curr
                "lt_provisions", "equity_total", "equity_parent", "lease_liab", "ppe_net", "loans")
 
 
-def cvm_ttm_records(q3_rows_by_year: Dict[int, pd.DataFrame], itr_index: pd.DataFrame, dfp_recs: List[dict],
-                    cnpj: str) -> Dict[int, dict]:
-    """TTM record per year Y (quarter end 30/09/Y): YTD(Q3,Y) + FY(Y-1) - YTD(Q3,Y-1), balances at 30/09/Y and
-    30/09/Y-1. 'filed' = first receipt of the Q3 ITR (existence); 'filed_value' = receipt of the version held."""
-    out: Dict[int, dict] = {}
-    by_fy = {r["fy_end"].year: r for r in dfp_recs if pd.notna(r["fy_end"])}
-    idx = itr_index[itr_index["CNPJ_CIA"] == cnpj] if itr_index is not None and not itr_index.empty else pd.DataFrame()
-    for Y, df in q3_rows_by_year.items():
-        if df is None or df.empty:
+def cvm_fiscal_quarter(after_fy, end):
+    start = after_fy + pd.Timedelta(days=1)
+    return next((n for n in (1, 2, 3)
+                 if abs((end + pd.Timedelta(days=1) - (start + pd.DateOffset(months=3 * n))).days) <= 7), None)
+
+
+def cvm_ttm_records(rows_by_year: Dict[int, pd.DataFrame], itr_index: pd.DataFrame, dfp_recs: List[dict],
+                    cnpj: str) -> Dict[pd.Timestamp, dict]:
+    """FY + current YTD − comparative YTD in the same ITR, never a sum of quarterly balances."""
+    out = {}
+    filings = _cvm_filings(rows_by_year, itr_index, cnpj, all_scopes=True)
+    day = pd.Timedelta(days=1)
+    for qe, filing in filings.items():
+        fy = max((r for r in dfp_recs if r["fy_end"] < qe), key=lambda r: r["fy_end"], default=None)
+        if not fy or pd.isna(fy["fy_start"]):
             continue
-        qe = pd.Timestamp(f"{Y}-09-30")
-        cands = [r for r in dfp_recs if pd.notna(r["fy_end"]) and r["fy_end"] < qe and (qe - r["fy_end"]).days < 366]
-        if not cands:
+        scope = fy["scope"]
+        fs, ps = fy["fy_end"] + day, fy["fy_start"]
+        if not 358 <= (fs - ps).days <= 372:
             continue
-        prev_fy = max(cands, key=lambda r: r["fy_end"])
-        scope = prev_fy.get("scope", "con")
-        d = df[df["SCOPE"].astype(str) == scope]
+        # Calendar-month quarters, allowing a 52/53-week reporting calendar. The actual
+        # reported comparative boundaries must still support the same fiscal-quarter length.
+        quarter = cvm_fiscal_quarter(fy["fy_end"], qe)
+        if quarter is None:
+            continue
+        d = filing["rows"][filing["rows"]["SCOPE"] == scope]
         if d.empty:
             continue
-        fs = prev_fy["fy_end"] + pd.Timedelta(days=1)
-        fy_start, q_end = fs.strftime("%Y-%m-%d"), f"{Y}-09-30"
-        pstart, pend = (fs - pd.DateOffset(years=1)).strftime("%Y-%m-%d"), f"{Y - 1}-09-30"
-        ini, fim = d["DT_INI_EXERC"].astype(str), d["DT_FIM_EXERC"].astype(str)
-        is_bal = d["STMT"].astype(str).isin(["BPA", "BPP"])
-        cur_df = d[(~is_bal & (ini == fy_start) & (fim == q_end)) | (is_bal & (fim == q_end))]
-        pri_df = d[(~is_bal & (ini == pstart) & (fim == pend))]
-        if cur_df.empty:
+        bal = d["STMT"].isin(("BPA", "BPP"))
+        current = (d["ORDEM"] == "U") & (d["DT_FIM_EXERC"] == str(qe.date()))
+        cur_df = d[current & (bal | (d["DT_INI_EXERC"] == str(fs.date())))]
+        pri_df = d[(d["ORDEM"] == "P") & ~bal & (d["DT_INI_EXERC"] == str(ps.date()))]
+        ends = {pd.Timestamp(s) for s in pri_df.loc[pri_df["STMT"] == "DRE", "DT_FIM_EXERC"].dropna().unique()}
+        comparable = [p for p in ends if abs(((qe - fs) - (p - ps)).days) <= 7 and 358 <= (qe - p).days <= 372]
+        if len(comparable) != 1 or not cur_df["STMT"].eq("DRE").any():
             continue
-        open_df = None
-        dprev = q3_rows_by_year.get(Y - 1)
-        if dprev is not None and not dprev.empty:
-            dp = dprev[dprev["SCOPE"].astype(str) == scope]
-            open_df = dp[dp["STMT"].astype(str).isin(["BPA", "BPP"]) & (dp["DT_FIM_EXERC"].astype(str) == pend)]
-        cur = _Rows(cur_df)
-        opening = _Rows(open_df) if open_df is not None and not open_df.empty else None
+        pe = comparable[0]
+        pri_df = pri_df[pri_df["DT_FIM_EXERC"] == str(pe.date())]
+        cur, prior = _Rows(cur_df, filing["document"]), _Rows(pri_df, filing["document"])
         tmpl = detect_template(cur)
-        mapper = (lambda a, b: map_cvm_bank(a, b)) if tmpl == "bank" else (lambda a, b: map_cvm_general(a, b, tmpl))
-        vc, prov, flags = mapper(cur, opening)
-        vp = mapper(_Rows(pri_df), None)[0] if not pri_df.empty else {}
-        v = {}
+        if tmpl != fy["template"] or (detect_template(prior) == "bank") != (tmpl == "bank"):
+            continue
+        op = filings.get(pe)
+        opening = None
+        if op:
+            dp = op["rows"][op["rows"]["SCOPE"] == scope]
+            obs = dp[(dp["ORDEM"] == "U") & dp["STMT"].isin(("BPA", "BPP")) & (dp["DT_FIM_EXERC"] == str(pe.date()))]
+            if not obs.empty:
+                opening = _Rows(obs)
+        mapper = map_cvm_bank if tmpl == "bank" else lambda a, b: map_cvm_general(a, b, tmpl)
+        vc, pc, flags = mapper(cur, opening)
+        vp, pp, _ = mapper(prior, None)
+        v, prov = {}, {}
+        itr = f"ITR {filing['document']} v{filing['version']} {scope}"
+        dfp = f"DFP {fy.get('document', '')} FY {fy['fy_end'].date()}"
         for f in TTM_FLOW_CVM:
-            a, b, fy = vc.get(f), vp.get(f), prev_fy["v"].get(f)
-            v[f] = (a + fy - b) if (a is not None and b is not None and fy is not None) else None
+            a, b, annual = vc.get(f), vp.get(f), fy["v"].get(f)
+            v[f] = a + annual - b if None not in (a, b, annual) else None
+            if v[f] is not None:
+                prov[f] = (f"Derived BRL: {itr} {fs.date()}..{qe.date()} {pc.get(f)} + {dfp} {fy['prov'].get(f)}"
+                           f" - {itr} {ps.date()}..{pe.date()} {pp.get(f)}")
         for f in TTM_BAL_CVM:
-            v[f] = vc.get(f)
-            if ("open_" + f) in vc:
-                v["open_" + f] = vc.get("open_" + f)
-        ix = idx[idx["DT_REFER"] == pd.Timestamp(q_end)] if not idx.empty else pd.DataFrame()
-        ver_present = pd.to_numeric(df["VERSAO"].astype(str), errors="coerce").max()
-        filed_first = ix["DT_RECEB"].min() if not ix.empty else pd.NaT
-        filed_value = ix.loc[ix["VERSAO"] == ver_present, "DT_RECEB"].min() if not ix.empty else pd.NaT
-        out[Y] = {"source": "CVM", "kind": "ttm", "cnpj": cnpj, "fy_end": pd.Timestamp(q_end),
-                  "after_fy": prev_fy["fy_end"], "fy_start": pd.Timestamp(q_end) - pd.DateOffset(years=1), "days": 365,
-                  "currency": "BRL", "template": tmpl, "scope": scope, "filed": filed_first,
-                  "filed_value": filed_value if pd.notna(filed_value) else filed_first,
-                  "v": v, "prov": {k: f"TTM {k}: ITR Q3 YTD {Y} + DFP {Y-1} - ITR Q3 YTD {Y-1}" for k in TTM_FLOW_CVM if v.get(k) is not None},
-                  "flags": set(flags) | {"ttm"}}
+            for key in (f, "open_" + f):
+                v[key] = vc.get(key)
+                if v[key] is not None:
+                    source = f"{itr} {qe.date()}" if key == f else f"ITR {op['document']} v{op['version']} {pe.date()}"
+                    prov[key] = f"{source} {pc.get(key)}"
+        out[qe] = {"source": "CVM", "kind": "ttm", "cnpj": cnpj, "fy_end": qe, "quarter": quarter,
+                   "after_fy": fy["fy_end"], "fy_start": pe + day, "days": (qe - pe).days,
+                   "currency": "BRL", "template": tmpl, "scope": scope, "document": filing["document"],
+                   "version": filing["version"], "filed": filing["filed"], "filed_value": filing["filed_value"],
+                   "opening_filed_value": op["filed_value"] if opening is not None else pd.NaT,
+                   "v": v, "prov": prov, "flags": set(flags) | {"ttm"}}
     return out
 
 
-def ttm_existence_cvm(itr_index: pd.DataFrame, cnpj: str) -> Dict[int, pd.Timestamp]:
-    """First receipt date of each year's Q3 ITR (the filing index decides whether TTM is required)."""
+def ttm_existence_cvm(itr_index: pd.DataFrame, cnpj: str) -> Dict[pd.Timestamp, pd.Timestamp]:
+    """First receipt of each ITR, independent of whether its YTD or its held version is usable."""
     if itr_index is None or itr_index.empty:
         return {}
-    ix = itr_index[(itr_index["CNPJ_CIA"] == cnpj) & (itr_index["DT_REFER"].dt.month == 9)]
-    return {int(y): g["DT_RECEB"].min() for y, g in ix.groupby(ix["DT_REFER"].dt.year)}
+    ix = itr_index[itr_index["CNPJ_CIA"] == cnpj]
+    return {pd.Timestamp(end): pd.to_datetime(g["DT_RECEB"], errors="coerce").min() for end, g in ix.groupby("DT_REFER")}

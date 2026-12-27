@@ -1,10 +1,9 @@
-"""Fundamentals quality rating (proof of concept).
+"""Production Fundamentals: financial quality from filings, independent of prices.
 
-Price-independent 1-5 star rating of business quality built from official
-filings (CVM, SEC EDGAR) and regulatory data. This package is independent of
-the dashboard: it reads the asset universe from ``finance_stocks.py`` without
-importing it and writes only under ``.cache/fundamentals/``.
+The current engine uses the v1.2 base and methodology_revisions.json. To rerun
+historical experiments, use their fundamentals-v* and *-results Git tags with
+their original code, specifications and sealed cohorts, not this runtime.
 """
 
 __all__ = ["__version__"]
-__version__ = "0.1.0-poc"
+__version__ = "1.2.3"

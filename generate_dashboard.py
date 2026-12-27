@@ -938,6 +938,7 @@ RESEARCH_V2_SCRIPT = r"""
   const cagr10Btns = document.querySelectorAll('.fbtn[data-cagr10]');
   const setupGroup = document.querySelector('.setup-set');
   const setupBtns = document.querySelectorAll('.fbtn[data-setup]');
+  let rankedSetups = new Set();
   const fundGroup = document.querySelector('.fund-filter');
   const fundBtns = document.querySelectorAll('.fbtn[data-fund]');
   const favoritesBtn = document.getElementById('favoritesOnly');
@@ -1061,6 +1062,7 @@ RESEARCH_V2_SCRIPT = r"""
     state.favoritesOnly=false;state.holdOnly=false;state.query='';searchInput.value='';
     document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
     panels.forEach(p=>restoreOrder(p.id.slice(6)));
+    rankedSetups.clear();
     applyViewState();
   });
   document.querySelectorAll('.th-sort').forEach(th=>{
@@ -1115,8 +1117,14 @@ RESEARCH_V2_SCRIPT = r"""
 
     document.getElementById('mxFilterCount').textContent=totalVisible+' of '+rows.length+' assets';
     document.getElementById('matrixResultCount').textContent=totalVisible+' assets found';
-    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.query||[state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund].some(v=>v.size));
+    syncResetButton();
     if(globalEmpty) globalEmpty.classList.toggle('is-visible', totalVisible === 0);
+  }
+
+  function syncResetButton() {
+    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.query||
+      [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund].some(v=>v.size)||
+      document.querySelector('.t-assets .th-sort.asc, .t-assets .th-sort.desc'));
   }
 
   // Setups are "on" while the filters are exactly the preset for the selected markets
@@ -1134,6 +1142,7 @@ RESEARCH_V2_SCRIPT = r"""
     const panel = document.getElementById('panel-' + market);
     const tbody = panel && panel.querySelector('.t-assets tbody');
     if(!tbody) return;
+    tbody.querySelectorAll('.asset-row.expanded').forEach(r => r.click());
     const num = (v, missing) => (v === undefined || v === '' ? missing : parseFloat(v));
     const ranked = [...tbody.querySelectorAll('tr.asset-row')].sort((a, b) =>
       (num(b.dataset.cagr10, -Infinity) - num(a.dataset.cagr10, -Infinity)) ||
@@ -1151,18 +1160,19 @@ RESEARCH_V2_SCRIPT = r"""
     const panel = document.getElementById('panel-' + market);
     const tbody = panel && panel.querySelector('.t-assets tbody');
     if(!tbody) return;
+    tbody.querySelectorAll('.asset-row.expanded').forEach(r => r.click());
     [...tbody.querySelectorAll('tr.asset-row')]
       .sort((a, b) => parseFloat(a.dataset.ord) - parseFloat(b.dataset.ord))
       .forEach(r => tbody.appendChild(r));
     tbody.closest('table').querySelectorAll('.th-sort').forEach(h => h.classList.remove('asc', 'desc'));
   }
 
-  function syncFilterButtons() {
+  function syncFilterButtons(setups) {
     favoritesBtn.classList.toggle('active', state.favoritesOnly);
     favoritesBtn.setAttribute('aria-pressed', String(state.favoritesOnly));
     holdBtn.classList.toggle('active', state.holdOnly);
     holdBtn.setAttribute('aria-pressed', String(state.holdOnly));
-    syncButtonGroup(setupGroup, setupBtns, activeSetups(), 'setup');
+    syncButtonGroup(setupGroup, setupBtns, setups, 'setup');
     syncButtonGroup(signalGroup, signalBtns, state.signals, 'filter');
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
     syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
@@ -1171,8 +1181,13 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(fundGroup, fundBtns, state.fund, 'fund');
   }
 
-  function applyViewState() {
-    syncFilterButtons();
+  function applyViewState(rankSelected=false) {
+    const setups = activeSetups();
+    // Restore on the transition out of the preset, even when another filter caused it.
+    rankedSetups.forEach(m => { if(!setups.has(m)) restoreOrder(m); });
+    setups.forEach(m => { if(rankSelected || !rankedSetups.has(m)) setupRank(m); });
+    rankedSetups = setups;
+    syncFilterButtons(setups);
     syncSectorUI();
     syncPanels();
   }
@@ -1245,12 +1260,7 @@ RESEARCH_V2_SCRIPT = r"""
         state.zones.add('p95');
         state.cagr.add('10');
       }
-      applyViewState();
-      setupBtns.forEach(b => {
-        const m = b.dataset.setup;
-        if(after.has(m)) setupRank(m);
-        else if(before.has(m)) restoreOrder(m);
-      });
+      applyViewState(true);
     });
   });
 
@@ -1295,6 +1305,7 @@ RESEARCH_V2_SCRIPT = r"""
       });
 
       tableRows.forEach(r => tbody.appendChild(r));
+      syncResetButton();
     });
   });
 
@@ -7242,6 +7253,9 @@ body:has(.fund-modal[open]){overflow:hidden}
 .fd-table td{padding:8px;border-bottom:1px solid #88bbdd10;vertical-align:top}
 .fd-table td.v{font-family:var(--mono);font-weight:700;white-space:nowrap}
 .fd-table td.b{color:var(--fd-muted);font-size:.74rem;line-height:1.4}
+.fd-table details{margin-top:5px;overflow-wrap:anywhere}
+.fd-table summary{cursor:pointer;color:var(--fd-cyan)}
+.fd-table .fd-kv{margin:6px 0;font-size:inherit}
 .fd-table .dim-row td{color:var(--fd-gold);font:800 .7rem var(--mono);text-transform:uppercase;letter-spacing:.08em;padding-top:12px}
 .fd-st{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;font:700 .64rem var(--mono);border:1px solid}
 .fd-st.gap{color:var(--fd-red);border-color:#ff647255}
@@ -7275,7 +7289,7 @@ FUNDAMENTALS_SCRIPT = r"""
   var C=F.c,M=F.meta||{},IM=M.indicator_meta||{};
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
   var STATUS={determined:'Determined',limited:'Data-limited',indeterminate:'Indeterminate',na:'Not rated'};
-  var KIND={risk:'Risk',data:'Data',history:'History'};
+  var KIND={risk:'Risk',data:'Data',history:'History',requirement:'Requirement'};
   var NOTE={carry_forward:'Annual balance in TTM',proxy:'Proxy',gap:'Gap',bound:'Bound',derived:'Derived',model:'Model',
     regulatory:'Regulatory',history:'History',data:'Data'};
   var STATE={gap:'gap',interval:'interval',inapplicable:'not applicable',proxy:'proxy',carried:'annual balance in TTM'};
@@ -7305,6 +7319,7 @@ FUNDAMENTALS_SCRIPT = r"""
     if(!p)return '—';
     var a=p[0],b=p[1];
     if(a==null&&b==null)return '—';
+    if(a!=null&&b!=null&&a>b)return 'Invalid bounds in source';
     if(a==null)return '0–'+Math.round(b);
     return a===b?String(Math.round(a*10)/10):(Math.round(a*10)/10)+'–'+(Math.round(b*10)/10);
   }
@@ -7312,6 +7327,7 @@ FUNDAMENTALS_SCRIPT = r"""
   function months(m){return m==null?'':m===1?'1 month ago':m+' months ago';}
   function explain(c){
     var r=c.rating,top=c.rating_max||r;
+    if(c.lookthrough)return 'Inherited from the main investee, subject to the holding’s own leverage ceiling.';
     if(c.status==='determined')return 'Determined: no missing input can change this rating.';
     if(c.status==='limited')return 'Data-limited: the conservative '+r+'★ is shown and used by filters and sorting. '+
       'With the missing data at its best possible value the rating would be '+top+'★.';
@@ -7320,26 +7336,39 @@ FUNDAMENTALS_SCRIPT = r"""
   }
   function ttmText(c){
     var t=c.ttm||{};
+    if(t.required==null)return ['Not disclosed','This export does not identify the trailing period.'];
     if(!t.required)return ['Not used','Latest quarterly data not newer than the fiscal year, annual filer or annual-only model'];
-    if(t.q_end)return ['To '+t.q_end,'Flows over the last 12 months; balance sheet at the quarter end'];
-    if(t.available)return ['Latest quarterly filing','Profitability blend uses the trailing 12 months'];
+    if(t.available&&t.q_end)return ['To '+t.q_end,'Available trailing period; see the basis of each indicator.'];
+    if(t.available)return ['End date not disclosed','A TTM is available, but this export does not identify its end date.'];
     return ['Missing','Required but not available: worst/best case interval'];
   }
-  function tagsFor(c,ind){
-    var t=[],notes=c.notes||[];
-    if(ind.state&&ind.state!=='observed')t.push(ind.state);
-    var hasProxy=notes.some(function(n){return n.kind==='proxy';});
-    var hasCarry=notes.some(function(n){return n.kind==='carry_forward';});
-    if(hasProxy&&ind.key==='coverage')t.push('proxy');
-    if(hasCarry&&(c.ttm||{}).q_end&&(ind.key==='nd_ebitda'||ind.key==='roic'))t.push('carried');
-    return t.map(function(s){return '<span class="fd-st '+s+'">'+esc(STATE[s]||s)+'</span>';}).join('');
+  function tagsFor(ind){
+    var t=new Set(ind.tags||[]);
+    if(ind.state&&ind.state!=='observed')t.add(ind.state);
+    return [...t].map(function(s){return '<span class="fd-st '+esc(s)+'">'+esc(STATE[s]||s)+'</span>';}).join('');
+  }
+  function basisFor(c,ind,version){
+    if(version==='1.2'&&c.n_years>0&&c.n_years<6&&/^Blend of .* \+ last 3 years \+ /.test(ind.basis))
+      return 'Short history · '+c.n_years+' fiscal years available. Formula components not itemized in v1.2.';
+    return ind.basis||'Not disclosed';
+  }
+  function provenance(ind){
+    var items=ind.provenance||[];
+    if(!items.length)return '';
+    return '<details><summary>Source evidence</summary>'+items.map(function(fact){
+      return '<dl class="fd-kv">'+Object.entries(fact).filter(function(pair){return pair[1]!=null;}).map(function(pair){
+        var v=pair[1];return '<dt>'+esc(pair[0].replace(/_/g,' '))+'</dt><dd>'+esc(typeof v==='object'?JSON.stringify(v):v)+'</dd>';
+      }).join('')+'</dl>';
+    }).join('')+'</details>';
   }
 
   function render(tk){
     var c=C[tk];if(!c)return '';
     var row=document.querySelector('tr.asset-row[data-ticker="'+tk.toLowerCase().replace(/"/g,'')+'"]');
     var name=c.name||(row?row.dataset.name:tk);
-    var head='<div class="fd-head"><div class="fd-title"><span class="fd-kicker">Fundamentals · methodology v'+esc(M.methodology_version||'')+'</span>'+
+    var carry=c.carried_forward||{};
+    var version=carry.methodology_version||c.methodology_version||M.methodology_version;
+    var head='<div class="fd-head"><div class="fd-title"><span class="fd-kicker">Fundamentals · methodology v'+esc(version)+'</span>'+
       '<span class="nm">'+esc(name)+'</span><span class="tk">'+esc(tk)+'</span>'+
       (c.model_label?'<span class="md">'+esc(c.model_label)+(c.variant_label?' · '+esc(c.variant_label):'')+'</span>':'')+
       '</div><button type="button" class="fd-x" aria-label="Close">×</button></div>';
@@ -7356,14 +7385,15 @@ FUNDAMENTALS_SCRIPT = r"""
       var rating='<div class="fd-box fd-rating"><h4>Rating</h4><div class="stars">'+stars(c.rating)+'</div>'+
         '<div class="disp">'+esc(c.display||'')+'</div>'+
         '<p>'+esc(explain(c))+'</p>'+
-        (c.score?'<p>Score '+(c.score[0]===c.score[1]?esc(c.score[0]):esc(c.score[0])+'–'+esc(c.score[1]))+' of 100'+
+        (c.score?'<p>'+(c.lookthrough?'Investee score ':'Score ')+(c.score[0]===c.score[1]?esc(c.score[0]):esc(c.score[0])+'–'+esc(c.score[1]))+' of 100'+
           (c.coverage!=null?' · data coverage '+Math.round(c.coverage*100)+'%':'')+'</p>':'')+
         '<p>Confidence <span class="fd-chip '+esc(conf)+'">'+esc(c.confidence||'—')+'</span></p>'+
         ((c.confidence_reasons||[]).length?'<ul class="fd-list">'+c.confidence_reasons.map(function(r){return '<li>· '+esc(r)+'</li>';}).join('')+'</ul>':'')+
         '</div>';
       var tt=ttmText(c);
       var age='<div class="fd-box"><h4>Data period and age</h4><div class="fd-age">'+
-        (c.last_fy?'<div class="'+(c.stale?'warn':'')+'"><small>Latest fiscal year</small><b>'+esc(c.last_fy)+'</b><em>'+esc(months(c.fy_age_months))+(c.stale?' · older than 15 months':'')+'</em></div>':'')+
+        (c.last_fy?'<div class="'+(c.stale?'warn':'')+'"><small>Latest fiscal year</small><b>'+esc(c.last_fy)+'</b><em>'+esc(months(c.fy_age_months))+(c.stale?' · older than 15 months':'')+'</em></div>':
+          c.lookthrough?'<div><small>Holding fiscal year</small><b>Not disclosed</b><em>No separate holding FY date in this export; age unknown.</em></div>':'')+
         (c.model!=='holding_lookthrough'?'<div><small>Trailing 12 months (TTM)</small><b>'+esc(tt[0])+'</b><em>'+esc(tt[1])+'</em></div>':'')+
         (c.n_years?'<div><small>History used</small><b>'+esc(c.n_years)+' fiscal years</b><em>'+(c.short_history?'short history':'annual statements')+'</em></div>':'')+
         (c.capital?'<div><small>Regulatory capital</small><b>'+esc(c.capital.date||'—')+'</b><em>'+esc(c.capital.form||'data-base')+'</em></div>':'')+
@@ -7371,21 +7401,34 @@ FUNDAMENTALS_SCRIPT = r"""
         '</div>';
       var lim=c.limiters||[];
       age+='<h4 style="margin-top:12px">What limits the rating</h4>'+(lim.length?'<ul class="fd-list">'+lim.map(function(l){
-          return '<li><span class="fd-chip '+esc(l.kind)+'">'+esc(KIND[l.kind]||l.kind)+'</span><span>'+esc(l.reason||'')+(l.level?' (max '+l.level+'★)':'')+'</span></li>';
-        }).join('')+'</ul>':'<p>No cap or unmet requirement: the score alone sets the rating.</p>')+'</div>';
+          return '<li><span class="fd-chip '+esc(l.kind)+'">'+esc(l.code==='requirements'?'Requirement':KIND[l.kind]||l.kind)+'</span><span>'+esc(l.reason||'')+(l.level?' (max '+esc(l.level)+'★)':'')+'</span></li>';
+        }).join('')+'</ul>':c.lookthrough?'<p>Main investee rating and holding leverage ceiling; see below.</p>':'<p>No limiter is listed in this export.</p>')+'</div>';
       body+='<div class="fd-top">'+rating+age+'</div>';
+      var funding=c.t4b||{};
+      if(funding.alert){
+        var message=funding.alert==='funding'
+          ? 'Cumulative free cash flow was negative. Available cash covers '+num(funding.cash_runway,'yr')+
+            ' at the recent after-capex deficit. Keeping that investment pace may require external financing.'
+          : 'Insufficient data to assess financing needs. Missing evidence is not a sign of financial distress.';
+        body+='<div class="fd-banner"><b>Funding assessment (T4b)</b> · '+message+' This is an advisory, not a rating limit.</div>';
+      }
       if(c.lookthrough){
-        body+='<div class="fd-box"><h4>Look-through holding</h4><p>The rating follows the main investee, capped by the holding\'s own leverage.</p>'+
+        var target=c.lookthrough_ticker,investee=C[target];
+        var lev=lim.find(function(l){return l.code==='LEV';}),cap=c.holding_cap||(lev&&lev.level);
+        body+='<div class="fd-box"><h4>Look-through holding</h4><p>Main investee: <b>'+esc(target||c.lookthrough)+'</b>. '+
+          (cap?'Holding leverage ceiling: '+esc(cap)+'★.':'The holding’s own leverage can cap the inherited rating; a separate numeric ceiling is not reported.')+'</p>'+
           '<ul class="fd-list">'+(c.caps||[]).map(function(x){return '<li>· '+esc(x)+'</li>';}).join('')+'</ul>'+
-          (C[c.lookthrough]?'<p><button type="button" class="fd-link" data-fund-open="'+esc(c.lookthrough)+'">Open '+esc(c.lookthrough)+' details</button></p>':'')+'</div>';
+          (investee&&Number.isInteger(investee.rating)?'<p><button type="button" class="fd-link" data-fund-open="'+esc(target)+'">Open '+esc(target)+' details</button></p>':
+            '<p>No rated investee record in this matrix.</p>')+'</div>';
       }
       if((c.dimensions||[]).length){
         body+='<div class="fd-box"><h4>Dimensions (conservative score, hatched = best case with missing data)</h4><div class="fd-dims">'+
           c.dimensions.map(function(d){
             var a=+d.inf||0,b=d.sup==null?a:+d.sup;
             return '<div class="fd-dim"><span>'+esc(d.label)+' <small style="color:var(--fd-dim)">· weight '+esc(d.weight)+'</small></span>'+
+              (a>b?'<span></span><span>Invalid bounds in source</span></div>':
               '<div class="fd-bar"><i class="sup" style="width:'+Math.max(0,Math.min(100,b))+'%"></i><i class="inf" style="width:'+Math.max(0,Math.min(100,a))+'%"></i></div>'+
-              '<span>'+(a===b?a.toFixed(1):a.toFixed(1)+'–'+b.toFixed(1))+'</span></div>';
+              '<span>'+(a===b?a.toFixed(1):a.toFixed(1)+'–'+b.toFixed(1))+'</span></div>');
           }).join('')+'</div></div>';
       }
       if((c.indicators||[]).length){
@@ -7394,12 +7437,12 @@ FUNDAMENTALS_SCRIPT = r"""
         c.indicators.forEach(function(i){
           var m=IM[i.key]||{label:i.key,unit:'ratio',desc:''};
           if(i.dim!==last){last=i.dim;rows+='<tr class="dim-row"><td colspan="5">'+esc(dl[i.dim]||i.dim)+'</td></tr>';}
-          rows+='<tr><td><b>'+esc(m.label)+'</b>'+tagsFor(c,i)+'<br><span style="color:var(--fd-dim);font-size:.74rem">'+esc(m.desc)+'</span></td>'+
-            '<td class="v">'+value(i,m.unit)+'</td><td class="v">'+pts(i.pts)+'</td><td class="v">'+esc(i.weight)+'</td><td class="b">'+esc(i.basis||'')+'</td></tr>';
+          rows+='<tr><td><b>'+esc(m.label)+'</b>'+tagsFor(i)+'<br><span style="color:var(--fd-dim);font-size:.74rem">'+esc(m.desc)+'</span></td>'+
+            '<td class="v">'+value(i,m.unit)+'</td><td class="v">'+pts(i.pts)+'</td><td class="v">'+esc(i.weight)+'</td><td class="b">'+esc(basisFor(c,i,version))+provenance(i)+'</td></tr>';
         });
         body+='<div class="fd-box"><h4>Indicators</h4><div class="fd-table-wrap"><table class="fd-table"><thead><tr><th>Indicator</th><th>Value</th>'+
           '<th>Points (0–100)</th><th>Weight</th><th>Period and source basis</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-          '<p>A gap scores 0 in the conservative score and 100 in the best case; an interval comes from provable bounds. Annual balances carried into the TTM and proxies are flagged and are never shown as quarterly observations or reported values.</p></div>';
+          '<p>A gap scores 0 in the conservative score and 100 in the best case. Indicator labels come from the export. Company-wide notes do not identify which indicator used a proxy or an annual balance in the TTM.</p></div>';
       }
       if(c.capital){
         var k=c.capital;
@@ -7423,8 +7466,8 @@ FUNDAMENTALS_SCRIPT = r"""
     }
     var foot='<div class="fd-foot">Fundamentals rate the financial quality of the company from filed statements and regulatory data only '+
       '(CVM, SEC EDGAR, BCB IF.data). No price, valuation or technical analysis, and independent of RSI signals, Setup Buy, Priority and drawdown zones. '+
-      'Methodology v'+esc(M.methodology_version||'')+' (frozen'+(M.freeze_tag?', '+esc(M.freeze_tag):'')+') · built '+esc(String(M.built_at||'').slice(0,10))+
-      ' · refreshed '+esc(String(M.refreshed_at||'').slice(0,10))+(M.data_view?' · '+esc(M.data_view):'')+'.</div>';
+      'Record methodology v'+esc(version)+' · export v'+esc(M.methodology_version)+(M.freeze_tag?' ('+esc(M.freeze_tag)+')':'')+
+      ' · export built '+esc(String(M.built_at||'').slice(0,10))+' · export refreshed '+esc(String(M.refreshed_at||'').slice(0,10))+(M.data_view?' · '+esc(M.data_view):'')+'.</div>';
     return '<div class="fd-card">'+head+'<div class="fd-body">'+body+'</div>'+foot+'</div>';
   }
 
@@ -9448,8 +9491,7 @@ def _build_change_row(c: dict) -> str:
             <span class="highlight-name">{escape(c["name"])}</span>
           </div>
           <div class="highlight-meta">
-            <span class="highlight-chip chip-market">{escape(_market_title(c["market"]))}</span>
-            {rsi_chip}
+            <span class="highlight-chip chip-market">{escape(_market_title(c["market"]))}</span>{rsi_chip}
             <span class="highlight-chip wc-since">{when}</span>
           </div>
         </div>
@@ -9996,7 +10038,7 @@ def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
 # FUNDAMENTALS — financial quality rating (1-5★) from fundamentals.json
 # ==============================================================
 # The rating comes only from filed statements and regulatory data (CVM, SEC EDGAR, BCB IF.data), never
-# from prices. It is produced by `python -m fundamentals.pipeline refresh` (methodology v1.2, frozen) and
+# from prices. It is produced by `python -m fundamentals.pipeline refresh` and
 # only read here, so the daily run never recomputes it. It is independent of the RSI signals, Setup Buy,
 # Priority and the drawdown zones.
 FUNDAMENTALS_FILE = Path(__file__).with_name("fundamentals.json")
@@ -10004,6 +10046,9 @@ FUND_STALE_DAYS = 45          # refresh expected monthly; older than this -> Dat
 FUND_FILTERS = (("5", "5★"), ("4", "4★"), ("3", "3★"), ("2", "2★"), ("1", "1★"), ("na", "N/A"))
 FUND_HINT = ("Financial quality of the company from its filed statements only (no price, valuation or "
              "technical analysis). Conservative rating: missing data never raises it. Click a rating for details.")
+
+
+from fundamentals.contract import validate_export as _validate_fund_export
 
 
 def load_fundamentals(path: Path | None = None) -> dict:
@@ -10014,18 +10059,22 @@ def load_fundamentals(path: Path | None = None) -> dict:
     path = path or FUNDAMENTALS_FILE
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("feature") != "fundamentals" or not isinstance(data.get("companies"), dict):
-            raise ValueError("unexpected format")
+        reversed_legacy = _validate_fund_export(data)
     except FileNotFoundError:
         out["error"] = f"{path.name} not found"
         return out
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         out["error"] = f"{path.name} unreadable ({exc})"
         return out
     comps = data["companies"]
     key = {str(a["ticker"]): _configured_ticker(a) for a in assets}
-    out["by_ticker"] = {key[t]: rec for t, rec in comps.items() if t in key}
+    for source, rec in comps.items():
+        if source in key:
+            if rec.get("lookthrough"):
+                rec = {**rec, "lookthrough_ticker": key.get(rec["lookthrough"])}
+            out["by_ticker"][key[source]] = rec
     out["unmatched"] = sorted(key[t] for t in key if t not in comps)
+    out["invalid_legacy_bounds"] = sorted(key[t] for t in reversed_legacy if t in key)
     out["meta"] = {k: v for k, v in data.items() if k != "companies"}
     out["ok"] = True
     return out
@@ -10064,6 +10113,9 @@ def _fund_cell(ticker: str, rec: dict | None) -> tuple[str, str, str]:
         parts.append("latest fiscal year older than 15 months")
     if rec.get("carried_forward"):
         parts.append(f"kept from the refresh of {str(rec['carried_forward'].get('from', ''))[:10]}")
+    alert = (rec.get("t4b") or {}).get("alert")
+    if alert:
+        parts.append("May require external financing at current capex" if alert == "funding" else "Financing assessment: insufficient data")
     title = escape(" · ".join(parts) + ". Click for details.", quote=True)
     cell = (f'<button class="fund-btn fund-r{rating}" type="button" data-fund="{tk}" title="{title}" '
             f'aria-label="Fundamentals {rating} of 5">'
@@ -10116,9 +10168,12 @@ def _build_fund_quality_card(df: pd.DataFrame, fund: dict, today: date | None = 
     stale = sorted(t for t, r in by.items() if r.get("stale") and t in names)
     carried = sorted(t for t, r in by.items() if r.get("carried_forward") and t in names)
     unmatched = [t for t in fund.get("unmatched", []) if t in names]
+    bad_bounds = [t for t in fund.get("invalid_legacy_bounds", []) if t in names]
     age = _fund_age_days(meta, today)
     old = age is None or age > FUND_STALE_DAYS
-    if not old:
+    if bad_bounds and not old:
+        chip = ("warn", "Check legacy bounds")
+    elif not old:
         chip = ("ok", "Current")
     else:
         chip = ("warn", f"{age} days old" if age is not None else "Age unknown")
@@ -10139,12 +10194,15 @@ def _build_fund_quality_card(df: pd.DataFrame, fund: dict, today: date | None = 
         warn_html = (f'<p class="fund-dq-warn">Fundamentals data refreshed '
                      f'{str(age) + " days ago" if age is not None else "at an unknown date"} '
                      f'(monthly refresh expected). Each rating stays tied to the filings it was built from.</p>')
+    if bad_bounds:
+        warn_html += (f'<p class="fund-dq-warn">Reversed bounds in the legacy source: {escape(", ".join(bad_bounds))}. '
+                      'The affected intervals are marked invalid, not reordered; the published rating is unchanged.</p>')
     sources = meta.get("sources") or {}
     src_html = ""
     if sources:
         src_html = ('<p class="dq-muted">Source archives (last modified upstream): '
                     + escape(" · ".join(f"{k} {v}" for k, v in sources.items())) + '</p>')
-    card_cls = "is-warn" if (old or carried or unmatched) else "is-info"
+    card_cls = "is-warn" if (old or carried or unmatched or bad_bounds) else "is-info"
     version = escape(str(meta.get("methodology_version", "")))
     return f'''
       <article class="dq-card {card_cls} fund-dq">

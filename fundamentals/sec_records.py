@@ -216,13 +216,23 @@ class _Idx:
                         continue
                 elif s is not None:
                     continue
-                if forms is not None and x.get("form") not in forms:
+                allowed = forms if forms is not None else ANNUAL_FORMS | QUARTER_FORMS
+                if x.get("form") not in allowed and not (x.get("audited_prospectus") and allowed & ANNUAL_FORMS):
                     continue
                 cands.append(x)
         if not cands:
             return None
         cands.sort(key=lambda x: (x.get("filed", ""), x.get("accn", "")))
-        f, l = cands[0], cands[-1]
+        f, l = cands[0], cands[0]
+        for nxt in cands[1:]:
+            # A comparative rounded to a coarser XBRL decimals interval is not a restatement.
+            # Never infer precision from trailing zeros in a legitimate reported amount.
+            old_d, new_d = l.get("decimals"), nxt.get("decimals")
+            if old_d is not None and new_d is not None and str(new_d).lstrip("-").isdigit():
+                old_d = float("inf") if old_d == "INF" else int(old_d)
+                if old_d > int(new_d) and abs(l["val"] - nxt["val"]) <= .5 * 10 ** -int(new_d):
+                    continue
+            l = nxt
         mk = lambda x: (float(x["val"]), x.get("filed"), x.get("accn"), x.get("form"))
         return mk(f), mk(l), {x.get("accn"): float(x["val"]) for x in cands}
 
@@ -234,7 +244,7 @@ def _annual_periods(idx: _Idx) -> Dict[str, Tuple[str, str, str]]:
     for tax, tag in KEY_FLOW_TAGS:
         for e, lst in idx.by_end(tax, tag).items():
             for x in lst:
-                if x.get("form") not in ANNUAL_FORMS or not x.get("start"):
+                if (x.get("form") not in ANNUAL_FORMS and not x.get("audited_prospectus")) or not x.get("start"):
                     continue
                 d = _days(x["start"], x["end"])
                 if 350 <= d <= 380:
@@ -259,7 +269,7 @@ def _annual_periods(idx: _Idx) -> Dict[str, Tuple[str, str, str]]:
 
 def build_book(facts_json: dict) -> Optional[dict]:
     facts = facts_json.get("facts", {})
-    unit = _choose_currency(facts)
+    unit = facts_json.get("_audited_prospectus_unit") or _choose_currency(facts)
     if unit is None:
         return None
     idx = _Idx(facts, unit)
@@ -275,18 +285,26 @@ def build_book(facts_json: dict) -> Optional[dict]:
         prev = ends[i - 1] if i > 0 else None
         cand, cand_open = {}, {}
         for tg, dur in ALL_CANDS.items():
-            h = idx.pick(tg[0], tg[1], e, s if dur else None)
+            h = idx.pick(tg[0], tg[1], e, s if dur else None, forms=ANNUAL_FORMS)
             if h is not None:
                 cand[tg] = h
                 tag_first_end.setdefault(tg, e)
                 tag_accns[tg] |= set(h[2])
             if not dur and prev is not None:
-                ho = idx.pick(tg[0], tg[1], prev, None)
+                ho = idx.pick(tg[0], tg[1], prev, None, forms=ANNUAL_FORMS)
                 if ho is not None:
                     cand_open[tg] = ho
         years.append({"fy_end": e, "fy_start": s, "filed": filed, "accn": accn, "prev_end": prev,
                       "cand": cand, "cand_open": cand_open})
-    # 10-Q year-to-date periods after each fiscal year (TTM)
+    quarters = _quarter_rows(idx, ends, periods)
+    taxonomies = {tax for tax in (US, IF) if tax in facts}
+    return {"unit": unit, "years": years, "quarters": quarters, "tag_first_end": tag_first_end,
+            "crypto_purchase_accessions": facts_json.get("_crypto_purchase_accessions", ()),
+            "tag_accns": tag_accns, "taxonomies": taxonomies}
+
+
+def _quarter_rows(idx, ends, periods):
+    # 10-Q year-to-date periods after each fiscal year (TTM).
     quarters = []
     for i, e in enumerate(ends):
         fy_start_next = (pd.Timestamp(e) + pd.Timedelta(days=1))
@@ -312,22 +330,46 @@ def build_book(facts_json: dict) -> Optional[dict]:
                     h = idx.pick(tg[0], tg[1], qe, fy_start_next.strftime("%Y-%m-%d"), forms=QUARTER_FORMS)
                     if h is not None:
                         ytd[tg] = h
-                    hp = idx.pick(tg[0], tg[1], qe_prev, s_prev, tol_end=10)
+                    hp = idx.pick(tg[0], tg[1], qe_prev, s_prev, forms=QUARTER_FORMS, tol_end=10)
                     if hp is not None:
                         ytd_prev[tg] = hp
                 else:
-                    h = idx.pick(tg[0], tg[1], qe, None)
+                    h = idx.pick(tg[0], tg[1], qe, None, forms=QUARTER_FORMS)
                     if h is not None:
                         bal[tg] = h
-                    hp = idx.pick(tg[0], tg[1], qe_prev, None, tol_end=10)
+                    hp = idx.pick(tg[0], tg[1], qe_prev, None, forms=QUARTER_FORMS, tol_end=10)
                     if hp is not None:
                         bal_prev[tg] = hp
             quarters.append({"q_end": qe, "after_fy": e, "fy_start": fy_start_next.strftime("%Y-%m-%d"),
                              "filed": qfiled, "accn": qaccn, "ytd": ytd, "ytd_prev": ytd_prev,
                              "bal": bal, "bal_prev": bal_prev})
-    taxonomies = {tax for tax in (US, IF) if tax in facts}
-    return {"unit": unit, "years": years, "quarters": quarters, "tag_first_end": tag_first_end,
-            "tag_accns": {k: v for k, v in tag_accns.items()}, "taxonomies": taxonomies}
+    return quarters
+
+
+def successor_quarters(book, facts_json):
+    """Use a declared predecessor's FY only when the successor filing itself reconciles
+    both the fiscal balance sheet and its prior-year YTD operating results/cash flows."""
+    year = book["years"][-1]
+    end = year["fy_end"]
+    idx = _Idx(facts_json.get("facts", {}), book["unit"])
+    added = []
+    for q in _quarter_rows(idx, [end], {end: (year["fy_start"],)}):
+        prior_date = (pd.Timestamp(q["q_end"]) - pd.DateOffset(years=1)).date().isoformat()
+        prev = next((v for v in book["quarters"] if v["q_end"] == prior_date), None)
+        if not prev:
+            continue
+        def agrees(old, new):
+            return old is not None and new is not None and q["accn"] in new[2] and old[1][0] == new[2][q["accn"]]
+        if not all(agrees(year["cand"].get(tag), idx.pick(*tag, end, forms=QUARTER_FORMS))
+                   for tag in ((US, "Assets"), (US, "StockholdersEquity"))):
+            continue
+        if not all(agrees(prev["ytd"].get(tag), q["ytd_prev"].get(tag))
+                   for tag in ((US, "NetIncomeLoss"), (US, "NetCashProvidedByUsedInOperatingActivities"))):
+            continue
+        q["bal_prev"] = {**prev["bal"], **q["bal_prev"]}
+        added.append(q)
+    ends = {q["q_end"] for q in added}
+    return {**book, "quarters": [q for q in book["quarters"] if q["q_end"] not in ends] + added}
 
 
 # ------------------------------------------------------------------ resolution
@@ -734,10 +776,17 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             "days": _days(y["fy_start"], y["fy_end"]), "currency": book["unit"], "template": "general",
             "taxonomy": "ifrs-full" if any(str(p).startswith("ifrs-full:") for p in prov.values()) else "us-gaap",
             "filed": pd.Timestamp(y["filed"]) if y["filed"] and y["filed"] != "9999" else pd.NaT, "filed_value": None,
-            "accn": y["accn"], "v": v, "vf": vf, "prov": prov, "flags": flags,
+            "accn": y["accn"], "selection_cutoff": y["filed"] if track == "pit" else stamp,
+            "v": v, "vf": vf, "prov": prov, "flags": flags,
         })
     _debt_components(recs)
     _sum_parts_evidence(recs, presented if COVERAGE_V112 else None)
+    if book.get("crypto_purchase_accessions"):
+        from . import sources_fsds as F
+        from .sec_reconciliation import productive_capex
+        for r in recs:
+            if r["accn"] in book["crypto_purchase_accessions"]:
+                productive_capex(F.con(), r)
     ttm = _ttm(book, years, recs, fz, track, asof)
     if ttm is not None:
         _debt_components([ttm], ref=recs[-1])
@@ -1003,7 +1052,7 @@ def _lease(v, vf, prov, cand, pf, track, book):
         v[pf + "lease_liab"] = None
 
 
-TTM_FLOW = ("revenue", "cogs", "gross_profit", "ebit", "fin_expense", "interest_paid", "pretax", "tax", "ni",
+TTM_FLOW = ("revenue", "cogs", "gross_profit", "ebit", "fin_expense", "interest_paid", "pretax", "tax", "ni", "ni_parent", "equity_fv_gains",
             "equity_income", "cfo", "da", "capex", "sbc", "dividends_received", "op_lease_cost", "interest_incurred",
             "inventory_increase")
 

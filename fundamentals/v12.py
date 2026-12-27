@@ -21,11 +21,6 @@ COGS_LABEL = re.compile(r"\bcosts? of (revenues?|sales|goods|services|products)\
 # P4: credit-loss expense line on the face of an IFRS bank income statement (closed label list)
 ECL_LABEL = re.compile(r"^(expected credit loss(es)?|credit loss(es)? (allowance )?expenses?|"
                        r"(provisions?|allowance) for (expected )?credit losses)$", re.I)
-# P7: investment / digital-asset fair-value lines on the face of the income statement (closed label list)
-GAIN_LABEL = re.compile(r"^(investment (and derivative (contract )?)?gains? \(?losses?\)?|"
-                        r"(net )?(unrealized |realized )?(gains?|losses?|\(?gains?\)? losses?|gains? \(?losses?\)?) on digital assets|"
-                        r"unrealized (gain|loss) on digital assets|digital asset impairment losses?(,? net)?|"
-                        r"impairment losses? on digital assets)$", re.I)
 
 
 def _copy(r: dict) -> dict:
@@ -286,44 +281,11 @@ def _ifrs_bank_face(cd, recs: List[dict]) -> List[dict]:
 
 # ------------------------------------------------------------------ P7 operating earnings
 def _p7(cd, recs: List[dict], ttm_info: dict, spec: dict, rules: List[str]) -> Tuple[List[dict], dict]:
+    from .sec_reconciliation import apply_p7
     blk = _spec_block(spec, "P7_operating_earnings")
     tax = blk.get("statutory_tax", 0.21)
-    g = _labelled_annual(int(cd.comp.cik), GAIN_LABEL)
-    keys = list(g)
-
-    def effect(items) -> float:
-        # positive = gain (raises pre-tax income); 'Loss'/'Impairment' tags without 'Gain' are expenses
-        tot = 0.0
-        for tag, val, _a in items:
-            gain_tag = "Gain" in tag and not re.search(r"Loss(es)?Operating$|ImpairmentOf", tag)
-            tot += val if gain_tag else -val
-        return tot
-
     for r in recs:
-        v = r["v"]
-        d = _near(r["fy_end"].strftime("%Y-%m-%d"), keys)
-        e = effect(g[d]) if d else 0.0
-        if d is None:
-            r["flags"].add("v12_p7_no_fair_value_line")
-        for k in ("pretax",):
-            if v.get(k) is not None:
-                v[k] = v[k] - e
-        derived = str(r["prov"].get("ebit", "")).startswith("derived pretax")
-        if v.get("ebit") is not None and d and (derived or any(re.search(r"Operating|Impairment", x[0]) for x in g[d])):
-            v["ebit"] = v["ebit"] - e                      # EBIT derived from pre-tax income, or fair-value lines in opex
-        elif v.get("ebit") is None and v.get("pretax") is not None:
-            ie = abs(v.get("fin_expense") or 0.0)
-            v["ebit"] = v["pretax"] + ie                   # pre-tax operating earnings + interest expense (BRK)
-            r["prov"]["ebit"] = "pre-tax earnings excluding investment gains/losses + interest expense (v1.2 P7)"
-        for k in ("ni", "ni_parent"):
-            if v.get(k) is not None:
-                v[k] = v[k] - e * (1 - tax)
-        if v.get("tax") is not None:
-            v["tax"] = v["tax"] - e * tax
-        if d:
-            r["prov"]["v12_p7"] = (f"fair-value effect {e:,.0f} removed (" + ", ".join(f"{x[0]} {x[1]:,.0f} [{x[2]}]" for x in g[d]) +
-                                   f"); tax at {tax:.0%}")
-            r["flags"].add("v12_p7_operating_earnings")
+        apply_p7(int(cd.comp.cik), r, tax)
     # balance-sheet face of a segmented conglomerate: total debt, cash and short-term investments (proven partitions)
     fb = _face_bs(int(cd.comp.cik))
     for r in recs:
@@ -346,8 +308,7 @@ def _p7(cd, recs: List[dict], ttm_info: dict, spec: dict, rules: List[str]) -> T
                 r["prov"][key] = f"face {vals[dk][1]} ({vals[dk][2]})"
                 r["flags"].add(f"v12_p7_face_{field}")
     rules.append("P7")
-    t = ttm_info.get("rec") if ttm_info else None
-    if t is not None:
+    if ttm_info and ttm_info.get("required"):
         # quarterly YTD fair-value lines are not mapped: the TTM is not used for these companies (annual only)
         ttm_info = {"required": False, "rec": None, "p7_annual_only": True}
     return recs, ttm_info
@@ -441,6 +402,14 @@ def prepare(cd, recs: List[dict], ttm_info: dict, reg: Optional[dict], comp, spe
             comp.no_cogs = True
     comp, reg = _p5_assign(cd, recs, comp, reg, rules)
     comp, recs = _p4_assign(cd, recs, comp, reg, rules)
+    if recs and cd.source == "SEC":
+        from .sec_reconciliation import annual_sector_data
+        last = recs[-1]
+        npl = annual_sector_data(cd, last, comp)
+        if npl:
+            reg = {**(reg or {}), "npl": npl}
+        elif ((reg or {}).get("npl") or {}).get("kind") == "nonaccrual loans / total loans":
+            reg = {k: v for k, v in reg.items() if k != "npl"}
     comp = _p8(cd, recs, comp, rules)
     _p1(cd, recs, rules)
     ttm_info = _p3(ttm_info, recs, spec, rules)

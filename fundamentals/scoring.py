@@ -5,7 +5,7 @@ import math
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional, Tuple
 
-from .config import methodology
+from .spec import get as methodology
 
 M = methodology()
 G = M["general"]
@@ -108,17 +108,17 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
     points = {}
     for d, dspec in spec["dims"].items():
         di, ds, dw = 0.0, 0.0, 0.0
+        observed = 0.0
         for ind_name, w in dspec["indicators"].items():
             p_inf = indicator_points(ind_name, met_inf["indicators"].get(ind_name), spec["anchors"])
             p_sup = indicator_points(ind_name, met_sup["indicators"].get(ind_name), spec["anchors"])
             if p_inf == "inapplicable":
                 continue
-            total_w += w * dspec["weight"]
             if p_inf is None:
                 gap_dims.add(d)
                 pi, ps = 0.0, (100.0 if p_sup is None else p_sup)
             else:
-                obs_w += w * dspec["weight"]
+                observed += w
                 pi, ps = p_inf, (p_sup if p_sup is not None else 100.0)
             points[ind_name] = {"value": met_inf["indicators"].get(ind_name), "points_inf": None if p_inf is None else round(pi, 1),
                                 "points_sup": round(ps, 1), "weight": w, "dimension": d}
@@ -127,6 +127,8 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
             dw += w
         if dw == 0:
             continue
+        obs_w += dspec["weight"] * observed / dw
+        total_w += dspec["weight"]
         dims_out[d] = {"inf": di / dw, "sup": ds / dw, "weight": dspec["weight"]}
         s_inf += dspec["weight"] * di / dw
         s_sup += dspec["weight"] * ds / dw
@@ -147,6 +149,12 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
         return out
 
     g_inf, g_sup = met_inf["gates"], met_sup["gates"]
+    if feat("t4b_advisory") and "t4b" in met_inf:
+        low, high = _funding_condition(g_inf), _funding_condition(g_sup)
+        if low is True and high is True:
+            out["funding_alert"] = "funding"
+        elif low is not False or high is not False:
+            out["funding_alert"] = "insufficient_data"
     caps_inf = _caps(company, spec, g_inf, external, met_inf, best=False)
     caps_sup = _caps(company, spec, g_sup, external, met_sup, best=True)
     sup_codes = {c[1] for c in caps_sup}
@@ -182,10 +190,27 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
     stars_max = max(stars, min(base_sup, cap_level_sup, req_level_sup))
     if base < stars_max:
         limiters.append({"level": base, "code": "score", "kind": "data", "reason": f"S_inf {s_r} (S_sup {s_r_sup}): unknown indicators scored 0"})
-    if req_level < min(base, cap_level) and req_level < stars_max:
-        failed = [k for k in (5, 4, 3) if not req_inf[k] and k <= min(base, cap_level)]
+    if req_level < min(base, cap_level):
+        target = req_level + 1
+        required = spec["requirements"].get(str(target), {})
+        reasons = []
+        if target in (4, 5):
+            threshold = required.get(level_key)
+            actual = met_inf["indicators"].get(level_key)
+            if threshold is not None and (actual is None or actual < threshold):
+                reasons.append(f"{level_key.upper()} below {threshold:.1%} or unavailable")
+            if dmin < RC[str(target)]["min_dimension"]:
+                reasons.append(f"lowest dimension {dmin:.1f} below {RC[str(target)]['min_dimension']}")
+            if coverage < RC[str(target)]["min_coverage"]:
+                reasons.append(f"coverage below {RC[str(target)]['min_coverage']:.0%}")
+            if target == 5 and (g_inf.get("all_losses_10y") != 0 or n < RC["5"]["min_years"] or gap_dims & set(RC["5"]["no_gap_dims"])):
+                reasons.append("loss-free history, minimum history or core-dimension completeness not met")
+            if target == 4 and (g_inf.get("losses_5y") is None or g_inf["losses_5y"] > RC["4"]["max_losses_5y"]):
+                reasons.append("too many losses or incomplete five-year profit history")
+        elif target == 3:
+            reasons.append("cumulative earnings or applicable operating cash flow not positive or incomplete")
         limiters.append({"level": req_level, "code": "requirements", "kind": "data" if req_level_sup > req_level else "risk",
-                         "reason": f"requirements for {failed[0] if failed else req_level + 1}★ not met"})
+                         "reason": f"Requirements for {target}★ not met" + (": " + "; ".join(reasons) if reasons else "")})
     short_history = (n < RC["5"]["min_years"] and min(base, cap_level) == 5)
     if short_history:
         limiters.append({"level": 4, "code": "history", "kind": "history", "reason": f"{n} fiscal years < 5 required for 5★"})
@@ -276,6 +301,16 @@ def score(company, met_inf: dict, met_sup: dict, external: dict) -> dict:
     return out
 
 
+def _funding_condition(g):
+    """True/False if funding dependence can be assessed; None if evidence is missing."""
+    fcf, years = g.get("sum_fcf_5y"), g.get("runway")
+    if fcf is None:
+        return None
+    if fcf >= 0:
+        return False
+    return None if years is None else years < GC["t4b_runway_years"]
+
+
 def _caps(company, spec, g, external, met, best: bool):
     """(level, code, reason) of every gate. Worst case (best=False): a missing input fires the gate
     ('assumed'); best case (best=True): a missing input does not fire."""
@@ -307,13 +342,17 @@ def _caps(company, spec, g, external, met, best: bool):
                 cap(1, "T4", "T4 operating cash flow unavailable (assumed)")
         elif g["sum_cfo_5y"] <= 0:
             cap(1, "T4", "T4 cumulative operating cash flow <= 0")
-        sf = g.get("sum_fcf_5y")
-        if sf is None:
-            if not best:
-                cap(2, "T4b", "T4b free cash flow unavailable (assumed)")
-        elif sf < 0 and (g.get("runway") is None or g["runway"] < GC["t4b_runway_years"]):
-            if not (best and g.get("runway") is None):
-                cap(2, "T4b", "T4b cash burn with short runway")
+        if not feat("t4b_advisory"):
+            condition = _funding_condition(g)
+            if condition is True or (condition is None and not best):
+                if feat("t4b_cash_runway"):
+                    years = g.get("runway")
+                    reason = ("cash runway unavailable (assumed)" if years is None else
+                              f"available cash covers {years:.2f} years of the after-capex deficit, below {GC['t4b_runway_years']:g} years")
+                    message = f"T4b negative cumulative free cash flow; {reason}"
+                else:
+                    message = "T4b cash burn with short runway"
+                cap(2, "T4b", "T4b free cash flow unavailable (assumed)" if g.get("sum_fcf_5y") is None else message)
         if g.get("equity_negative_losses"):
             cap(1, "T5", "T5 negative equity from accumulated losses")
         if "liquidity_trap" in g:
