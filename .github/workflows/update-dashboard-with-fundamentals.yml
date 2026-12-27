@@ -1,12 +1,16 @@
 name: Update dashboard with fundamentals
 
-# On demand only (monthly use). Refreshes the Fundamentals data (methodology v1.2, frozen),
+# Monthly (day 1, schedule below) and on demand. Refreshes the Fundamentals data (methodology v1.2, frozen),
 # validates it, commits fundamentals.json only when every acceptance check passes, then runs
 # exactly the same dashboard pipeline as update-dashboard.yml. If the refresh fails or does
 # not pass validation, nothing is written and the dashboard is published with the last valid
 # fundamentals.json.
 
 on:
+  schedule:
+    # Day 1 of every month at 09:17 UTC (06:17 BRT), well before the daily dashboard run at 11:07 UTC.
+    # GitHub can start scheduled runs late; the publish job shares the "pages" group, so runs never overlap.
+    - cron: "17 9 1 * *"
   workflow_dispatch:
 
 permissions:
