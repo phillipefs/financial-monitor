@@ -1,0 +1,340 @@
+{
+ "version": "v1.2",
+ "frozen_at": "2026-12-27T00:32:07Z",
+ "tag": "fundamentals-v1.2",
+ "spec_file": "methodology_v1_2.json",
+ "spec_sha256": "2ff7297eb7690f251dd3286a8fe13d033525b981fa7d8ce1b188a837cb49a6c7",
+ "code_sha256": "7c99516a2b5cb18fe9deb8f97bf939cd8e398824fe4421ac9a24fe2402a0e178",
+ "code_files": [
+  "__init__.py",
+  "__main__.py",
+  "analysis.py",
+  "analysis11.py",
+  "audit111.py",
+  "backtest.py",
+  "backtest11.py",
+  "baseline.py",
+  "build.py",
+  "canonical.py",
+  "config.py",
+  "cpi_monthly.json",
+  "evaluate.py",
+  "events.py",
+  "methodology_v1.json",
+  "methodology_v1_1.json",
+  "methodology_v1_1_1.json",
+  "methodology_v1_1_2.json",
+  "methodology_v1_2.json",
+  "metrics.py",
+  "notes11.py",
+  "overrides.json",
+  "policy_rates.json",
+  "report.py",
+  "report11.py",
+  "report111.py",
+  "run111.py",
+  "run112.py",
+  "run12.py",
+  "scoring.py",
+  "sec_records.py",
+  "sectors_common.json",
+  "selfcheck.py",
+  "selfcheck11.py",
+  "sources_cvm.py",
+  "sources_fsds.py",
+  "sources_macro.py",
+  "sources_reg.py",
+  "sources_sec.py",
+  "sources_xbrl.py",
+  "spec.py",
+  "universe.py",
+  "v12.py",
+  "freeze/freeze_v1.1.1.json",
+  "freeze/freeze_v1.1.json"
+ ],
+ "artifacts": {
+  "snapshot_v12_final.json": "9d32c20bd107c97171179de18a7dc7a0b9b70a2b9b78786b8bdcae1f99a84eb3",
+  "compare_v112_v12.json": "c2251b2c916c9924fa16184182e50b5b16639bd1fc9922a927f34ce9d2c3f5fa",
+  "selfcheck_v12.json": "39a25aeeef4c442ea5674439c70092aa5a5d824530e299b18267ae37f6ff3dfa",
+  "g3full_v12.json": "67fe24d33b28ff98e9b2c7359b265a002baff9292bb254e132cce35bd9760e72",
+  "determinism_v12.json": "136e75ab0d9e0a2c3ae2f8ed1aae3d29ecd30a90360be877d46d97b39abd33f4",
+  "v12_snapshot.log": "b5d7c29379bfa7ef9b0d1e88836dda6457ea3292c19980f312402652c31e20f0",
+  "v12_selfcheck.log": "f3d3e493048f16e6deb6529a097deff0d797e9c2705370d16f5c846a9a6a8121",
+  "v12_g3full.log": "de4138a0864470bb88f134628c178f25927cd5b34acf8566090115da5ba78815",
+  "v12_det.log": "c4fca417caf9e7a1aeadd284a5dd66261540569f247aee24ce22a04767dfb391",
+  "snapshot_v112_repo.json": "2e19fb89a693bd7f2bbb7b34e016f1fea30c549a87eca8b3ede76fb9a1689849"
+ },
+ "tests": {
+  "selfcheck_v12.json": {
+   "G1": [
+    380,
+    0,
+    0
+   ],
+   "G2": [
+    176,
+    0,
+    0
+   ],
+   "G2-tag": [
+    204,
+    0,
+    3
+   ],
+   "G2-pres": [
+    102,
+    0,
+    10
+   ],
+   "G3": [
+    199,
+    0,
+    2
+   ],
+   "G4": [
+    38,
+    0,
+    0
+   ],
+   "gates": [
+    375,
+    0,
+    0
+   ],
+   "partial_or_stale_npl_never_scored": true,
+   "regulatory_codes_unique": true,
+   "confidence_consistent": true,
+   "G5_rating_le_max": true,
+   "partial_capital_never_scored": true,
+   "synthetic_cash": true,
+   "seal_guard": true,
+   "determinism": true,
+   "no_price_modules": true,
+   "anchors_monotone": true,
+   "golden": null,
+   "elapsed_s": null
+  },
+  "g3full_v12.json": {
+   "companies": 101,
+   "tests": 3509,
+   "violations": [],
+   "errors": {},
+   "limit_cases": [
+    [
+     "CAT",
+     "OperatingLeaseLiability",
+     "2019-12-31",
+     [
+      72.49,
+      4
+     ],
+     [
+      72.5,
+      4
+     ]
+    ],
+    [
+     "ORCL",
+     "PaymentsToAcquirePropertyPlantAndEquipment",
+     "2026-05-31",
+     [
+      76.99,
+      2
+     ],
+     [
+      81.99,
+      2
+     ]
+    ],
+    [
+     "MELI",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2021-12-31",
+     [
+      59.74,
+      2
+     ],
+     [
+      61.54,
+      2
+     ]
+    ],
+    [
+     "MELI",
+     "OperatingLeaseLiability",
+     "2025-12-31",
+     [
+      59.74,
+      2
+     ],
+     [
+      60.94,
+      2
+     ]
+    ],
+    [
+     "RKLB",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2025-12-31",
+     [
+      38.48,
+      1
+     ],
+     [
+      42.38,
+      1
+     ]
+    ],
+    [
+     "ASTS",
+     "PaymentsToAcquirePropertyPlantAndEquipment",
+     "2025-12-31",
+     [
+      24.33,
+      1
+     ],
+     [
+      27.0,
+      1
+     ]
+    ],
+    [
+     "COIN",
+     "OperatingLeaseLiability",
+     "2025-12-31",
+     [
+      69.01,
+      3
+     ],
+     [
+      69.03,
+      3
+     ]
+    ],
+    [
+     "OKLO",
+     "PaymentsToAcquirePropertyPlantAndEquipment",
+     "2025-12-31",
+     [
+      32.56,
+      1
+     ],
+     [
+      35.0,
+      1
+     ]
+    ],
+    [
+     "OKLO",
+     "ShareBasedCompensation",
+     "2025-12-31",
+     [
+      32.56,
+      1
+     ],
+     [
+      33.11,
+      1
+     ]
+    ],
+    [
+     "OKLO",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2025-12-31",
+     [
+      32.56,
+      1
+     ],
+     [
+      35.06,
+      1
+     ]
+    ],
+    [
+     "APH",
+     "OperatingLeaseLiability",
+     "2025-12-31",
+     [
+      89.4,
+      5
+     ],
+     [
+      89.48,
+      5
+     ]
+    ],
+    [
+     "RBC",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2022-04-02",
+     [
+      67.49,
+      3
+     ],
+     [
+      70.19,
+      3
+     ]
+    ],
+    [
+     "RBC",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2025-03-29",
+     [
+      67.49,
+      3
+     ],
+     [
+      67.5,
+      3
+     ]
+    ],
+    [
+     "TDY",
+     "ShareBasedCompensation",
+     "2023-12-31",
+     [
+      79.52,
+      3
+     ],
+     [
+      79.55,
+      3
+     ]
+    ],
+    [
+     "NEE",
+     "ProceedsFromIssuanceOfCommonStock",
+     "2025-12-31",
+     [
+      43.72,
+      2
+     ],
+     [
+      43.88,
+      2
+     ]
+    ],
+    [
+     "TXN",
+     "OperatingLeaseLiability",
+     "2025-12-31",
+     [
+      88.21,
+      4
+     ],
+     [
+      88.24,
+      4
+     ]
+    ]
+   ]
+  },
+  "determinism_v12.json": {
+   "companies": 234,
+   "ok": true,
+   "differing": []
+  }
+ },
+ "note": "Frozen from the tested code copy; no push, no dashboard integration, no CI change."
+}

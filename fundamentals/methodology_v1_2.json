@@ -1,0 +1,1598 @@
+{
+ "version": "1.2",
+ "description": "Fundamentals v1.2: approved methodology changes P1-P8 (user approval 2026-12-26) on the frozen v1.1.2 data collection. Weights, anchors, cut-offs, gates and requirements of v1.1.2 are unchanged; new parameters belong only to the new rules and are registered here before any v1.2 score was computed.",
+ "general": {
+  "lambda_operating_assets": 0.5,
+  "roic_year_clip": [
+   -0.5,
+   1.0
+  ],
+  "tax_rate_clip": [
+   0.1,
+   0.4
+  ],
+  "statutory_tax": {
+   "BRL": 0.34,
+   "USD": 0.21,
+   "EUR": 0.25,
+   "TWD": 0.2,
+   "JPY": 0.3,
+   "CAD": 0.26,
+   "DEFAULT": 0.25
+  },
+  "min_years": 3,
+  "window_years": 10,
+  "valid_fy_days": [
+   350,
+   380
+  ],
+  "ttm_max_age_months": 6,
+  "outlier_mad_k": 4.0,
+  "outlier_mad_scale": 1.4826,
+  "outlier_mad_floor": 0.02,
+  "nd_materiality_assets": 0.02,
+  "debt_materiality_assets": 0.02,
+  "interest_materiality_ebit": 0.01,
+  "integrity_tolerance_rel": 0.01,
+  "integrity_tolerance_abs": 1000.0,
+  "d2": {
+   "3": 1.693,
+   "4": 2.059,
+   "5": 2.326,
+   "6": 2.534,
+   "7": 2.704,
+   "8": 2.847,
+   "9": 2.97,
+   "10": 3.078
+  },
+  "relative_drawdown_floor": 0.05,
+  "coverage_na_threshold": 0.7,
+  "near_threshold_points": 2.0,
+  "star_cuts": {
+   "5": 80.0,
+   "4": 65.0,
+   "3": 50.0,
+   "2": 35.0
+  },
+  "deterioration": {
+   "ratio": 0.6,
+   "min_drop": 0.05,
+   "leverage_turns": 1.5,
+   "cap": 4
+  },
+  "blend": {
+   "long": {
+    "m10": 0.5,
+    "m3": 0.3,
+    "t": 0.2
+   },
+   "short": {
+    "m10": 0.7,
+    "t": 0.3
+   },
+   "cyclical_long": {
+    "m10": 0.7,
+    "m3": 0.2,
+    "t": 0.1
+   },
+   "cyclical_short": {
+    "m10": 0.8,
+    "t": 0.2
+   }
+  }
+ },
+ "models": {
+  "general": {
+   "dimensions": {
+    "D1": {
+     "weight": 30,
+     "indicators": {
+      "roic": 20,
+      "gpa": 10
+     }
+    },
+    "D2": {
+     "weight": 20,
+     "indicators": {
+      "accruals": 10,
+      "fcf_consistency": 10
+     }
+    },
+    "D3": {
+     "weight": 25,
+     "indicators": {
+      "nd_ebitda": 12,
+      "coverage": 8,
+      "liquidity": 5
+     }
+    },
+    "D4": {
+     "weight": 15,
+     "indicators": {
+      "loss_freq": 5,
+      "roic_rel_drawdown": 5,
+      "revenue_drawdown": 5
+     }
+    },
+    "D5": {
+     "weight": 10,
+     "indicators": {
+      "revenue_growth": 5,
+      "net_issuance": 5
+     }
+    }
+   },
+   "anchors": {
+    "roic": [
+     [
+      -0.03,
+      0
+     ],
+     [
+      0.03,
+      15
+     ],
+     [
+      0.07,
+      40
+     ],
+     [
+      0.1,
+      55
+     ],
+     [
+      0.15,
+      75
+     ],
+     [
+      0.21,
+      90
+     ],
+     [
+      0.28,
+      100
+     ]
+    ],
+    "gpa": [
+     [
+      0.0,
+      0
+     ],
+     [
+      0.1,
+      35
+     ],
+     [
+      0.2,
+      60
+     ],
+     [
+      0.33,
+      85
+     ],
+     [
+      0.45,
+      100
+     ]
+    ],
+    "accruals": [
+     [
+      -0.05,
+      100
+     ],
+     [
+      0.0,
+      80
+     ],
+     [
+      0.05,
+      40
+     ],
+     [
+      0.1,
+      0
+     ]
+    ],
+    "fcf_consistency": [
+     [
+      0.2,
+      0
+     ],
+     [
+      0.5,
+      40
+     ],
+     [
+      0.8,
+      80
+     ],
+     [
+      0.95,
+      100
+     ]
+    ],
+    "nd_ebitda": [
+     [
+      0.0,
+      100
+     ],
+     [
+      1.0,
+      85
+     ],
+     [
+      2.0,
+      65
+     ],
+     [
+      3.0,
+      40
+     ],
+     [
+      4.0,
+      20
+     ],
+     [
+      5.0,
+      0
+     ]
+    ],
+    "coverage": [
+     [
+      1.0,
+      0
+     ],
+     [
+      3.0,
+      40
+     ],
+     [
+      6.0,
+      70
+     ],
+     [
+      10.0,
+      90
+     ],
+     [
+      20.0,
+      100
+     ]
+    ],
+    "refinancing": [
+     [
+      0.5,
+      0
+     ],
+     [
+      1.0,
+      50
+     ],
+     [
+      2.0,
+      85
+     ],
+     [
+      3.0,
+      100
+     ]
+    ],
+    "runway": [
+     [
+      1.0,
+      0
+     ],
+     [
+      2.0,
+      30
+     ],
+     [
+      3.0,
+      60
+     ],
+     [
+      5.0,
+      100
+     ]
+    ],
+    "loss_freq": [
+     [
+      0.05,
+      100
+     ],
+     [
+      0.1,
+      75
+     ],
+     [
+      0.2,
+      40
+     ],
+     [
+      0.4,
+      0
+     ]
+    ],
+    "roic_rel_drawdown": [
+     [
+      0.15,
+      100
+     ],
+     [
+      0.3,
+      75
+     ],
+     [
+      0.6,
+      40
+     ],
+     [
+      1.0,
+      0
+     ]
+    ],
+    "revenue_drawdown": [
+     [
+      0.0,
+      100
+     ],
+     [
+      0.1,
+      70
+     ],
+     [
+      0.25,
+      30
+     ],
+     [
+      0.4,
+      0
+     ]
+    ],
+    "revenue_growth": [
+     [
+      -0.05,
+      0
+     ],
+     [
+      0.0,
+      60
+     ],
+     [
+      0.03,
+      80
+     ],
+     [
+      0.08,
+      100
+     ]
+    ],
+    "net_issuance": [
+     [
+      0.0,
+      100
+     ],
+     [
+      0.02,
+      60
+     ],
+     [
+      0.05,
+      20
+     ],
+     [
+      0.08,
+      0
+     ]
+    ]
+   },
+   "gates": {
+    "t1_nd_ebitda": 5.0,
+    "t1_coverage": 1.5,
+    "t2_nd_ebitda": 3.5,
+    "t2_coverage": 3.0
+   },
+   "requirements": {
+    "5": {
+     "roic": 0.15
+    },
+    "4": {
+     "roic": 0.1
+    }
+   }
+  },
+  "utility": {
+   "dimensions": {
+    "D1": {
+     "weight": 25,
+     "indicators": {
+      "roic": 25
+     }
+    },
+    "D2": {
+     "weight": 15,
+     "indicators": {
+      "fcf_nopat_10y": 15
+     }
+    },
+    "D3": {
+     "weight": 35,
+     "indicators": {
+      "nd_ebitda": 17,
+      "coverage": 12,
+      "liquidity": 6
+     }
+    },
+    "D4": {
+     "weight": 20,
+     "indicators": {
+      "loss_freq": 7,
+      "roic_rel_drawdown": 7,
+      "revenue_drawdown": 6
+     }
+    },
+    "D5": {
+     "weight": 5,
+     "indicators": {
+      "revenue_growth": 2.5,
+      "net_issuance": 2.5
+     }
+    }
+   },
+   "anchors": {
+    "roic": [
+     [
+      0.02,
+      0
+     ],
+     [
+      0.05,
+      40
+     ],
+     [
+      0.075,
+      60
+     ],
+     [
+      0.1,
+      80
+     ],
+     [
+      0.13,
+      100
+     ]
+    ],
+    "fcf_nopat_10y": [
+     [
+      -0.5,
+      0
+     ],
+     [
+      0.0,
+      50
+     ],
+     [
+      0.6,
+      100
+     ]
+    ],
+    "nd_ebitda": [
+     [
+      1.0,
+      100
+     ],
+     [
+      2.5,
+      75
+     ],
+     [
+      3.5,
+      50
+     ],
+     [
+      4.5,
+      25
+     ],
+     [
+      6.0,
+      0
+     ]
+    ],
+    "coverage": [
+     [
+      1.2,
+      0
+     ],
+     [
+      2.0,
+      35
+     ],
+     [
+      3.0,
+      65
+     ],
+     [
+      6.0,
+      100
+     ]
+    ]
+   },
+   "anchors_inherit": "general",
+   "gates": {
+    "t1_nd_ebitda": 7.0,
+    "t1_coverage": 1.2,
+    "t2_nd_ebitda": 5.5,
+    "t2_coverage": 2.0
+   },
+   "requirements": {
+    "5": {
+     "roic": 0.1
+    },
+    "4": {
+     "roic": 0.065
+    }
+   }
+  },
+  "bank": {
+   "dimensions": {
+    "D1": {
+     "weight": 30,
+     "indicators": {
+      "roe": 30
+     }
+    },
+    "D2": {
+     "weight": 20,
+     "indicators": {
+      "ppop_provisions": 12,
+      "npl": 8,
+      "problem_assets": 8
+     }
+    },
+    "D3": {
+     "weight": 25,
+     "indicators": {
+      "capital_buffer": 15,
+      "equity_assets": 10
+     }
+    },
+    "D4": {
+     "weight": 10,
+     "indicators": {
+      "cost_income": 10
+     }
+    },
+    "D5": {
+     "weight": 15,
+     "indicators": {
+      "loss_freq": 7.5,
+      "roe_rel_drawdown": 7.5
+     }
+    }
+   },
+   "anchors": {
+    "roe": [
+     [
+      0.0,
+      0
+     ],
+     [
+      0.06,
+      35
+     ],
+     [
+      0.1,
+      55
+     ],
+     [
+      0.14,
+      75
+     ],
+     [
+      0.18,
+      90
+     ],
+     [
+      0.22,
+      100
+     ]
+    ],
+    "ppop_provisions": [
+     [
+      1.0,
+      0
+     ],
+     [
+      1.5,
+      40
+     ],
+     [
+      2.5,
+      70
+     ],
+     [
+      4.0,
+      100
+     ]
+    ],
+    "npl": [
+     [
+      0.02,
+      100
+     ],
+     [
+      0.04,
+      75
+     ],
+     [
+      0.07,
+      40
+     ],
+     [
+      0.12,
+      0
+     ]
+    ],
+    "capital_buffer": [
+     [
+      0.0,
+      0
+     ],
+     [
+      0.01,
+      30
+     ],
+     [
+      0.02,
+      55
+     ],
+     [
+      0.03,
+      75
+     ],
+     [
+      0.05,
+      100
+     ]
+    ],
+    "equity_assets": [
+     [
+      0.04,
+      0
+     ],
+     [
+      0.06,
+      50
+     ],
+     [
+      0.08,
+      75
+     ],
+     [
+      0.1,
+      100
+     ]
+    ],
+    "cost_income": [
+     [
+      0.4,
+      100
+     ],
+     [
+      0.5,
+      75
+     ],
+     [
+      0.6,
+      45
+     ],
+     [
+      0.75,
+      0
+     ]
+    ],
+    "loss_freq": [
+     [
+      0.05,
+      100
+     ],
+     [
+      0.1,
+      75
+     ],
+     [
+      0.2,
+      40
+     ],
+     [
+      0.4,
+      0
+     ]
+    ],
+    "roe_rel_drawdown": [
+     [
+      0.15,
+      100
+     ],
+     [
+      0.3,
+      75
+     ],
+     [
+      0.6,
+      40
+     ],
+     [
+      1.0,
+      0
+     ]
+    ],
+    "problem_assets": [
+     [
+      0.027,
+      100
+     ],
+     [
+      0.05,
+      75
+     ],
+     [
+      0.083,
+      40
+     ],
+     [
+      0.127,
+      0
+     ]
+    ]
+   },
+   "gates": {
+    "capital_below_min": 1,
+    "capital_below_req": 2,
+    "capital_req_margin": 0.015,
+    "capital_below_req_margin": 3,
+    "equity_assets_2": 0.03,
+    "equity_assets_3": 0.05,
+    "net_capital_below_min": 1,
+    "net_capital_early_warning": [
+     1.2,
+     2
+    ],
+    "net_capital_restriction": [
+     1.5,
+     3
+    ]
+   },
+   "requirements": {
+    "5": {
+     "roe": 0.14
+    },
+    "4": {
+     "roe": 0.1
+    }
+   },
+   "variants": {
+    "holding_nocap": {
+     "note": "P4: financial holding without consolidated regulatory capital at its own level",
+     "dimensions": {
+      "D1": {
+       "weight": 30,
+       "indicators": {
+        "roe": 30
+       }
+      },
+      "D2": {
+       "weight": 20,
+       "indicators": {
+        "ppop_provisions": 12,
+        "npl": 8,
+        "problem_assets": 8
+       }
+      },
+      "D3": {
+       "weight": 25,
+       "indicators": {
+        "equity_assets": 25
+       }
+      },
+      "D4": {
+       "weight": 10,
+       "indicators": {
+        "cost_income": 10
+       }
+      },
+      "D5": {
+       "weight": 15,
+       "indicators": {
+        "loss_freq": 7.5,
+        "roe_rel_drawdown": 7.5
+       }
+      }
+     }
+    },
+    "broker": {
+     "note": "P5: securities broker-dealer (SIC 6211) whose income statement presents no operating income",
+     "dimensions": {
+      "D1": {
+       "weight": 30,
+       "indicators": {
+        "roe": 30
+       }
+      },
+      "D3": {
+       "weight": 25,
+       "indicators": {
+        "net_capital_coverage": 15,
+        "equity_assets": 10
+       }
+      },
+      "D4": {
+       "weight": 10,
+       "indicators": {
+        "cost_income": 10
+       }
+      },
+      "D5": {
+       "weight": 15,
+       "indicators": {
+        "loss_freq": 7.5,
+        "roe_rel_drawdown": 7.5
+       }
+      }
+     },
+     "anchors": {
+      "net_capital_coverage": [
+       [
+        1.0,
+        0
+       ],
+       [
+        1.2,
+        30
+       ],
+       [
+        1.5,
+        55
+       ],
+       [
+        2.0,
+        75
+       ],
+       [
+        3.0,
+        100
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "insurer": {
+   "dimensions": {
+    "D1": {
+     "weight": 35,
+     "indicators": {
+      "roe": 35
+     }
+    },
+    "D2": {
+     "weight": 20,
+     "indicators": {
+      "combined_ratio": 20
+     }
+    },
+    "D3": {
+     "weight": 25,
+     "indicators": {
+      "premiums_equity": 25
+     }
+    },
+    "D4": {
+     "weight": 20,
+     "indicators": {
+      "loss_freq": 10,
+      "roe_rel_drawdown": 10
+     }
+    }
+   },
+   "anchors": {
+    "roe": [
+     [
+      0.0,
+      0
+     ],
+     [
+      0.06,
+      35
+     ],
+     [
+      0.1,
+      55
+     ],
+     [
+      0.14,
+      75
+     ],
+     [
+      0.18,
+      90
+     ],
+     [
+      0.22,
+      100
+     ]
+    ],
+    "combined_ratio": [
+     [
+      0.9,
+      100
+     ],
+     [
+      0.95,
+      75
+     ],
+     [
+      1.0,
+      40
+     ],
+     [
+      1.05,
+      0
+     ]
+    ],
+    "premiums_equity": [
+     [
+      0.8,
+      100
+     ],
+     [
+      1.5,
+      70
+     ],
+     [
+      2.5,
+      35
+     ],
+     [
+      3.5,
+      0
+     ]
+    ],
+    "loss_freq": [
+     [
+      0.05,
+      100
+     ],
+     [
+      0.1,
+      75
+     ],
+     [
+      0.2,
+      40
+     ],
+     [
+      0.4,
+      0
+     ]
+    ],
+    "roe_rel_drawdown": [
+     [
+      0.15,
+      100
+     ],
+     [
+      0.3,
+      75
+     ],
+     [
+      0.6,
+      40
+     ],
+     [
+      1.0,
+      0
+     ]
+    ]
+   },
+   "variants": {
+    "br_no_underwriting": {
+     "note": "CVM DFP has no structured underwriting data (premiums, claims) for any insurer; D2 is inapplicable by data-source design, declared ex ante for all BR insurers.",
+     "dimensions": {
+      "D1": {
+       "weight": 45,
+       "indicators": {
+        "roe": 45
+       }
+      },
+      "D3": {
+       "weight": 30,
+       "indicators": {
+        "equity_assets_ins": 30
+       }
+      },
+      "D4": {
+       "weight": 25,
+       "indicators": {
+        "loss_freq": 12.5,
+        "roe_rel_drawdown": 12.5
+       }
+      }
+     },
+     "anchors": {
+      "equity_assets_ins": [
+       [
+        0.05,
+        0
+       ],
+       [
+        0.1,
+        40
+       ],
+       [
+        0.15,
+        70
+       ],
+       [
+        0.25,
+        100
+       ]
+      ]
+     }
+    }
+   },
+   "confidence_cap": "Medium",
+   "requirements": {
+    "5": {
+     "roe": 0.14
+    },
+    "4": {
+     "roe": 0.1
+    }
+   }
+  },
+  "insurance_holding": {
+   "dimensions": {
+    "D1": {
+     "weight": 40,
+     "indicators": {
+      "roe": 40
+     }
+    },
+    "D3": {
+     "weight": 25,
+     "indicators": {
+      "holding_leverage": 25
+     }
+    },
+    "D4": {
+     "weight": 35,
+     "indicators": {
+      "loss_freq": 17.5,
+      "roe_rel_drawdown": 17.5
+     }
+    }
+   },
+   "anchors": {
+    "roe": [
+     [
+      0.0,
+      0
+     ],
+     [
+      0.06,
+      35
+     ],
+     [
+      0.1,
+      55
+     ],
+     [
+      0.14,
+      75
+     ],
+     [
+      0.18,
+      90
+     ],
+     [
+      0.22,
+      100
+     ]
+    ],
+    "holding_leverage": [
+     [
+      0.0,
+      100
+     ],
+     [
+      1.0,
+      80
+     ],
+     [
+      2.0,
+      55
+     ],
+     [
+      3.0,
+      30
+     ],
+     [
+      5.0,
+      0
+     ]
+    ],
+    "loss_freq": [
+     [
+      0.05,
+      100
+     ],
+     [
+      0.1,
+      75
+     ],
+     [
+      0.2,
+      40
+     ],
+     [
+      0.4,
+      0
+     ]
+    ],
+    "roe_rel_drawdown": [
+     [
+      0.15,
+      100
+     ],
+     [
+      0.3,
+      75
+     ],
+     [
+      0.6,
+      40
+     ],
+     [
+      1.0,
+      0
+     ]
+    ]
+   },
+   "confidence_cap": "Medium",
+   "requirements": {
+    "5": {
+     "roe": 0.14
+    },
+    "4": {
+     "roe": 0.1
+    }
+   }
+  },
+  "holding_lookthrough": {
+   "min_share_of_investments": 0.7,
+   "holding_leverage_gate": 3.0,
+   "holding_leverage_cap": 3,
+   "confidence_cap": "Medium"
+  },
+  "rental": {
+   "inherit": "general",
+   "differences": {
+    "fcf": "maintenance FCF = CFO_h - D&A (proxy for replacement capex of all assets) - SBC; used by FCF consistency and T4b",
+    "t4": "sum of CFO_h",
+    "anchors": "general (no new indicator)"
+   }
+  },
+  "homebuilder": {
+   "inherit": "general",
+   "differences": {
+    "cash": "CFO_pre = CFO - real-estate inventory change (cash sign); T4 on sum of CFO_pre; FCF consistency on CFO_pre - capex - SBC",
+    "t4b": "shareholder cash generation over min(5,N) years: sum(-delta net debt + dividends + buybacks - issuance) < 0 and runway < 2 years",
+    "solvency": "DL/EBITDA kept (general anchors): no published DL/equity anchors were adopted; DL/equity and years of inventory are informative",
+    "accruals": "reported CFO (inventory build stays an accrual signal)"
+   }
+  }
+ },
+ "gates_common": {
+  "t3_losses": 3,
+  "t3_cap": 2,
+  "t3b_cap": 3,
+  "t4_cap": 1,
+  "t4b_runway_years": 2.0,
+  "t4b_cap": 2,
+  "t5_cap": 1,
+  "t6_adverse_cap": 1,
+  "t6_qualified_cap": 2,
+  "t7_cap": 1,
+  "t7_us_months": 24
+ },
+ "requirements_common": {
+  "5": {
+   "no_losses": true,
+   "min_years": 5,
+   "min_dimension": 50,
+   "min_coverage": 0.9,
+   "no_gap_dims": [
+    "D1",
+    "D3"
+   ],
+   "no_cap": true
+  },
+  "4": {
+   "max_losses_5y": 1,
+   "min_dimension": 30,
+   "min_coverage": 0.8
+  },
+  "3": {
+   "positive_ni_cfo_5y": true
+  }
+ },
+ "confidence": {
+  "high": {
+   "min_years": 8,
+   "min_coverage": 0.9
+  },
+  "medium": {
+   "min_years": 5,
+   "min_coverage": 0.8
+  },
+  "low": {
+   "min_years": 3,
+   "min_coverage": 0.7
+  }
+ },
+ "validation": {
+  "cutoff": "2018-12-31",
+  "calibration": {
+   "events_D": [
+    2012,
+    2015
+   ],
+   "roic5_D": [
+    2012,
+    2013
+   ],
+   "survival_D": [
+    2012,
+    2018
+   ]
+  },
+  "test": {
+   "events_D": [
+    2019,
+    2022
+   ],
+   "roic5_D": [
+    2019,
+    2020
+   ],
+   "survival_D": [
+    2019,
+    2025
+   ]
+  },
+  "event_horizon_years": 3,
+  "roic_horizon_years": 5,
+  "event_nd_ebitda": 4.5,
+  "event_issuance_equity": 0.2,
+  "us_min_assets_usd": 100000000,
+  "success": {
+   "event_rate_5star_max": 0.05,
+   "stability_within_one_star": 0.75
+  }
+ },
+ "features": {
+  "ttm": true,
+  "three_state": true,
+  "provable_bounds": true,
+  "harmonization": [
+   "H1",
+   "H2",
+   "H3"
+  ],
+  "sector_models": true,
+  "liquidity_trap": true,
+  "confidence_v111": true,
+  "coverage_v112": true,
+  "v12": true,
+  "interest_proxy": true,
+  "npl_4966": true,
+  "ttm_carry_forward": true,
+  "financial_holding": true,
+  "broker_model": true,
+  "ipo_two_years": true,
+  "operating_earnings": true,
+  "gpa_inapplicable_rule": true
+ },
+ "ttm": {
+  "max_age_days": 183,
+  "t_worst_roic": -0.5,
+  "t_best_roic": 1.0,
+  "t_worst_gpa": 0.0,
+  "t_best_gpa": 0.45,
+  "note": "TTM required when the filing index shows a quarterly filing after the latest fiscal year, at most 6 months old and filed by D; missing TTM fields are intervals (worst in S_inf, best in S_sup)."
+ },
+ "display": {
+  "indeterminate_min_gap": 2,
+  "rule": "rating == rating_max -> 'N stars'; gap 1 -> 'N stars, data-limited'; gap >= 2 -> 'Indeterminate (N-M stars)'. Filters always use the conservative rating."
+ },
+ "provable_bounds": {
+  "interest_cvm": "accrued interest on debt <= DRE financial expenses (3.06.02): component of the reported total",
+  "debt_total": "<= total liabilities (A5.6)",
+  "short_term_debt": "<= current liabilities",
+  "lease_and_provisions": "<= residual liabilities (A5.6)",
+  "net_interest_sec": "net interest expense is a LOWER bound of gross interest expense: used only in S_sup",
+  "reported_values": "never capped; a reported value above its provable bound is flagged 'integrity' and listed"
+ },
+ "harmonization": {
+  "H1": "IFRS rental fleet purchases and sales in operating cash flow (IAS 7.14 / IAS 16.68A) are moved to investing: CFO_h = CFO - purchases - sale proceeds; FCF unchanged (identity).",
+  "H2": "US GAAP operating leases (ASC 842, FY >= 2019): debt += OperatingLeaseLiability; EBITDA += operating lease cost; EBIT and interest += liability x weighted average discount rate.",
+  "H3": "Coverage uses interest incurred (expensed + capitalized): SEC InterestCostsIncurred or expense + InterestCostsCapitalized; CVM cash interest paid (includes capitalized) when presented."
+ },
+ "sector_assignment": {
+  "rental": {
+   "sic": [
+    7359,
+    7377,
+    7510,
+    7513,
+    7514,
+    7515
+   ],
+   "cvm": "fleet purchase line inside operating cash flow (H1) and PP&E >= 30% of total assets (median of the last 3 fiscal years)",
+   "share_min": 0.3
+  },
+  "homebuilder": {
+   "sic": [
+    1531,
+    6552
+   ],
+   "cvm": "CVM sector 'Construção Civil' (incl. holdings of the sector) and real-estate inventory >= 30% of total assets (median of the last 3 fiscal years)",
+   "share_min": 0.3
+  },
+  "sensitivity_shares": [
+   0.2,
+   0.4
+  ],
+  "source": "Mechanical, no ticker rules. Rental: agency practice for equipment/vehicle rental (debt/EBITDA; FCF including equipment sale proceeds). Homebuilders: agency practice (leverage on book capital, interest incurred incl. capitalized, inventory turnover). Thresholds declared before any sector calculation."
+ },
+ "liquidity_trap": {
+  "cap": 2,
+  "applies_to": "companies with any cash-flow adjustment (H1 fleet lines, rental or homebuilder model)",
+  "rule": "effective FCF (TTM, else last FY) < 0 and cash + short-term investments < short-term debt + |effective FCF|"
+ },
+ "capital_consistency": {
+  "rule": "capital indicator, measured entity and requirement must be the same entity and date; subsidiary or partial-group data is context only (capital = gap)",
+  "br": "rated CNPJ root is the prudential-conglomerate leader or a member of it (Res. CMN 4.280/2013 consolidates controlling holdings)",
+  "us": "undimensioned SEC fact CommonEquityTierOneCapitalRatio (the registrant, consolidated); requirement 4.5% + 2.5% conservation buffer for total assets < US$100 bn (12 CFR 217.11); larger holdings need a stated requirement, else gap"
+ },
+ "events_v11": {
+  "F1": {
+   "desc": "insolvency: RJ/RE/bankruptcy/liquidation (CVM), 8-K 1.03, BCB special regime; 8-K 2.04 = severity 2",
+   "severity": 3
+  },
+  "F2": {
+   "desc": ">= 2 losses in 3 FY",
+   "s2_loss_equity": 0.1,
+   "s3_loss_equity": 0.3
+  },
+  "F3": {
+   "desc": "ND/EBITDA above the model's T1 threshold, EBITDA <= 0 with ND > 0, or coverage below the model's T1 threshold; banks: equity/assets < 3%",
+   "s2": "persisting >= 2 FY or coverage < 1x",
+   "s3": "with F1 or equity <= 0"
+  },
+  "F4": {
+   "desc": "median ROIC/ROE t+1..t+3 < 0.6 x prior median and drop >= 5pp, or real revenue -25% from peak",
+   "s2_drop": 0.5,
+   "s3": "future ROIC < 0"
+  },
+  "F5": {
+   "desc": "dividend cut to zero, issuance > 20% of equity (10% of assets if equity <= 0) excluding employee plans, leverage increase",
+   "classes": [
+    "stress-associated (counted as F2/F3)",
+    "explained (acquisition >= 50% of new funding, buyback, BR mandatory-dividend with no profit)",
+    "unexplained"
+   ]
+  },
+  "primary": "relevant adverse event = any F1, or F2/F3/F4 with severity >= 2 (chosen after v1.0 results: validated only out of sample)",
+  "original": "E_v1.0 (A11.6b) recomputed identically"
+ },
+ "regulatory_v111": {
+  "entity_consistency_all_indicators": "capital and E-H non-performing share enter the score only when the measured conglomerate is led by or includes the rated entity (match leader/member); otherwise context",
+  "foreign_holdings": "no Brazilian CNPJ: name search only (unambiguous match), always partial; v1.1 used the placeholder root 00000000 = Banco do Brasil",
+  "npl_max_age_months": 15,
+  "npl_max_age_source": "staleness threshold of the v1.0 plan section 13 (data older than 15 months is stale)",
+  "res_4966_measures": "IF.data report 16 (problem assets, delinquency) shown as context only: not equivalent to the Res. 2.682 E-H share, no overlap quarter to bridge them"
+ },
+ "confidence_v111": {
+  "indeterminate": "Low",
+  "data_limited": "Medium at most",
+  "critical_missing": "Medium at most when: a gate is presumed from a missing input, a core indicator is only bounded, D1/D3 has a gap, the TTM is required but incomplete, or a regulatory indicator is not scored"
+ },
+ "sec_v111": {
+  "fsds_supplement": "periodic filings missing from SEC company facts are taken from the Financial Statement Data Sets (num.txt, primary filer, non-dimensional values; dates snapped to the company's exact period ends)",
+  "class_a_order": "class-A equivalents in declared order (deterministic); goods-only concepts equivalent to the total only when the services counterpart is not reported",
+  "op_lease": "operating lease liability missing with operating lease cost reported (ASC 842 element, same year) = gap, with provable bounds: reported parts (lower), undiscounted maturity total (upper)",
+  "relative_indicators": "net issuance takes the worse of both invested-capital bound directions; the ROIC relative drawdown is a gap when any year's invested capital is an interval",
+  "summed_components": "optional fields summed from components (capex, SBC, issuance, buybacks, dividends): a component absent in a year while present in both adjacent years (or, for capex and SBC, absent in the latest year after being present; for the TTM, present in the latest FY) makes the field a gap",
+  "proven_alternatives": "an alternative tag splices a missing year only if it equals the frozen tag within 0.5% in the common period(s) nearest in time to that year (v1.1: any matching period anywhere sufficed)"
+ },
+ "validation_v111": {
+  "seal_from_D": 2016,
+  "calibration": {
+   "events_D": [
+    2012,
+    2015
+   ],
+   "roic5_D": [
+    2012,
+    2013
+   ]
+  },
+  "replication": {
+   "events_D": [
+    2019,
+    2022
+   ],
+   "roic5_D": [
+    2019,
+    2020
+   ],
+   "label": "not out-of-sample"
+  },
+  "us_banks": {
+   "events_D": [
+    2015,
+    2022
+   ],
+   "label": "group never evaluated"
+  },
+  "prospective": {
+   "horizons_months": [
+    12,
+    24,
+    36
+   ],
+   "primary_months": 36
+  },
+  "criteria": {
+   "C1_adverse_monotone": "relevant adverse event rate strictly decreasing from 1 to 5 stars (L5, PIT)",
+   "C2_eventv10_monotone": "E_v1.0 rate strictly decreasing from 1 to 5 stars (L5, PIT)",
+   "C3_5star_adverse": "upper bound of the 95% Wilson CI of the 5-star relevant adverse rate < 0.136 (v1.1 plan 11: 'limite superior do IC abaixo da meta'; target unchanged from the v1.1 freeze, derived from calibration)",
+   "C3_value": 0.136,
+   "C4_spearman": "Spearman(S_inf, future 5y ROIC) >= 0.609 (calibration rho 0.6591683980689582 - 0.05) (target unchanged from the v1.1 freeze)",
+   "C4_value": 0.609,
+   "C5_stability": "share of year-on-year changes within +/-1 star >= 75%",
+   "C6_parity_country": "US coefficient (cluster-robust logistic with model, sector, size and year controls, adverse outcome) equivalent: 90% CI of the odds ratio inside [0.67, 1.5]",
+   "C7_parity_models": "model coefficients (utility, bank, insurer) equivalent under the same margin",
+   "C8_indeterminate": "diagnostic: adverse rate of indeterminate ratings lies between the conservative and maximum stars' rates",
+   "labels": {
+    "replication_2019_2022": "not out-of-sample",
+    "us_banks": "group never evaluated",
+    "prospective": "only fully independent evaluation"
+   },
+   "C3_statistic": "wilson_hi",
+   "C3_v11_as_frozen": "point estimate <= 0.136 (deviation from the plan, reported alongside)"
+  }
+ },
+ "intervals_v111": {
+  "nopat": "operating lease interest of a missing liability in [0, operating lease cost]: S_inf takes 0 (ROIC worst), S_sup the cost (best)",
+  "fcf_nopat_10y": "NOPAT in the denominator: evaluated at both ends of its interval (worst in S_inf, best in S_sup)",
+  "net_issuance": "worse of the two invested-capital bound directions",
+  "roic_rel_drawdown": "gap when any year's invested capital is an interval",
+  "deterioration_T8": "evaluated at the gate's own worst case (recent ROIC at lower bound, prior at upper; leverage now at upper, before at lower) and best case",
+  "debt_bound": "a missing debt total is bounded by total liabilities minus known leases and long-term provisions (v1.1 added known leases on top of a bound that already covered them)",
+  "blend_outlier": "with interval ROIC years, the gains-only outlier test of T (median/MAD based) is bounded over both outlier states (min in S_inf, max in S_sup)",
+  "provisions_bound": "missing long-term provisions take the residual liabilities left after the lease value actually used (the lease may now be capped by a provable bound)"
+ },
+ "evidence_v111": {
+  "upstream_gaps": "a year already known to be a gap (e.g. a missing component) stays a gap and counts as evidence of presence for its neighbours (v1.1: two adjacent holes made each other 'not sandwiched' and both became zero)",
+  "within_year_first": "within-year evidence (e.g. operating lease cost without the liability) is marked before neighbour presence is computed",
+  "trailing_run": "for recurrent stock-like components (SBC, capex, D&A, leases, long-term provisions, operating lease liability) the whole trailing run of absence after the last presence is a gap (plan A5.6: present in the window -> absence is a gap); v1.1 looked one year back only",
+  "ttm": "a component that is a gap in the latest fiscal year is a gap in the TTM, never 'had none'"
+ },
+ "coverage_v112": {
+  "status": "draft (not frozen, not validated by a new backtest)",
+  "data_sources": [
+   "SEC full XBRL instance of the filer's own 10-K/10-Q (EDGAR Archives): bank-holding CET1 ratio and the CET1 requirement stated by the same entity in the same filing (same entity, regime and date, plan v1.1 section 3.1)",
+   "SEC Financial Statement Data Sets (sub/pre/num, all rows): full face-statement presentation per filing, extension elements on the face mapped by statement and label (closed list: share-based compensation on the cash-flow statement; interest expense; interest expense and other financial charges as an upper bound only)",
+   "SEC filer SIC at filing time (FS Data Sets sub.txt): filings made as a blank-check shell (SIC 6770) are excluded after a reverse recapitalization"
+  ],
+  "rules": [
+   "optional cash-flow fields (capex components, SBC, issuance, buybacks, dividends) with no line on the face of the year's own annual filing are zero (plan A5.6 G3: integrity of the presented statement); a presented line without a value stays a gap",
+   "SBC: AllocatedShareBasedCompensationExpense when it is the cash-flow line, or when the cash-flow face shows no SBC line",
+   "long-term provisions include AccruedCappingClosurePostClosureAndEnvironmentalCostsNoncurrent (landfill closure and remediation; same nature as asset retirement obligations)",
+   "a fiscal year first published as a comparative counts when its year-end balance sheet (total assets and equity) is reported (IPO and spin-off histories)",
+   "relative ROIC drawdown with interval invested capital: provable bounds (worst (med_hi - min_lo)/max(med_lo, floor); best max(0, med_lo - min_hi)/max(med_hi, floor)) instead of a gap",
+   "GP/A with older years missing (fewer than half, latest year known): interval blend (missing years at minus/plus infinity) instead of a gap",
+   "T4b runway: unbounded when the latest year/TTM free cash flow is non-negative (v1.0 A6 defines runway only for negative FCF); v1.1.1 treated it as unknown"
+  ],
+  "unchanged": "weights, anchors, cut-offs, gates, requirements, star thresholds, validation criteria and targets",
+  "data_rules_round2": {
+   "bank_capital_dates": "US bank holding capital from the most recent 10-Q/10-K in the filing index (not only filings already in the FS Data Sets): XBRL holding context first; else the filing capital table (closed layout: CET1 row with the requirement, filer row with the ratio), used only after the table reproduced the XBRL-tagged value of an earlier filing of the same company. Every bank records entity, data-base, regime and approach.",
+   "dmpl_sbc": "CVM direct-method cash flow statements: equity-settled share-based payments from the DMPL fixed account 5.04.03 of the same filing, only when the DMPL reconciles (5.03+5.04+5.05+5.06=5.07).",
+   "finance_lease_total": "SEC finance lease liability: the taxonomy total FinanceLeaseLiability is the same concept as its current + noncurrent parts; identity face lease liabilities - operating lease liability (same filing and date) when no finance tag exists; operating = face total - finance total.",
+   "annual_from_instance": "Annual filings listed in the filing index but absent from SEC company facts (observed for TM, TSM, NU 20-F) are read from their own XBRL instance (non-dimensional standard-taxonomy facts).",
+   "ifrs9_wording": "CVM bank IFRS 9 credit-loss line wording added: Provisao ao valor recuperavel de ativos financeiros."
+  }
+ },
+ "v1_2": {
+  "approval": "User approval of proposals P1-P8 with conditions, 2026-12-26 (conversation record). v1.1.2 kept as the frozen data baseline.",
+  "P1_interest_proxy": {
+   "rule": "Only when the interest expense is structurally undisclosed for a fiscal year: the year's own annual XBRL instance contains no interest-expense fact (a value removed or not mapped elsewhere stays a gap, G2). Then (a) cash interest paid in the same fiscal year (SEC InterestPaidNet/InterestPaid); else, only when the instance carries no interest-paid fact either, (b) contractual interest on debt payable within 12 months after the fiscal year end, read from the same 10-K (MD&A material cash requirements, closed sentence pattern). The proxy is used as the value in both the worst and best case, marked interest_proxy_paid / interest_proxy_contractual, and listed with its source, period and nature.",
+   "limitations": [
+    "cash interest paid excludes accrued but unpaid interest and capitalized interest timing",
+    "contractual interest is forward-looking and covers only the debt named in the sentence (e.g. term notes, not commercial paper); for AAPL FY2023 the reported expense was US$3.9 bn vs US$2.9 bn contractual within 12 months"
+   ],
+   "never": "a statistical estimate (rate x debt) is never used"
+  },
+  "P2_npl_4966": {
+   "rule": "BR banks: when the E-H share (Res. CMN 2.682, IF.data report 8) is discontinued (older than 15 months: series ended 2024-12) and the same prudential conglomerate reports the Res. CMN 4.966 problem-asset share (IF.data report 16), the D2 credit-quality indicator is the problem-asset share with its own anchors; the E-H indicator is then inapplicable (regime ended). Never both.",
+   "indicator": "problem_assets = Ativos problematicos / (Total Geral - Total Exterior), IF.data report 16, prudential conglomerate led by the rated entity",
+   "anchors_method": "Credit-weighted equipercentile linking of the frozen E-H anchors (2/4/7/12%) between the last E-H data-base (2024-12, all IF.data type-2 institutions, 1,114 with a domestic portfolio) and the first Res. 4.966 data-base (2025-03, all IF.data type-1 institutions, 1,087): x_PA = Q_PA(F_EH(x_EH)). System shares: E-H 5.52%, problem assets 6.63%. Computed on the whole system before any v1.2 bank score; no bank-specific input.",
+   "anchors": [
+    [
+     0.027,
+     100
+    ],
+    [
+     0.05,
+     75
+    ],
+    [
+     0.083,
+     40
+    ],
+    [
+     0.127,
+     0
+    ]
+   ]
+  },
+  "P3_ttm_carry_forward": {
+   "rule": "TTM balance-sheet components that the quarterly filing does not disclose (finance and operating lease liabilities, long-term provisions) take the latest annual balance; the TTM opening balance takes the previous annual close. Allowed only when the annual balance date is at most 12 months before the date it stands for; flagged ttm_carry_forward_<field>.",
+   "fields": [
+    "lease_liab",
+    "op_lease_liab",
+    "lt_provisions"
+   ],
+   "max_staleness_months": 12
+  },
+  "P4_financial_holding": {
+   "rule": "Bank-model holding (variant holding_nocap) when no regulatory capital is reported for the rated holding itself (consolidated): the capital buffer indicator is not used (no subsidiary substitute) and D3 is the consolidated equity/assets ratio; core indicators ROE and equity/assets; every indicator from the holding's own consolidated statements. Subsidiary regulatory data stays context only.",
+   "assignment": "mechanical: bank model and capital consistency status partial or absent"
+  },
+  "P5_broker": {
+   "rule": "Securities broker-dealers (SIC 6211) whose latest annual face income statement presents no operating income and whose operating income is not derivable for the latest fiscal year (the general model cannot be computed) are rated with the bank model variant broker: ROE, cost/income, equity/assets, regulatory net capital coverage, stability. Credit-provision indicators are not applicable.",
+   "net_capital_coverage": "aggregate regulatory capital / aggregate minimum requirement of the regulated operating subsidiaries as stated in the 10-K/10-Q (broker-dealer capital rules apply at entity level; no holding-level requirement exists); labelled as such",
+   "anchors_basis": "1.0x = minimum (SEC Rule 15c3-1); 1.2x = early-warning notice (SEC Rule 17a-11); 1.5x = business restriction level (FINRA Rule 4120); 2x and 3x = comfortable and ample buffers",
+   "gates": "coverage < 1.0x -> 1 star; < 1.2x -> 2 stars; < 1.5x -> 3 stars"
+  },
+  "P6_ipo": {
+   "rule": "A company with two complete audited fiscal years plus a TTM (quarterly filing after the latest fiscal year) is rated with a 3-star cap (limiter type history, flagged ipo_two_years); the prospectus (S-1/F-1/424B) audited statements count when they are XBRL-tagged. With fewer than two years, or without the TTM, N/A as before.",
+   "cap": 3,
+   "min_years": 2
+  },
+  "P7_operating_earnings": {
+   "rule": "Companies whose net income is dominated by fair-value changes of investment assets are rated on recurring operating results: investment and derivative gains/losses (and digital-asset fair-value changes or impairments) are removed from pre-tax income and from operating income, and their tax effect at the statutory rate is removed from net income. Balance sheets are unchanged. Assignment declared: BRK-B (ASU 2016-01 equity mark-to-market), MSTR (ASU 2023-08 bitcoin fair value).",
+   "statutory_tax": 0.21,
+   "assignments": {
+    "BRK-B": {
+     "model": "general",
+     "no_cogs": true,
+     "basis": "conglomerate whose net earnings include equity mark-to-market (ASU 2016-01); total revenues mix premiums, investment income and sales, so GP/A is not defined"
+    },
+    "MSTR": {
+     "model": "general",
+     "basis": "bitcoin treasury company; operating results include bitcoin fair-value changes (ASU 2023-08) and earlier impairments"
+    }
+   },
+   "fair_value_lines": "face income-statement lines with a closed label list: investment (and derivative) gains/losses; unrealized/realized gains or losses on digital assets; digital asset impairment losses",
+   "ttm": "annual only: quarterly fair-value lines are not mapped, so the TTM is not used for these companies (T = latest fiscal year)"
+  },
+  "P8_gpa_inapplicable": {
+   "rule": "GP/A is inapplicable (weight to ROIC, frozen v1.0 mechanism) when the latest annual face income statement (FS Data Sets presentation) presents no cost-of-revenue or gross-profit line, neither a standard tag nor a line labelled cost of revenue/sales/goods/services/products or gross profit/margin; in addition to the frozen no_cogs list."
+  },
+  "unchanged": "weights, anchors, cut-offs, gates and requirements of every existing indicator and model; star thresholds; v1.1.2 data collection"
+ }
+}

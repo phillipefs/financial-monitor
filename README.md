@@ -22,7 +22,11 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 |-- .agents/skills/                   # Fonte unica das skills compartilhadas
 |-- .codex/skills/                    # Copia sincronizada para Codex
 |-- .claude/skills/                   # Copia sincronizada para Claude Code
-|-- .github/workflows/update-dashboard.yml
+|-- .github/workflows/_dashboard-pipeline.yml               # Pipeline compartilhado (reutilizavel)
+|-- .github/workflows/update-dashboard.yml                   # Agenda diaria: fundamentos estaticos
+|-- .github/workflows/update-dashboard-with-fundamentals.yml # Sob demanda: atualiza tambem os fundamentos
+|-- fundamentals/                     # Classificacao Fundamentals (metodologia v1.2 congelada)
+|-- fundamentals.json                 # Ultimo snapshot valido de Fundamentals (lido pelo gerador)
 |-- scripts/sync-skills.ps1           # Sincroniza skills entre ferramentas
 |-- AGENTS.md                         # Instrucoes do projeto para Codex
 |-- CLAUDE.md                         # Instrucoes do projeto para Claude Code
@@ -78,7 +82,7 @@ python onchain.py
 
 ## GitHub Pages
 
-O workflow em `.github/workflows/update-dashboard.yml` executa:
+Os passos do dashboard ficam uma unica vez em `.github/workflows/_dashboard-pipeline.yml` (workflow reutilizavel). `.github/workflows/update-dashboard.yml` chama esse pipeline na agenda, em push e manualmente, sempre com os fundamentos estaticos (le o `fundamentals.json` versionado). O pipeline executa:
 
 1. checkout do repositorio;
 2. instalacao do Python e dependencias;
@@ -108,6 +112,16 @@ Para ativar a publicacao:
 4. Rode o workflow manualmente em `Actions > Update dashboard > Run workflow`.
 
 Depois do primeiro deploy, o site ficara disponivel na URL do GitHub Pages do repositorio.
+
+## Fundamentals
+
+A coluna `Fundamentals` (grupo Strategy, antes de Priority) mostra a qualidade financeira de 1 a 5 estrelas, calculada so com demonstracoes e dados regulatorios oficiais (CVM, SEC EDGAR, BCB IF.data), sem preco, valuation ou analise tecnica. A metodologia e a v1.2, congelada (tag local `fundamentals-v1.2`); o pipeline confere os hashes de `fundamentals/freeze/runtime_v1.2.json` antes de qualquer atualizacao.
+
+- `update-dashboard-with-fundamentals.yml` roda so por `workflow_dispatch` (uso mensal): atualiza as fontes de forma incremental, recalcula as notas, valida e so entao grava `fundamentals.json` (commit `[skip ci]`), e em seguida chama o mesmo pipeline do dashboard. Se a atualizacao falhar ou nao passar na validacao, nada e gravado e o dashboard sai com o ultimo arquivo valido.
+- Coleta enxuta: da SEC baixa so os documentos das empresas monitoradas (APIs por empresa) e guarda os trimestres dos Financial Statement Data Sets ja filtrados para elas; da CVM, so os arquivos anuais alterados (Last-Modified). O workflow guarda essas fontes como artefato `fundamentals-sources` (90 dias), entao uma atualizacao de rotina baixa so trimestres novos e arquivos alterados. Sem artefato (primeira execucao ou mais de 90 dias), reconstroi o acervo filtrado a partir dos arquivos publicos completos (~10 min).
+- A tabela de inflacao (`fundamentals/cpi_monthly.json`) vem das agencias que publicam as series (BLS, Eurostat, BCB, DGBAS, Banco Mundial; `fundamentals/cpi_official.py`); se uma fonte falhar, a tabela atual e mantida.
+- Requer o secret `FM_SEC_USER_AGENT` (`<aplicacao> <e-mail de contato>`, exigencia de acesso justo da SEC; enviado so a sec.gov).
+- Localmente: `python -m fundamentals.pipeline refresh` (use `--offline` para nao baixar e `--dry-run` para nao gravar).
 
 ## Configuracao de Cache
 
