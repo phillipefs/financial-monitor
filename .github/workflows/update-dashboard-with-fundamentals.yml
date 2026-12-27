@@ -94,7 +94,8 @@ jobs:
           exit 0
 
       - name: Save source store
-        if: ${{ always() }}
+        # Not on cancellation: a cancelled refresh may stop in the middle of the source update.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: fundamentals-sources
