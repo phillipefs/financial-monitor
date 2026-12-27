@@ -1,0 +1,763 @@
+{
+  "version": 1,
+  "manifest_sha256": "9c35531bdf48fd8c9b99d753438294cd6362cad1a97f5f4805c75e3932d9de3b",
+  "discovery_sources": [
+    "bovdb"
+  ],
+  "assets": {
+    "ABEV3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRABEVACNOR1",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "LREN3.SA": {
+      "method": "calibrated",
+      "anchor": "2005-06-27",
+      "start": "2005-06-27",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRLRENACNOR1",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "GRND3.SA": {
+      "method": "calibrated",
+      "anchor": "2004-10-25",
+      "start": "2004-10-25",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRGRNDACNOR3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "MDIA3.SA": {
+      "method": "calibrated",
+      "anchor": "2006-10-16",
+      "start": "2006-10-16",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRMDIAACNOR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ALUP11.SA": {
+      "method": "calibrated",
+      "anchor": "2013-04-22",
+      "start": "2013-04-22",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRALUPCDAM15",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CMIG4.SA": {
+      "method": "calibrated",
+      "anchor": "2006-05-08",
+      "start": "2006-05-08",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCMIGACNPR3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CPFE3.SA": {
+      "method": "calibrated",
+      "anchor": "2006-01-02",
+      "start": "2006-01-02",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCPFEACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "EGIE3.SA": {
+      "method": "calibrated",
+      "anchor": "2002-02-25",
+      "start": "2002-02-25",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BREGIEACNOR9",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "TAEE11.SA": {
+      "method": "calibrated",
+      "anchor": "2007-11-12",
+      "start": "2007-11-12",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRTAEECDAM10",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CPLE3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCPLEACNOR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "EQTL3.SA": {
+      "method": "calibrated",
+      "anchor": "2008-04-07",
+      "start": "2008-04-07",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BREQTLACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ENGI11.SA": {
+      "method": "calibrated",
+      "anchor": "2009-11-02",
+      "start": "2009-11-02",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRENGICDAM16",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ENGI4.SA": {
+      "method": "calibrated",
+      "anchor": "2007-12-31",
+      "start": "2007-12-31",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRENGIACNPR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CLSC4.SA": {
+      "method": "calibrated",
+      "anchor": "2012-01-16",
+      "start": "2012-01-16",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCLSCACNPR3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CEBR3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCEBRACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "EKTR4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BREKTRACNPR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "GEPA4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRGEPAACNPR9",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CGAS5.SA": {
+      "method": "calibrated",
+      "anchor": "2001-06-04",
+      "start": "2001-06-04",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCGASACNPA3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BBAS3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBBASACNOR3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BPAC11.SA": {
+      "method": "calibrated",
+      "anchor": "2017-02-20",
+      "start": "2017-02-20",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBPACUNT006",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BRSR6.SA": {
+      "method": "calibrated",
+      "anchor": "2007-12-31",
+      "start": "2007-12-31",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBRSRACNPB4",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ITUB4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-12-18",
+      "start": "2000-12-18",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRITUBACNPR1",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SANB11.SA": {
+      "method": "calibrated",
+      "anchor": "2009-10-05",
+      "start": "2009-10-05",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSANBCDAM13",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ITSA4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRITSAACNPR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BMEB4.SA": {
+      "method": "calibrated",
+      "anchor": "2008-01-21",
+      "start": "2008-01-21",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBMEBACNPR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BEES3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBEESACNOR9",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BGIP4.SA": {
+      "method": "calibrated",
+      "anchor": "2007-12-31",
+      "start": "2007-12-31",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBGIPACNPR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BAZA3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBAZAACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BMGB4.SA": {
+      "method": "calibrated",
+      "anchor": "2019-11-25",
+      "start": "2019-11-25",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBMGBACNPR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ABCB4.SA": {
+      "method": "calibrated",
+      "anchor": "2007-09-24",
+      "start": "2007-09-24",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRABCBACNPR4",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "VALE3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRVALEACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "PETR4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRPETRACNPR6",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "PRIO3.SA": {
+      "method": "calibrated",
+      "anchor": "2010-10-25",
+      "start": "2010-10-25",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRPRIOACNOR1",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "RANI3.SA": {
+      "method": "calibrated",
+      "anchor": "2005-05-30",
+      "start": "2005-05-30",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRRANIACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "UNIP6.SA": {
+      "method": "calibrated",
+      "anchor": "2000-05-08",
+      "start": "2000-05-08",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRUNIPACNPB8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "FESA4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRFESAACNPR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BRAP4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBRAPACNPR2",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "PSSA3.SA": {
+      "method": "calibrated",
+      "anchor": "2004-11-22",
+      "start": "2004-11-22",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRPSSAACNOR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "BBSE3.SA": {
+      "method": "calibrated",
+      "anchor": "2013-04-29",
+      "start": "2013-04-29",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRBBSEACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CSMG3.SA": {
+      "method": "calibrated",
+      "anchor": "2006-02-06",
+      "start": "2006-02-06",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCSMGACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SAPR11.SA": {
+      "method": "calibrated",
+      "anchor": "2017-12-25",
+      "start": "2017-12-25",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSAPRCDAM13",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SAPR4.SA": {
+      "method": "calibrated",
+      "anchor": "2007-12-31",
+      "start": "2007-12-31",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSAPRACNPR6",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SBSP3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSBSPACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "VIVT3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRVIVTACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "TIMS3.SA": {
+      "method": "calibrated",
+      "anchor": "2005-07-04",
+      "start": "2005-07-04",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRTIMSACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "RADL3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-05-29",
+      "start": "2000-05-29",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRRADLACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "WEGE3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRWEGEACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "POMO4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRPOMOACNPR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SHUL4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSHULACNPR4",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "RAPT4.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRRAPTACNPR4",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "TGMA3.SA": {
+      "method": "calibrated",
+      "anchor": "2007-07-02",
+      "start": "2007-07-02",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRTGMAACNOR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "ROMI3.SA": {
+      "method": "calibrated",
+      "anchor": "2000-01-03",
+      "start": "2000-01-03",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRROMIACNOR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "TOTS3.SA": {
+      "method": "calibrated",
+      "anchor": "2006-03-06",
+      "start": "2006-03-06",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRTOTSACNOR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "RENT3.SA": {
+      "method": "calibrated",
+      "anchor": "2005-05-23",
+      "start": "2005-05-23",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRRENTACNOR4",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "KLBN4.SA": {
+      "method": "calibrated",
+      "anchor": "2007-12-31",
+      "start": "2007-12-31",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRKLBNACNPR9",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "GGBR4.SA": {
+      "method": "calibrated",
+      "anchor": "2003-04-28",
+      "start": "2003-04-28",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRGGBRACNPR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "MULT3.SA": {
+      "method": "calibrated",
+      "anchor": "2007-07-23",
+      "start": "2007-07-23",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRMULTACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "CURY3.SA": {
+      "method": "calibrated",
+      "anchor": "2020-09-21",
+      "start": "2020-09-21",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRCURYACNOR3",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "DIRR3.SA": {
+      "method": "calibrated",
+      "anchor": "2009-11-16",
+      "start": "2009-11-16",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRDIRRACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "EZTC3.SA": {
+      "method": "calibrated",
+      "anchor": "2007-06-18",
+      "start": "2007-06-18",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BREZTCACNOR0",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "AGRO3.SA": {
+      "method": "calibrated",
+      "anchor": "2006-05-01",
+      "start": "2006-05-01",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRAGROACNOR7",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "SLCE3.SA": {
+      "method": "calibrated",
+      "anchor": "2007-06-11",
+      "start": "2007-06-11",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRSLCEACNOR2",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "FLRY3.SA": {
+      "method": "calibrated",
+      "anchor": "2009-12-14",
+      "start": "2009-12-14",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRFLRYACNOR5",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    },
+    "RDOR3.SA": {
+      "method": "calibrated",
+      "anchor": "2020-12-14",
+      "start": "2020-12-14",
+      "end": "2024-06-28",
+      "sources": [
+        "bovdb"
+      ],
+      "isin": "BRRDORACNOR8",
+      "review": "Compared with the existing anchor and historical risk metrics on 2026-12-27."
+    }
+  },
+  "yahoo_daily": {
+    "AXIA3.SA": "2000-01-03",
+    "ISAE4.SA": "2006-05-08",
+    "ISAE3.SA": "2000-01-03",
+    "BRBI11.SA": "2021-07-12",
+    "VBBR3.SA": "2018-03-12",
+    "CXSE3.SA": "2021-04-26",
+    "EMBJ3.SA": "2000-01-03",
+    "MOTV3.SA": "2002-01-28",
+    "SOJA3.SA": "2021-04-26",
+    "IGTI11.SA": "2021-11-22",
+    "BTLG11.SA": "2014-08-04",
+    "KNRI11.SA": "2014-08-04",
+    "HGLG11.SA": "2011-02-28",
+    "SAUD3.SA": "2006-11-27"
+  },
+  "pending": {
+    "VULC3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "CGRA4.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "RIAA3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "JBSS32.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "AXIA3.SA": "The quote archive has no unambiguous instrument match.",
+    "ISAE4.SA": "The quote archive has no unambiguous instrument match.",
+    "ISAE3.SA": "The quote archive has no unambiguous instrument match.",
+    "EQPA3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "CEEB3.SA": "An observation changed the starting or final week of the comparison.",
+    "BRBI11.SA": "The quote archive has no unambiguous instrument match.",
+    "BBDC4.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "UGPA3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "VBBR3.SA": "Archive scale verified for 0 of 281 eligible sessions.",
+    "SUZB3.SA": "An observation changed the starting or final week of the comparison.",
+    "CXSE3.SA": "Archive scale verified for 0 of 794 eligible sessions.",
+    "LEVE3.SA": "An observation changed the starting or final week of the comparison.",
+    "FRAS3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "KEPL3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "EMBJ3.SA": "The quote archive has no unambiguous instrument match.",
+    "MOTV3.SA": "The quote archive has no unambiguous instrument match.",
+    "B3SA3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "SOJA3.SA": "Archive scale verified for 0 of 335 eligible sessions.",
+    "KLBN11.SA": "An observation changed the starting or final week of the comparison.",
+    "GOAU3.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "IGTI11.SA": "The quote archive has no unambiguous instrument match.",
+    "CYRE3.SA": "An observation changed the starting or final week of the comparison.",
+    "BTLG11.SA": "The quote archive has no unambiguous instrument match.",
+    "KNRI11.SA": "The quote archive has no unambiguous instrument match.",
+    "HGLG11.SA": "The quote archive has no unambiguous instrument match.",
+    "XPML11.SA": "The existing price or adjustment correction needs an instrument-specific review.",
+    "SAUD3.SA": "The quote archive has no unambiguous instrument match."
+  },
+  "publication_evidence": "BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG. The authors license this dataset under CC BY-NC 4.0. The owner confirmed personal and noncommercial use. License: https://github.com/Ginfofinance/BovDBrepository/blob/main/LICENSE.md"
+}

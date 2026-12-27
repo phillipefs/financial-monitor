@@ -58,6 +58,17 @@ jobs:
           done
           exit 1
 
+      - name: Build reviewed Brazilian price history
+        if: ${{ hashFiles('br_history/approved.json', 'database/manifest.json') != '' }}
+        run: |
+          test -f br_history/approved.json
+          python -m br_history.archive build database/manifest.json "${RUNNER_TEMP}/br-quotes.sqlite" --public
+          {
+            echo "FM_BR_HISTORY_DB=${RUNNER_TEMP}/br-quotes.sqlite"
+            echo "FM_BR_HISTORY_REGISTRY=br_history/approved.json"
+            echo "FM_BR_HISTORY_PUBLIC=1"
+          } >> "$GITHUB_ENV"
+
       # snapshot_history.json and signal_history.json are versioned in the repo
       # (durable across cache eviction). The checkout above restores them; the
       # "Persist histories" step below commits the updated files after generation.

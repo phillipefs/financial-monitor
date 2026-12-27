@@ -34,8 +34,9 @@ from finance_stocks import (
     cmc_global_history, cmc_global_source,
 )
 from onchain import coinmetrics_weekly_price_series
+from br_history.history import HistoricalPrices, yahoo_daily
 
-OUTPUT_FILE = Path(__file__).parent / "dashboard.html"
+OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
 SAO_PAULO_TZ = "America/Sao_Paulo"
 
@@ -8288,6 +8289,12 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
     out = []
     if data_issue:
         out.append({"code": "SCALE_BREAK", "level": "critical", "text": str(data_issue)})
+    if notes.get("historical_sources"):
+        out.append({"code": "ARCHIVE_PROVENANCE", "level": "info", "text": notes["historical_sources"]})
+    if notes.get("historical_seam"):
+        out.append({"code": "ARCHIVE_SEAM_REVIEW", "level": "warn", "text": notes["historical_seam"]})
+    if notes.get("historical_pending"):
+        out.append({"code": "ARCHIVE_PENDING", "level": "warn", "text": notes["historical_pending"]})
     for code, field, message in (
         ("INVALID_CLOSE", "invalid_close", "invalid closing price(s) excluded"),
         ("DUPLICATE_WEEK", "duplicate_weeks", "week(s) had duplicate bars"),
@@ -8348,8 +8355,11 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
         out.append({"code": "WEEKS_FILLED", "level": "info",
                     "text": f"{notes['filled']} missing week(s) carry the previous close."})
     if notes.get("daily_rebuilt"):
+        explanation = ("Weekly bars and execution prices were rebuilt from the same daily history."
+                       if notes.get("historical_sources") or notes.get("historical_pending") else
+                       "Yahoo's weekly bars start on another weekday; rebuilt from daily bars into Monday weeks.")
         out.append({"code": "WEEKS_REBUILT", "level": "info",
-                    "text": "Yahoo's weekly bars start on another weekday; rebuilt from daily bars into Monday weeks."})
+                    "text": explanation})
     elif notes.get("relabelled"):
         out.append({"code": "WEEKS_RELABELLED", "level": "info",
                     "text": f"{notes['relabelled']} weekly bar(s) were labelled on another weekday and moved to Monday."})
@@ -8516,7 +8526,8 @@ def _load_dd_anchors() -> tuple[dict[str, str], set[str], dict[str, dict]]:
 
 
 def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, *,
-                        missing: Optional[dict] = None, today: Optional[date] = None) -> Dict[str, dict]:
+                        missing: Optional[dict] = None, today: Optional[date] = None,
+                        historical: Optional[HistoricalPrices] = None) -> Dict[str, dict]:
     """Download the inputs for the single anchored history used by the dashboard.
 
     Returns a dict keyed by the normalized ticker (matching ``df['Ticker']``).
@@ -8563,7 +8574,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     cmc = {str(a["ticker"]): str(a["cmc_global"]) for a in assets if a.get("cmc_global")}
     # Known data problems (investigated by hand) are flagged in the Drawdown Map and Data Quality.
     issues = {str(a["ticker"]): str(a["data_issue"]) for a in assets if a.get("data_issue")}
-    batch = _download_batch([s[2] for s in specs if s[2] not in rebuilt and s[2] not in cmc],
+    archive_symbols = {sym for sym, rule in historical.rules.items()
+                       if rule.get("method") != "calibrated"} if historical else set()
+    batch = _download_batch([sym for _, setor, sym, *_ in specs
+                             if sym not in rebuilt and sym not in cmc and
+                             (setor != "Brasil" or sym not in archive_symbols)],
                             interval="1wk", period="max")
     daily_batch = _download_dd_daily([sym for _, setor, sym, *_ in specs
                                       if setor != "Cripto" and sym not in rebuilt and sym not in cmc])
@@ -8572,6 +8587,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     total = len(specs)
     fallbacks = 0
     for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap, live_price) in enumerate(specs, start=1):
+        use_archive = setor == "Brasil" and sym in archive_symbols
         try:
             fonte = "Yahoo"
             live_src = None
@@ -8584,7 +8600,85 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 notes["anchor_provisional"] = True
             daily_weeks = None
             weekly_open = True
-            if sym in cmc:
+            anchor = anchors.get(key)
+            issue = issues.get(sym)
+            calibrated = None
+            daily_fallback = None
+            if historical and setor == "Brasil" and not use_archive:
+                registered = historical.rules.get(sym)
+                if registered or key not in anchors:
+                    if sym not in rebuilt and sym not in fixed and sym not in issues:
+                        calibrated, diagnostic = historical.discover(sym, daily_batch.get(sym), anchor)
+                    else:
+                        diagnostic = "This instrument requires a reviewed corporate action or price correction."
+                else:
+                    diagnostic = historical.registry.get("pending", {}).get(
+                        sym, "This instrument's archived series has not passed the historical review.")
+                if calibrated is None:
+                    notes["historical_pending"] = diagnostic
+                    approved = historical.registry.get("yahoo_daily", {}).get(sym)
+                    if anchor is not None and approved == anchor:
+                        checked = yahoo_daily(daily_batch.get(sym))
+                        if (pd.Timestamp(anchor) in _week_labels(checked.index)
+                                and _week_labels(checked.loc[anchor:].index).nunique() >= min_points):
+                            daily_fallback = checked
+            if use_archive:
+                daily = daily_batch.get(sym)
+                if sym in rebuilt:
+                    try:
+                        daily = rebuilt_adjusted_history(sym, period="max", daily_attempts=3)["1d"]
+                    except (KeyError, RuntimeError, ValueError):
+                        daily = None
+                if daily is not None and sym in fixed:
+                    daily = fix_price_history(daily, fixed[sym])
+                combined, rule, summary, seam = historical.load(sym, daily)
+                source_names = {"bovdb": "BovDB", "cwi": "COTAHIST", "kaggle2020": "COTAHIST",
+                                "pulse_annual": "COTAHIST", "pulse_daily": "COTAHIST"}
+                archive_names = sorted({source_names.get(src, src) for src in summary["source_counts"]})
+                fonte = " + ".join(archive_names)
+                if seam["tail"]["added"] or any(gap["filled"] for gap in seam["gaps"]):
+                    fonte += " + Yahoo"
+                anchor = rule["anchor"]
+                notes = {"daily_rebuilt": True}
+                sources = ", ".join(f"{src} ({count:,})" for src, count in summary["source_counts"].items())
+                gap_sessions = sum(gap["filled"] for gap in seam["gaps"])
+                notes["historical_sources"] = (
+                    f"{rule['isin']} | {rule['start']} to {rule['end']} | {sources}. "
+                    f"Yahoo sessions filling archive gaps: {gap_sessions}. "
+                    f"Yahoo sessions after the archive: {seam['tail']['added']}."
+                )
+                if not seam["tail"]["ok"] or any(not gap["filled"] for gap in seam["gaps"]):
+                    notes["historical_seam"] = (
+                        "The archive was retained where daily Yahoo data or a matching overlap was unavailable. "
+                        f"Last observed session: {combined.index[-1].date()}."
+                    )
+                if summary["volume_disagreements"]:
+                    notes["historical_sources"] += (
+                        f" Archive quantity disagreements: {summary['volume_disagreements']}."
+                    )
+                if seam["excluded_yahoo_dates"]:
+                    dates = ", ".join(seam["excluded_yahoo_dates"])
+                    notes["historical_sources"] += f" Archived closes independently verified on {dates}."
+                if rule.get("resolved_scale_break_evidence"):
+                    issue = None
+                sub = _weekly_bars_from_daily(combined)
+                close, open_, high, low, volume = (sub[col] for col in ("Close", "Open", "High", "Low", "Volume"))
+                daily_weeks = _dd_daily_weeks(combined, {})
+                weekly_open = False
+            elif calibrated is not None or daily_fallback is not None:
+                frame = calibrated if calibrated is not None else daily_fallback
+                sub = _weekly_bars_from_daily(frame)
+                close, open_, high, low, volume = (sub[col] for col in ("Close", "Open", "High", "Low", "Volume"))
+                daily_weeks = _dd_daily_weeks(frame, {})
+                weekly_open = False
+                if calibrated is None:
+                    fonte = "Yahoo daily fallback"
+                else:
+                    fonte = ("BovDB + Yahoo" if historical.discovery_sources == ["bovdb"]
+                             else "Brazilian archive + Yahoo")
+                    notes["historical_sources"] = diagnostic
+                notes["daily_rebuilt"] = True
+            elif sym in cmc:
                 history = cmc_global_history(cmc[sym])["1wk"]
                 close = history["Close"]
                 close.attrs.update(history.attrs)
@@ -8660,7 +8754,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 low = sub.get("Low")
                 open_ = sub.get("Open")
                 volume = sub.get("Volume")
-            if sym in fixed:
+            if sym in fixed and not use_archive:
                 bars = {"Open": open_, "Close": close, "High": high, "Low": low, "Volume": volume}
                 frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym],
                                           monday_weeks=True)
@@ -8672,17 +8766,23 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             entry = _build_dd_entry(
                 close, key, name, setor, anos, min_points, fonte, buy_threshold,
                 high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
-                market24=setor == "Cripto" or sym in cmc, data_issue=issues.get(sym), notes=notes,
-                today=today, anchor=anchors.get(key), daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
+                market24=setor == "Cripto" or sym in cmc, data_issue=issue, notes=notes,
+                today=today, anchor=anchor, daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
             )
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
                 continue
             if setor == "Cripto" and fonte == "CoinMetrics" and high is not None:
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
-            if sym in rebuilt:
+            if use_archive:
+                entry["adjustment"] = "Corporate actions on ex-date"
+                if "Yahoo" in fonte:
+                    entry["adjustment"] += " + validated Yahoo overlap"
+            elif calibrated is not None:
+                entry["adjustment"] = "Archived OHLC on a verified adjusted price basis"
+            elif sym in rebuilt:
                 entry["adjustment"] = entry["adjustment"].replace("Auto-adjusted", "Rebuilt adjusted")
-            if sym in fixed:
+            if sym in fixed and not use_archive:
                 # ratio_breaks rescale the price; history_start alone only drops unreliable early bars
                 entry["adjustment"] += " + ratio fix" if fixed[sym].get("ratio_breaks") else " + start trim"
             if live_src:
@@ -8697,6 +8797,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             data[key] = entry
             print(f"  [ok] ({pos}/{total}) {sym}: {len(entry['p'])} pts ({fonte})")
         except Exception as exc:
+            if use_archive:
+                raise RuntimeError(f"Reviewed historical prices could not be built for {sym}") from exc
             print(f"  [WARN] drawdown {sym}: {exc}")
             missing[key] = ("DD_SOURCE_ERROR", "Historical prices could not be prepared from the available source.")
 
@@ -9768,7 +9870,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
             critical = [item["text"] for item in quality if item.get("level") == "critical"]
             warnings = [item["text"] for item in quality if item.get("level") == "warn"]
             visible_info = [item["text"] for item in quality if item.get("level") == "info" and
-                            item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC"}]
+                            item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC", "ARCHIVE_PROVENANCE"}]
             quality_text = " ".join(warnings + visible_info)
 
             if critical:
@@ -9886,6 +9988,13 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
             <td>{action}</td>
           </tr>''')
 
+    bovdb_credit = ""
+    if any("BovDB" in entry.get("fonte", "") for entry in dd_data.values()):
+        bovdb_credit = (
+            '<p>Archived Brazilian OHLC from <a href="https://doi.org/10.7910/DVN/TMB4IG">'
+            'BovDB V2, Souza et al. (2024)</a>, normalized and filtered for this dashboard. '
+            '<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>.</p>'
+        )
     return f'''
 <section class="data-contract-board" id="data-contract" aria-label="Data contract diagnostics">
   <div class="dq-shell">
@@ -9894,6 +10003,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
         <div class="eyebrow">Data contract · current run</div>
         <h2>Coverage, history, source, and adjustment diagnostics.</h2>
         <p>Calculated from the same inputs that generated this dashboard. Yahoo series are auto-adjusted; split events are not independently verified.</p>
+        {bovdb_credit}
       </div>
       <div class="dq-verdict {verdict_class}">
         <span>{escape(verdict_label)}</span>
@@ -10633,6 +10743,21 @@ def main():
     print("  FINANCIAL MONITOR RESEARCH — Dashboard Generator")
     print("=" * 60)
 
+    db_path = os.getenv("FM_BR_HISTORY_DB")
+    registry = os.getenv("FM_BR_HISTORY_REGISTRY")
+    if bool(db_path) != bool(registry):
+        raise ValueError("Set both FM_BR_HISTORY_DB and FM_BR_HISTORY_REGISTRY")
+    public_history = os.getenv("FM_BR_HISTORY_PUBLIC") == "1"
+    if public_history and not db_path:
+        raise ValueError("Public Brazilian history requires the reviewed archive and registry")
+    historical = HistoricalPrices(db_path, registry, public=public_history) if db_path else None
+    if historical and public_history:
+        anchors, _, _ = _load_dd_anchors()
+        brazil = {a["ticker"] for a in assets if a.get("setor") == "Brasil"}
+        for ticker, rule in historical.rules.items():
+            if ticker in brazil and anchors.get(ticker.removesuffix(".SA")) != rule["anchor"]:
+                raise ValueError(f"The reviewed start for {ticker} must be registered before publishing")
+
     print("\n[1/3] Fetching RSI for all assets...")
     df = fetch_rsi_data()
 
@@ -10651,7 +10776,7 @@ def main():
     print("[2/3] Building drawdown history (long weekly series)...")
     dd_missing = {}
     dd_today = datetime.now(timezone.utc).date()
-    dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today)
+    dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today, historical=historical)
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
 
     print("[3/3] Generating dashboard HTML...")

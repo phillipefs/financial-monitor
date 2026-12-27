@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "bovdb",
+      "kind": "bovdb",
+      "origin": "https://github.com/Ginfofinance/BovDBrepository",
+      "publication": "approved",
+      "license": "CC BY-NC 4.0",
+      "attribution": "BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG. Daily prices exported without BovDB adjustment factors.",
+      "publication_evidence": "https://github.com/Ginfofinance/BovDBrepository/blob/main/LICENSE.md",
+      "edition_evidence": "https://github.com/Ginfofinance/BovDBrepository/blob/main/BovdbV2/link_database.txt",
+      "sha256": "157401b8199f534015ceacbde4290903c841984eb8d3504eb00dde5bd8db0694",
+      "first": "1995-01-02",
+      "last": "2024-06-28",
+      "rows": 2352460
+    }
+  ],
+  "files": [
+    {
+      "year": "1995",
+      "file": "1995.csv.gz",
+      "rows": 54990,
+      "sha256": "58ac18f1ba304c7afbbb5e7b30ac1a7398c99714088f0e3c82126d0e47eeb7e1"
+    },
+    {
+      "year": "1996",
+      "file": "1996.csv.gz",
+      "rows": 57225,
+      "sha256": "e138ea7c89cab5a867007adfcc25541d3214d4cfb3d0e918fabbf9418ff3c38d"
+    },
+    {
+      "year": "1997",
+      "file": "1997.csv.gz",
+      "rows": 56139,
+      "sha256": "721dccc277811f78a09494df913afcb3743812eb9b6d5c3911fd74cd22de12bd"
+    },
+    {
+      "year": "1998",
+      "file": "1998.csv.gz",
+      "rows": 48851,
+      "sha256": "cb14307a5002f9a2c994803ca5546e1720d358d0200bcfa489a6d07e248a74da"
+    },
+    {
+      "year": "1999",
+      "file": "1999.csv.gz",
+      "rows": 57505,
+      "sha256": "440922a510a31bb52ee203251b20505d5b1ccb1a5c095af2839037caa29a4547"
+    },
+    {
+      "year": "2000",
+      "file": "2000.csv.gz",
+      "rows": 58304,
+      "sha256": "77b61d17f62f19ca97d2eab426a96a81b0a1aa98b4725af85282728044528aca"
+    },
+    {
+      "year": "2001",
+      "file": "2001.csv.gz",
+      "rows": 50714,
+      "sha256": "868767aa8369cc8ccb4388d65e31c09ab24874ab603912762c299d0edfac32f8"
+    },
+    {
+      "year": "2002",
+      "file": "2002.csv.gz",
+      "rows": 48619,
+      "sha256": "2a7c43d3a55a800d8087e420f96eeb61f4e2d5011b2119cca3ffda6f4c516db3"
+    },
+    {
+      "year": "2003",
+      "file": "2003.csv.gz",
+      "rows": 51336,
+      "sha256": "6bd117c82264dd4ee645e4deddb063586ea49f914c0cfb2e8712b3103c0efa71"
+    },
+    {
+      "year": "2004",
+      "file": "2004.csv.gz",
+      "rows": 54469,
+      "sha256": "6679c5ee04d711f18ebdc395ad7da68624a4fc6550df6365e4fc4da50b038bba"
+    },
+    {
+      "year": "2005",
+      "file": "2005.csv.gz",
+      "rows": 56233,
+      "sha256": "479715431a9e7f99ce506654e92e497176be74d6fec42d33c358c390989d2e5a"
+    },
+    {
+      "year": "2006",
+      "file": "2006.csv.gz",
+      "rows": 58702,
+      "sha256": "e741e3943a44c3acec87970587f6db382b303eb94a444e0f1cd66475f47eabd3"
+    },
+    {
+      "year": "2007",
+      "file": "2007.csv.gz",
+      "rows": 83214,
+      "sha256": "6a267a3288f1cdc993885784d35950d56b64b9f5d071846f797bd855a5de1c2d"
+    },
+    {
+      "year": "2008",
+      "file": "2008.csv.gz",
+      "rows": 87533,
+      "sha256": "df7e2902509411360e5189aee5dc65a24d457afa0ef82edc29cdbe60800f3f8f"
+    },
+    {
+      "year": "2009",
+      "file": "2009.csv.gz",
+      "rows": 81747,
+      "sha256": "b8d653afb97a8183b2b0b514df7049583b7e036b60bd46fa13983d8af2653f15"
+    },
+    {
+      "year": "2010",
+      "file": "2010.csv.gz",
+      "rows": 81715,
+      "sha256": "7a89fa71371a9eb0fd59e1fd6dfed9d59a306dd5c9d815b7787983c2de153b7c"
+    },
+    {
+      "year": "2011",
+      "file": "2011.csv.gz",
+      "rows": 82194,
+      "sha256": "20302eb427b6597e191f65bfc79680f896c1aeb29eb03dd72037a521a81868b6"
+    },
+    {
+      "year": "2012",
+      "file": "2012.csv.gz",
+      "rows": 78614,
+      "sha256": "6b3bc59da4a98df364245acf845e9b5cb6fbd4265f4cf3d77940ed413b187587"
+    },
+    {
+      "year": "2013",
+      "file": "2013.csv.gz",
+      "rows": 78960,
+      "sha256": "8350a6fb7281720c09f971f0bb1b5840ba93ac9d81419bc0b5152b9a617206da"
+    },
+    {
+      "year": "2014",
+      "file": "2014.csv.gz",
+      "rows": 78255,
+      "sha256": "616e60ae04281e1cdae3d16b365e354edad5fc92a8dfa0ecd0363766345cb1f0"
+    },
+    {
+      "year": "2015",
+      "file": "2015.csv.gz",
+      "rows": 77184,
+      "sha256": "bf4c4ddf483407178323814c716b3dbe5710899e64a538468e492a443ebd4b36"
+    },
+    {
+      "year": "2016",
+      "file": "2016.csv.gz",
+      "rows": 78450,
+      "sha256": "78741527e2c4376803831b2d45f52f4209a095c11b0468f429f2724c90f2615e"
+    },
+    {
+      "year": "2017",
+      "file": "2017.csv.gz",
+      "rows": 81721,
+      "sha256": "ad0aff28c92896a639038e67150487e01938bc29a8fa58ac110648b42c913d4c"
+    },
+    {
+      "year": "2018",
+      "file": "2018.csv.gz",
+      "rows": 88400,
+      "sha256": "2bf058d5a647b5045f40f4022f678c44316f7d97a4c5d79131000673ac3e7b1d"
+    },
+    {
+      "year": "2019",
+      "file": "2019.csv.gz",
+      "rows": 90099,
+      "sha256": "e32c5c4ccef4fe1a131cd82ae22e43d5eed5bfa02ec9df21d201a851391018cb"
+    },
+    {
+      "year": "2020",
+      "file": "2020.csv.gz",
+      "rows": 122226,
+      "sha256": "eedc9117021c245f65f500ee9237016c940701158c37b0add7964bff9f09442d"
+    },
+    {
+      "year": "2021",
+      "file": "2021.csv.gz",
+      "rows": 195327,
+      "sha256": "ed3625fde7a785aefa0b30d7c41c93509e2e0e3ab6f2c846f5da7aef8315710f"
+    },
+    {
+      "year": "2022",
+      "file": "2022.csv.gz",
+      "rows": 183278,
+      "sha256": "6f33b35ff5a59181dbd45ca4e8962a7d63bd21513743855c9e8b1f89c3ee0ede"
+    },
+    {
+      "year": "2023",
+      "file": "2023.csv.gz",
+      "rows": 87483,
+      "sha256": "de04648f9efb1f30298b1a5a66aefffc100c697c835f3495cbdb2f94479208b9"
+    },
+    {
+      "year": "2024",
+      "file": "2024.csv.gz",
+      "rows": 42973,
+      "sha256": "dced652693e55f99a7883f532707b602085b9bf142aa92fa333d4cc063161522"
+    }
+  ]
+}
