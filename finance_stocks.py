@@ -141,10 +141,14 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str, *, daily_attempts:
     agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
     weekly = adjusted.resample("W-MON", label="left", closed="left").agg(agg)
     monthly = adjusted.resample("MS").agg(agg)
+    # The price traded at the time: Yahoo's raw close is split-adjusted, so undo later splits.
+    splits = daily.get("Stock Splits", pd.Series(0.0, index=daily.index)).fillna(0.0).replace(0.0, 1.0)
+    traded = daily["Close"] * (splits[::-1].cumprod()[::-1] / splits)
     return {
         "1d": adjusted,
         "1wk": weekly.dropna(subset=["Close"]),
         "1mo": monthly.dropna(subset=["Close"]),
+        "traded": traded,
     }
 
 
@@ -353,6 +357,7 @@ def _download_batch(
     retries: int = 3,
     *,
     timeout: float = 10.0,
+    actions: bool = False,
 ) -> Dict[str, pd.DataFrame]:
     """Bulk-download OHLCV for many tickers — one HTTP batch per chunk instead of
     one request per ticker.
@@ -370,7 +375,7 @@ def _download_batch(
             try:
                 data = yf.download(
                     chunk, interval=interval, period=period, group_by="ticker",
-                    auto_adjust=True, threads=True, progress=False, timeout=timeout,
+                    auto_adjust=True, actions=actions, threads=True, progress=False, timeout=timeout,
                 )
                 if data is not None and not data.empty:
                     break

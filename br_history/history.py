@@ -373,6 +373,8 @@ class HistoricalPrices:
                 events[day] = event
         summary["events"] = len(events)
         summary["rights_issues"] = sum(1 for event in events.values() if event.get("subscription"))
+        # The nominal close is the price traded at the time (the predecessor's, before a conversion).
+        summary["traded"] = daily["Close"].astype(float)
         return adjust_for_events(daily, events), summary
 
     def archive_identities(self, db, ticker):

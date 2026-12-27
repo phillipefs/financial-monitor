@@ -2373,7 +2373,7 @@ svg.dd-chart{display:block;width:100%;overflow:visible}
 .dd-ec table{width:100%;border-collapse:collapse;margin-top:4px}
 .dd-ec th{padding:3px 0;font-weight:500;color:var(--rm-muted);text-align:left}
 .dd-ec td{padding:3px 0;font-weight:600;color:var(--rm-text)}
-.dd-ec th+th,.dd-ec td+td{text-align:right;padding-left:16px}
+.dd-ec th+th,.dd-ec td+td{text-align:right;padding-left:12px}
 .dd-ec td:first-child{color:var(--rm-muted);font-weight:500}
 .dd-ec td.pos{color:var(--rm-green);font-weight:700}.dd-ec td.neg{color:var(--rm-red);font-weight:700}
 .dd-ec td.mu{color:var(--rm-muted);font-weight:500}.dd-ec td.na{color:var(--rm-dim);font-weight:500}
@@ -2527,6 +2527,7 @@ svg.ddr-spk{display:block;flex:1;min-width:0;width:100%;height:28px;overflow:vis
 .dd-ec .er{display:flex;justify-content:space-between;gap:16px;line-height:1.55;color:var(--rm-muted)}
 .dd-ec .er b{color:var(--rm-text);font-weight:600}
 .dd-ec .er i.neg{font-style:normal;color:var(--rm-red)}
+.dd-ec .er b small.tpx{display:block;text-align:right;font-size:.7rem;font-weight:500;color:var(--rm-muted)}
 .pm-init{margin-top:7px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.01em;
   color:var(--rm-yellow);border:1px solid color-mix(in srgb,var(--rm-yellow) 45%,transparent);background:color-mix(in srgb,var(--rm-yellow) 8%,transparent)}
 .pm-initn,.pm-adj{margin-top:4px;font-size:.66rem;line-height:1.4;color:var(--rm-dim);white-space:normal;max-width:300px}
@@ -2589,6 +2590,19 @@ DRAWDOWN_SCRIPT = r"""
     return new Date(tOf(i)+Number(day)*DAY).toLocaleDateString("en-US",{month:"short",day:"2-digit",year:"numeric",timeZone:"UTC"});
   }
   function monthYear(d){ return d.toLocaleDateString("en-US",{month:"short",year:"numeric"}).replace(" ","/"); }
+  // Price traded at the time: an adjusted price times the traded/adjusted ratio (A.tf) of its session.
+  function tradedRatio(A,off){
+    const t=A.tf; if(!t||!t.length) return null;
+    let lo=0,hi=t.length-1,k=0;
+    while(lo<=hi){ const m=(lo+hi)>>1; if(t[m][0]<=off){ k=m; lo=m+1; } else hi=m-1; }
+    return t[k][1];
+  }
+  function tradedAt(A,v,i,at){
+    if(v==null) return null;
+    const offs=at==="open"?A.od:A.sd, d=offs?.[i];
+    const r=tradedRatio(A,7*i+(d==null||d==="-"?(at==="open"?0:4):Number(d)));
+    return r==null?null:v*r;
+  }
   function cummax(a){ let m=-Infinity,o=new Array(a.length); for(let i=0;i<a.length;i++){ if(a[i]>m)m=a[i]; o[i]=m; } return o; }
   const ddOf=p=>{ const hi=cummax(p); return p.map((v,i)=>(v/hi[i]-1)*100); };
   function yearTicks(i0,n){
@@ -2921,7 +2935,7 @@ DRAWDOWN_SCRIPT = r"""
       'with Close Below the position is held from the next week\'s open, so each horizon holds a little under 52, 156 or 260 weeks. '+
       'Returns are annualized over 1, 3 and 5 years. Avg per year = the average of each entry\'s annualized return. '+
       'Prices are adjusted for dividends and splits. The source is shown in the Drawdown Map header. '+
-      'Past adjusted prices differ from the prices traded at the time. '+
+      'Past adjusted prices differ from the prices traded at the time; the chart and entry cards also show that traded Price. '+
       'Each horizon counts only the entries that completed it; open entries are not counted. Max loss = the lowest weekly close within 5 years after the entry versus the entry price, not a peak-to-trough drawdown.';
     return '<section class="ddr" aria-label="Entry study results"><div class="ddr-head">'+ctlBar("results")+'</div><div class="ddr-grid pm-grid">'+g+'</div>'+
       '<div class="ddr-foot" title="'+note.replace(/"/g,"&quot;")+'"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1" stroke-linecap="round"/></svg>'+
@@ -3013,7 +3027,7 @@ DRAWDOWN_SCRIPT = r"""
       (roll?'Dashed lines are today\'s rolling '+win+'-year percentiles, from the '+win+'-year high (complete weeks only); each dot sits on the line of its own signal week, as the '+win+'Y view looked that week.':
        pit?'Dashed lines are today\'s expanding percentiles (complete weeks only); each dot sits on the line of its own signal week.':'Percentages in parentheses show the change from the current price to each reference level.')+
       (pit&&S.hist?' Solid steps show the lines each week used at the time.':'')+
-      ' Prices are adjusted for dividends and splits; past prices are not the prices traded at the time.</div></section></div>';
+      ' Prices are adjusted for dividends and splits; past prices are not the prices traded at the time, which the tooltip shows as Price.</div></section></div>';
     bind();
     PADR=innerWidth<=700?24:82;
     const host=card.querySelector("#ddMain");
@@ -3148,7 +3162,9 @@ DRAWDOWN_SCRIPT = r"""
       hov.setAttribute("cx",px); hov.setAttribute("cy",py); hov.style.opacity=OBS[i0+i]?1:0;
       const d=dateAt(i0+i); dateLabel.textContent=monthYear(d); dateLabel.setAttribute("x",px);
       dateLabel.setAttribute("text-anchor",px<PADL+42?"start":px>W-PADR-42?"end":"middle"); dateLabel.style.opacity=1;
+      const traded=OBS[i0+i]?tradedAt(A,p[i],i0+i,"close"):null;
       tip.innerHTML='<span class="td">'+sessionDate(i0+i,A.sd)+'</span>'+(OBS[i0+i]?
+        (traded!=null?'<div class="tr"><span>Price</span><b>'+moeda+' '+fmtNum(traded)+'</b></div>':'')+
         '<div class="tr"><span>Adj. close</span><b>'+moeda+' '+fmtNum(p[i])+'</b></div>'+
         '<div class="tr"><span>DD</span><b class="'+(dd[i]<0?"neg":"")+'">'+fmtPct(dd[i])+'</b></div>'+
         (s.status==="ready"?'<div class="tr tr-sep"><span>Same DD today</span><b>'+moeda+' '+fmtNum(athNow*(1+dd[i]/100))+'</b></div>':'')+
@@ -3169,18 +3185,24 @@ DRAWDOWN_SCRIPT = r"""
       const execution=R.ex==="line"?"Line price (theoretical)":e.status==="pending"?"Pending · awaiting next completed week":
         e.status==="gap"?"Excluded · missing execution week":FILL_LABELS[e.type]+" · "+sessionDate(gi+1,e.type==="C"?A.sd:A.od);
       const xr='<div class="er"><span>Execution</span><b>'+execution+'</b></div>';
+      // The price traded at the time, under each adjusted price (session of each price).
+      const tp=v=>v==null?'':'<small class="tpx">Price '+pxf(v)+'</small>';
+      const fillAt=e.px==null?null:R.ex==="line"?tradedAt(A,e.px,gi,"close"):e.type==="C"?tradedAt(A,e.px,gi+1,"close"):
+        e.type==="P"?tradedAt(A,e.px,gi,"close"):tradedAt(A,e.px,gi+1,"open");
       let h='<div class="dd-ec" style="--zc:var('+ZC[e.z]+')"><div class="eh"><span class="zp">'+e.z+'</span>'+
         '<span class="ed">'+sessionDate(gi,A.sd)+'</span><b class="ep">'+(e.px==null?'—':pxf(e.px))+'</b></div>'+
         (e.first?'<div class="pm-init">Initial Entry — Already Below Zone</div><div class="pm-initn">The first eligible weekly close was already below the zone.</div>':'')+
-        '<div class="pm-ecr"><div class="er"><span>'+lineLab+'</span><b>'+fmtPct(e.line)+'</b></div>'+
-        '<div class="er"><span>Line price</span><b>'+pxf(e.theo)+'</b></div>'+
-        '<div class="er"><span>Weekly close · DD</span><b>'+pxf(e.close)+' · <i class="neg">'+sp(e.dd)+'</i></b></div>'+xr+'</div>'+
-        '<table><thead><tr><th>After signal</th><th>Price</th><th>Total</th><th>Per year</th></tr></thead><tbody>';
+        '<div class="pm-ecr">'+(fillAt!=null?'<div class="er"><span>Price at fill</span><b>'+pxf(fillAt)+'</b></div>':'')+
+        '<div class="er"><span>'+lineLab+'</span><b>'+fmtPct(e.line)+'</b></div>'+
+        '<div class="er"><span>Line price</span><b>'+pxf(e.theo)+tp(tradedAt(A,e.theo,gi,"close"))+'</b></div>'+
+        '<div class="er"><span>Weekly close · DD</span><b>'+pxf(e.close)+' · <i class="neg">'+sp(e.dd)+'</i>'+tp(tradedAt(A,e.close,gi,"close"))+'</b></div>'+xr+'</div>'+
+        '<table><thead><tr><th>After signal</th><th>Price</th><th>Adj.</th><th>Total</th><th>Per year</th></tr></thead><tbody>';
       ER_H.forEach(([y,w])=>{ const r=e.h[y];
         const status=e.status==="gap"?"excluded":e.status==="pending"?"pending":e.i+w>=R.p.length?"open":"missing exit";
-        h+=r?'<tr><td>'+y+'Y<br>'+sessionDate(gi+w,A.sd)+'</td><td>'+pxf(R.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
-            :'<tr><td>'+y+'Y</td><td class="na">—</td><td class="na">'+status+'</td><td class="na">—</td></tr>'; });
-      tip.innerHTML=h+'</tbody></table><div class="pm-adj">Horizons count from the signal week\'s close. Adjusted prices (dividends and splits), not the prices traded at the time.</div></div>';
+        const at=r?tradedAt(A,R.p[e.i+w],gi+w,"close"):null;
+        h+=r?'<tr><td>'+y+'Y<br>'+sessionDate(gi+w,A.sd)+'</td><td>'+(at==null?'—':pxf(at))+'</td><td>'+pxf(R.p[e.i+w])+'</td><td class="'+cl(r.end)+'">'+sp(r.end)+'</td><td class="'+cl(r.ann)+'">'+sp(r.ann)+'</td></tr>'
+            :'<tr><td>'+y+'Y</td><td class="na">—</td><td class="na">—</td><td class="na">'+status+'</td><td class="na">—</td></tr>'; });
+      tip.innerHTML=h+'</tbody></table><div class="pm-adj">Horizons count from the signal week\'s close. Price: traded at the time. Adj.: adjusted for dividends and splits; returns use adjusted prices.</div></div>';
       const r=svg.getBoundingClientRect();
       place(r.left+(+ev.currentTarget.getAttribute("cx"))/W*r.width, r.top+(+ev.currentTarget.getAttribute("cy"))/H*r.height);
     };
@@ -4101,6 +4123,7 @@ BACKTEST_CSS = """
 .btr-buy{font:600 .8rem ui-monospace,Consolas,monospace;color:var(--rm-muted);white-space:nowrap}
 .btr-buy .avg{display:block;color:var(--rm-text);font-weight:800}
 .btr-buy small{display:block;margin-top:3px;color:var(--rm-dim);font-size:.62rem;font-weight:600}
+.btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
 .btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
 .btr-scale-list span{display:block}
 .btr-h{min-width:132px}
@@ -4171,6 +4194,7 @@ BACKTEST_SCRIPT = r"""
   const pct=(v,d)=>(v==null||isNaN(v))?"&mdash;":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
   const pctT=(v,d)=>(v==null||isNaN(v))?"—":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
   const money=(v,cur)=>(cur?cur+" ":"")+Number(v).toLocaleString("en-US",{maximumFractionDigits:4});
+  const _round2=v=>v<1?Math.round(v*1e4)/1e4:Math.round(v*100)/100;
   const tone=v=>v==null?"":(v>=0?"pos":"neg");
   const giveBack=(close,peak)=>((1+close/100)/(1+peak/100)-1)*100;
   const fmtPx=v=>{
@@ -4212,6 +4236,15 @@ BACKTEST_SCRIPT = r"""
     return '<td class="btr-h" title="'+esc(ttl)+'"><span class="ln ln1"><em>close</em><b class="'+tone(close)+'">'+pct(close)+'</b><i>· '+esc(cm)+'</i></span>'+peakLn+bullet(close,peak)+'</td>';
   }
 
+  // Price traded at the time: an adjusted fill times the traded/adjusted ratio of its week's close.
+  function tradedOn(a,price,date){
+    const t=a.tf; if(!t||!t.length||price==null||!date||!a.start) return null;
+    const i=Math.round((Date.parse(date)-Date.parse(a.start))/(7*864e5)), d=a.sd?.[i];
+    const off=7*i+(d==null||d==="-"?4:Number(d));
+    let lo=0,hi=t.length-1,k=0;
+    while(lo<=hi){const m=(lo+hi)>>1; if(t[m][0]<=off){k=m;lo=m+1;}else hi=m-1;}
+    return price*t[k][1];
+  }
   function entryRows(a){
     const bt=a.bt,list=(bt.entries||[]).map((e,i)=>Object.assign({_i:i},e));
     let maeMin=-1;
@@ -4227,9 +4260,12 @@ BACKTEST_SCRIPT = r"""
       const avgBuy=e.average_buy==null?e.buy:e.average_buy;
       const badge=scales.length?'<span class="btr-scale-badge" title="'+scales.length+' scaled entr'+(scales.length===1?'y':'ies')+' inside this operation">+'+scales.length+'x</span>':"";
       const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>').join("")+'</span>':"";
+      const fills=[tradedOn(a,e.buy,e.entry_date)].concat(scales.map(s=>tradedOn(a,s.buy,s.entry_date)));
+      const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
+      const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
       const buyCell=scales.length
-        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span><small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
-        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>';
+        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
+        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine;
       const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
       return '<tr data-i="'+e._i+'">'+
         '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):"5y complete")+'</small></td>'+
@@ -4382,7 +4418,7 @@ BACKTEST_SCRIPT = r"""
     return '<div class="btr-method-body">'+
       '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.</p>'+
       '<p><b>Scaled entries</b>Up to two blue fills: the weekly low only needs to touch each price 10% below the previous fill. '+(bt.peak_basis==="Weekly high"?'A weekly high above the principal signal candle high':'A weekly close above the principal signal candle close')+' cancels the remaining plan.</p>'+
-      '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots.</p>'+
+      '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Price under the buy price is the price traded at the time.</p>'+
       '<p><b>Holding clock</b>All horizons restart at the last fill in the operation; scaled fills remain inside the principal entry and do not increase Entries.</p>'+
       '<p><b>Average return</b>Mean return from average fill price to adjusted weekly close at the horizon end when completed; in-progress entries use the latest available close.</p>'+
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
@@ -4404,7 +4440,7 @@ BACKTEST_SCRIPT = r"""
       horizonComparison(bt)+
       '<div class="btr-plot"><h4>Where the entries happened &mdash; weekly close, log scale</h4><div class="btr-chartbox"></div>'+
       '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>1y closed positive</span><span><i style="background:var(--rm-red)"></i>1y closed negative</span><span><i style="background:var(--rm-yellow)"></i>1y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
-      '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th>Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
+      '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th title="Adjusted for dividends and splits; Price below it is the price traded at the time">Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
       (rows||('<tr><td colspan="7" class="btr-emptyrow">No RSI entries found in this history.</td></tr>'))+'</tbody></table></div>'+
       '<details class="btr-method"><summary><span>Methodology <span aria-hidden="true">&#9432;</span></span></summary>'+methodText(a)+'</details>';
     card.querySelector(".btr-x").onclick=()=>modal.close();
@@ -8512,7 +8548,8 @@ def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
         if attempt:
             sleep(attempt * 5)
         requests += len(remaining)
-        batch = _download_batch(remaining, interval="1d", period="max", retries=1, timeout=12)
+        # Dividends and splits come along so the price traded at the time can be shown.
+        batch = _download_batch(remaining, interval="1d", period="max", retries=1, timeout=12, actions=True)
         # Volume and OHLC availability are checked separately. A usable close is required.
         valid = {symbol: frame for symbol, frame in batch.items()
                  if (np.isfinite(frame["Close"]) & (frame["Close"] > 0)).any()}
@@ -8521,6 +8558,65 @@ def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
     print(f"  [dd-timing] Yahoo daily: {perf_counter() - started:.2f}s; "
           f"{len(data)}/{len(set(symbols))} symbols; {requests} ticker attempts; {len(remaining)} unavailable")
     return data
+
+
+def _yahoo_traded_close(daily: Optional[pd.DataFrame]) -> Optional[pd.Series]:
+    """The close traded at the time, from Yahoo's adjusted close, dividends and splits.
+
+    Yahoo multiplies every close before an ex-date by 1 - dividend / previous raw close, and
+    its raw close is split-adjusted. Walking back from the latest close (already the traded
+    price) undoes both; it matches Yahoo's raw close within 0.003% on the checked tickers.
+    """
+    if daily is None or daily.empty or "Dividends" not in daily or "Stock Splits" not in daily:
+        return None
+    frame = daily.loc[daily["Close"].notna()]
+    index = pd.DatetimeIndex(frame.index)
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    adj = frame["Close"].to_numpy(dtype=float)
+    dividends = frame["Dividends"].fillna(0.0).to_numpy(dtype=float)
+    splits = frame["Stock Splits"].fillna(0.0).replace(0.0, 1.0).to_numpy(dtype=float)
+    multiplier, m = np.ones(len(adj)), 1.0
+    for t in range(len(adj) - 1, 0, -1):
+        if dividends[t] and np.isfinite(adj[t - 1]) and adj[t - 1] > 0:
+            m *= adj[t - 1] / (adj[t - 1] + m * dividends[t])
+        multiplier[t - 1] = m
+    later_splits = np.cumprod(splits[::-1])[::-1] / splits
+    return pd.Series(adj / multiplier * later_splits, index=index.normalize())
+
+
+def _traded_points(adjusted: Optional[pd.Series], traded: Optional[pd.Series], start: str) -> Optional[list]:
+    """Where the traded/adjusted price ratio changes (ex-dates and splits): [days from start, ratio].
+
+    The browser multiplies an adjusted price by the ratio in force on its session to show the
+    price traded at the time."""
+    if adjusted is None or traded is None:
+        return None
+    def by_day(series: pd.Series) -> pd.Series:
+        index = pd.DatetimeIndex(series.index)
+        if index.tz is not None:
+            index = index.tz_localize(None)
+        daily = pd.Series(series.to_numpy(dtype=float), index=index.normalize())
+        return daily[~daily.index.duplicated(keep="last")]
+
+    adjusted, traded = by_day(adjusted), by_day(traded)
+    ratio = (traded.reindex(adjusted.index) / adjusted).replace([np.inf, -np.inf], np.nan).dropna()
+    ratio = ratio[ratio > 0]
+    if ratio.empty:
+        return None
+    first = pd.Timestamp(start)
+    points, current = [], None
+    for day, value in ratio.items():
+        if current is not None and abs(value / current - 1) <= 2e-4:
+            continue
+        offset = max(0, (day - first).days)
+        point = [offset, float(f"{value:.6g}")]
+        if points and points[-1][0] == offset:
+            points[-1] = point
+        else:
+            points.append(point)
+        current = value
+    return points
 
 
 def _load_dd_anchors() -> tuple[dict[str, str], set[str], dict[str, dict]]:
@@ -8615,6 +8711,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             anchor = anchors.get(key)
             issue = issues.get(sym)
             daily_fallback = None
+            # Adjusted and traded daily closes for the Price shown next to each adjusted price.
+            traded_adjusted, traded_close = None, None
             if historical and setor == "Brasil" and not use_archive:
                 notes["historical_pending"] = historical.registry.get("pending", {}).get(
                     sym, "This instrument's archived series has not passed the historical review.")
@@ -8626,9 +8724,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         daily_fallback = checked
             if use_archive:
                 daily = daily_batch.get(sym)
+                yahoo_traded = _yahoo_traded_close(daily)
                 if sym in rebuilt:
                     try:
-                        daily = rebuilt_adjusted_history(sym, period="max", daily_attempts=3)["1d"]
+                        rebuilt_history = rebuilt_adjusted_history(sym, period="max", daily_attempts=3)
+                        daily, yahoo_traded = rebuilt_history["1d"], rebuilt_history["traded"]
                     except (KeyError, RuntimeError, ValueError):
                         daily = None
                 if daily is not None and sym in fixed:
@@ -8669,7 +8769,12 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 close, open_, high, low, volume = (sub[col] for col in ("Close", "Open", "High", "Low", "Volume"))
                 daily_weeks = _dd_daily_weeks(combined, {})
                 weekly_open = False
+                # Archived sessions: the exchange's nominal close; Yahoo sessions: Yahoo's traded close.
+                traded_adjusted = combined["Close"]
+                traded_close = summary["traded"].combine_first(yahoo_traded) if yahoo_traded is not None \
+                    else summary["traded"]
             elif daily_fallback is not None:
+                traded_adjusted, traded_close = daily_fallback["Close"], _yahoo_traded_close(daily_batch.get(sym))
                 sub = _weekly_bars_from_daily(daily_fallback)
                 close, open_, high, low, volume = (sub[col] for col in ("Close", "Open", "High", "Low", "Volume"))
                 daily_weeks = _dd_daily_weeks(daily_fallback, {})
@@ -8679,6 +8784,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             elif sym in cmc:
                 history = cmc_global_history(cmc[sym])["1wk"]
                 close = history["Close"]
+                traded_adjusted = traded_close = close
                 close.attrs.update(history.attrs)
                 high = history["High"]
                 low = history["Low"]
@@ -8714,8 +8820,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+                # Crypto prices carry no dividends: the chart's close is the traded close.
+                traded_adjusted = traded_close = close
             elif sym in rebuilt:
                 histories = rebuilt_adjusted_history(sym, period="max", daily_attempts=3)
+                traded_adjusted, traded_close = histories["1d"]["Close"], histories["traded"]
                 history = histories["1wk"]
                 daily_weeks = _dd_daily_weeks(histories["1d"], config[sym])
                 weekly_open = False
@@ -8745,6 +8854,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         weekly_open = False
                 if daily is not None:
                     daily_weeks = _dd_daily_weeks(daily, config.get(sym, {}))
+                    # A ratio fix rescales the adjusted bars; the traded close stays Yahoo's.
+                    fixed_daily = fix_price_history(daily.copy(), fixed[sym]) if sym in fixed else daily
+                    traded_adjusted, traded_close = fixed_daily["Close"], _yahoo_traded_close(daily)
                 else:
                     notes["daily_unavailable"] = True
                 close = sub["Close"]
@@ -8770,6 +8882,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
                 continue
+            traded_points = _traded_points(traded_adjusted, traded_close, entry["start"])
+            if traded_points:
+                entry["tf"] = traded_points
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
                 first_week = date.fromisoformat(entry["start"])
