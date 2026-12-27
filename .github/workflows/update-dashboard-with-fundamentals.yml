@@ -1,0 +1,143 @@
+name: Update dashboard with fundamentals
+
+# On demand only (monthly use). Refreshes the Fundamentals data (methodology v1.2, frozen),
+# validates it, commits fundamentals.json only when every acceptance check passes, then runs
+# exactly the same dashboard pipeline as update-dashboard.yml. If the refresh fails or does
+# not pass validation, nothing is written and the dashboard is published with the last valid
+# fundamentals.json.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit fundamentals.json and the dashboard histories
+  pages: write
+  id-token: write
+  actions: read     # find the source store artifact of the previous refresh
+
+jobs:
+  refresh-fundamentals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    concurrency:
+      group: fundamentals
+      cancel-in-progress: false
+    outputs:
+      result: ${{ steps.refresh.outputs.result }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0   # full history so the commit-back can rebase safely
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            echo "Install dependencies attempt ${attempt}/3"
+            if python -m pip install --upgrade pip && pip install -r requirements.txt; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
+
+      - name: Restore source store from the previous refresh
+        # The store holds only what a routine refresh cannot cheaply fetch again: the SEC Financial Statement
+        # Data Sets already filtered to the monitored companies (one small file per quarter) and the CVM annual
+        # archives with their Last-Modified dates. With it, a refresh downloads only new quarters and changed
+        # CVM archives. Without it (first run, or more than 90 days since the last one) the refresh rebuilds
+        # the store from the full public archives.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=fundamentals-sources&per_page=30" \
+                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty' || true)
+          if [ -n "$id" ] && gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "${RUNNER_TEMP}/store.zip" \
+             && mkdir -p .cache/fundamentals/raw && unzip -q -o "${RUNNER_TEMP}/store.zip" -d .cache/fundamentals/raw; then
+            echo "Source store restored (artifact ${id})."
+          else
+            rm -rf .cache/fundamentals/raw   # never start from a partial store
+            echo "No usable source store: this refresh rebuilds it from the full public archives."
+          fi
+
+      - name: Refresh fundamentals
+        id: refresh
+        env:
+          # SEC fair-access policy: application name and contact e-mail, sent only to sec.gov.
+          FM_SEC_USER_AGENT: ${{ secrets.FM_SEC_USER_AGENT }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          set +e
+          if [ -z "${FM_SEC_USER_AGENT}" ]; then
+            echo "::warning::FM_SEC_USER_AGENT secret is not set; Fundamentals not refreshed (last valid data kept)."
+            echo "result=kept" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python -m fundamentals.pipeline refresh
+          code=$?
+          case "$code" in
+            0) echo "result=published" >> "$GITHUB_OUTPUT" ;;
+            2) echo "::warning::Fundamentals refresh did not pass validation; the last valid fundamentals.json is kept."
+               echo "result=kept" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::warning::Fundamentals refresh failed (exit ${code}); the last valid fundamentals.json is kept."
+               echo "result=kept" >> "$GITHUB_OUTPUT" ;;
+          esac
+          exit 0
+
+      - name: Save source store
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fundamentals-sources
+          path: |
+            .cache/fundamentals/raw
+            !.cache/fundamentals/raw/sec/*.zip
+            !.cache/fundamentals/raw/sec/*.sqlite
+            !.cache/fundamentals/raw/**/*.part
+            !.cache/fundamentals/raw/tmp_*
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Commit fundamentals
+        if: steps.refresh.outputs.result == 'published'
+        # One commit with the validated file (and the refreshed CPI table, an input of the
+        # inflation adjustment). [skip ci] + the GITHUB_TOKEN keep it from re-triggering.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fundamentals.json fundamentals/cpi_monthly.json
+          if git diff --cached --quiet; then
+            echo "fundamentals.json unchanged — nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore: refresh fundamentals [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              echo "fundamentals pushed."
+              exit 0
+            fi
+            echo "push failed (attempt ${attempt}/3); rebasing onto latest ${GITHUB_REF_NAME}…"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+          done
+          echo "::warning::Could not push fundamentals after 3 attempts; the dashboard keeps the last valid data."
+          exit 0
+
+  publish:
+    needs: refresh-fundamentals
+    if: ${{ always() }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    uses: ./.github/workflows/_dashboard-pipeline.yml
+    with:
+      checkout_ref: ${{ github.ref_name }}   # branch head: includes the fundamentals commit just pushed

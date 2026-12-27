@@ -938,6 +938,8 @@ RESEARCH_V2_SCRIPT = r"""
   const cagr10Btns = document.querySelectorAll('.fbtn[data-cagr10]');
   const setupGroup = document.querySelector('.setup-set');
   const setupBtns = document.querySelectorAll('.fbtn[data-setup]');
+  const fundGroup = document.querySelector('.fund-filter');
+  const fundBtns = document.querySelectorAll('.fbtn[data-fund]');
   const favoritesBtn = document.getElementById('favoritesOnly');
   const holdBtn = document.getElementById('holdOnly');
   // Original row order per table, restored when a setup is switched off.
@@ -955,6 +957,7 @@ RESEARCH_V2_SCRIPT = r"""
     zones: new Set(),  // drawdown zones (p75/p90/p95), any combination
     cagr: new Set(),  // at most one minimum: the thresholds are nested
     cagr10: new Set(),  // same, for CAGR 10Y; combines with cagr (both must hold)
+    fund: new Set(),  // Fundamentals conservative rating ('5'..'1') or 'na'; any combination
     favoritesOnly: false,
     holdOnly: false,  // long-term holds: profitable, perennial companies (hold="s")
     query: ''
@@ -1010,10 +1013,11 @@ RESEARCH_V2_SCRIPT = r"""
     const cagr10Min = state.cagr10.size ? parseFloat([...state.cagr10][0]) : null;
     const cagr10Match = cagr10Min === null ||
       (row.dataset.cagr10 !== '' && parseFloat(row.dataset.cagr10) > cagr10Min);
+    const fundMatch = selectedMatches(state.fund, row.dataset.fund);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
-    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && textMatch;
+    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && fundMatch && textMatch;
   }
 
 
@@ -1053,7 +1057,7 @@ RESEARCH_V2_SCRIPT = r"""
     ['sectorRadarAmbient','matrixSectorContext'].forEach(id=>byId(id).style.setProperty('--context-color',color));
   }
   byId('mxFilterReset').addEventListener('click',()=>{
-    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10].forEach(v=>v.clear());
+    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund].forEach(v=>v.clear());
     state.favoritesOnly=false;state.holdOnly=false;state.query='';searchInput.value='';
     document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
     panels.forEach(p=>restoreOrder(p.id.slice(6)));
@@ -1111,7 +1115,7 @@ RESEARCH_V2_SCRIPT = r"""
 
     document.getElementById('mxFilterCount').textContent=totalVisible+' of '+rows.length+' assets';
     document.getElementById('matrixResultCount').textContent=totalVisible+' assets found';
-    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.query||[state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10].some(v=>v.size));
+    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.query||[state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund].some(v=>v.size));
     if(globalEmpty) globalEmpty.classList.toggle('is-visible', totalVisible === 0);
   }
 
@@ -1119,7 +1123,7 @@ RESEARCH_V2_SCRIPT = r"""
   // (search, favorites and hold independently narrow the results). Both markets can be on together.
   function activeSetups() {
     const none = new Set();
-    if(state.signals.size || state.sectors.size || state.cagr10.size) return none;
+    if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size) return none;
     if(!state.markets.size || state.zones.size !== 2 || state.cagr.size !== 1) return none;
     if(!state.zones.has('p90') || !state.zones.has('p95') || !state.cagr.has('10')) return none;
     const keys = [...setupBtns].map(b => b.dataset.setup);
@@ -1164,6 +1168,7 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(zoneGroup, zoneBtns, state.zones, 'ddzone');
     syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
     syncButtonGroup(cagr10Group, cagr10Btns, state.cagr10, 'cagr10');
+    syncButtonGroup(fundGroup, fundBtns, state.fund, 'fund');
   }
 
   function applyViewState() {
@@ -1203,6 +1208,13 @@ RESEARCH_V2_SCRIPT = r"""
     });
   });
 
+  fundBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggleSelection(state.fund, btn.dataset.fund);
+      applyViewState();
+    });
+  });
+
   // Single choice per set: a new minimum replaces the old one; clicking the active one clears it.
   function bindMinimum(buttons, selected, dataKey) {
     buttons.forEach(btn => {
@@ -1226,7 +1238,7 @@ RESEARCH_V2_SCRIPT = r"""
       const before = activeSetups();
       const after = new Set(before);
       if(after.has(market)) after.delete(market); else after.add(market);
-      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10].forEach(set => set.clear());
+      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10, state.fund].forEach(set => set.clear());
       if(after.size) {
         after.forEach(m => state.markets.add(m));
         state.zones.add('p90');
@@ -6884,6 +6896,7 @@ SEARCH_PREVIEW_CSS = r"""
 .sp-flag.hold{color:#26d0e8;background:rgba(38,208,232,.12)}
 .sp-sig{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--rm-dim)}
 .sp-stars{color:#f5c34b;letter-spacing:1px;font-size:.82rem}
+.sp-fund{margin-left:auto;font:700 .72rem var(--mono);color:#e9b949;border:1px solid #e9b94944;border-radius:6px;padding:3px 7px}
 .sp-stars span{color:#2b3546}
 .sp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sp-cell{padding:12px 14px;border:1px solid rgba(148,170,200,.10);border-radius:12px;background:rgba(14,18,25,.55)}
@@ -6950,7 +6963,8 @@ SEARCH_PREVIEW_SCRIPT = r"""
         rw:rsi[0]?num(rsi[0].dataset.rsi):null,rm:rsi[1]?num(rsi[1].dataset.rsi):null,
         dd:d.dd||'',z:/^P\d+$/.test(zone)?zone:'',
         c5:num(d.cagr5),c10:num(d.cagr10),ch:num(d.cagr),
-        fav:d.favorite==='s',hold:d.hold==='s',pr:parseInt((pr.match(/Priority (\d)/)||[0,0])[1],10)};
+        fav:d.favorite==='s',hold:d.hold==='s',pr:parseInt((pr.match(/Priority (\d)/)||[0,0])[1],10),
+        fd:(function(){var b=row.querySelector('.fund-btn');return b?(b.classList.contains('fund-na')?'N/A':(b.getAttribute('aria-label')||'').replace(/^Fundamentals (\d) of 5$/,'$1\u2605')):'';})()};
       a._t=norm(a.t);a._n=norm(a.n);a._s=norm(a.sec);
       return a;
     });
@@ -6993,7 +7007,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
     return '<div class="sp-card">'+
       '<div class="sp-card-head"><span class="sp-tk">'+esc(a.t)+'</span><div><b>'+esc(a.n)+flags(a)+'</b><small>'+where(a)+'</small></div>'+
         '<div class="sp-price"><b>'+esc(a.p||'\u2014')+'</b><small>last price</small></div></div>'+
-      '<div class="sp-sig">'+sigBadge(a.s)+'<span class="sp-stars" title="Priority '+a.pr+'/5">'+'\u2605'.repeat(a.pr)+'<span>'+'\u2605'.repeat(5-a.pr)+'</span></span><span>Priority</span></div>'+
+      '<div class="sp-sig">'+sigBadge(a.s)+'<span class="sp-stars" title="Priority '+a.pr+'/5">'+'\u2605'.repeat(a.pr)+'<span>'+'\u2605'.repeat(5-a.pr)+'</span></span><span>Priority</span>'+(a.fd?'<span class="sp-fund" title="Fundamentals (conservative rating)">Fundamentals '+esc(a.fd)+'</span>':'')+'</div>'+
       '<div class="sp-grid">'+gauge('RSI weekly',a.rw)+gauge('RSI monthly',a.rm)+
         '<div class="sp-cell"><span>Drawdown 5Y</span><div class="sp-row"><b>'+esc(a.dd||'\u2014')+'</b></div></div>'+
         '<div class="sp-cell"><span>Historical zone</span><div class="sp-row">'+zone+'</div></div>'+
@@ -7003,6 +7017,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
         '<button type="button" class="sp-btn primary" data-sp="mx">Show in matrix &darr;</button>'+
         (a.row.querySelector('.dd-ico')?'<button type="button" class="sp-btn" data-sp="dd">Drawdown map</button>':'')+
         (a.row.querySelector('.bt-ico')?'<button type="button" class="sp-btn" data-sp="bt">RSI backtest</button>':'')+
+        (a.row.querySelector('.fund-btn')?'<button type="button" class="sp-btn" data-sp="fd">Fundamentals</button>':'')+
       '</div></div>';
   }
 
@@ -7070,7 +7085,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
     if(kind==='all'){close();var link=document.querySelector('a[href="#matrix"]');if(link)link.click();input.blur();return;}
     if(!a)return;
     if(kind==='mx'){showInMatrix(a);return;}
-    var btn=a.row.querySelector(kind==='bt'?'.bt-ico':'.dd-ico');
+    var btn=a.row.querySelector(kind==='bt'?'.bt-ico':kind==='fd'?'.fund-btn':'.dd-ico');
     if(btn){close();input.blur();btn.click();}
   }
 
@@ -7133,6 +7148,319 @@ def _topbar_nav_html() -> str:
             f'<span class="nl-l">{label}</span><span class="nl-s" aria-hidden="true">{short}</span></a>'
         )
     return '<nav class="v2nav" aria-label="Sections">' + "".join(links) + "</nav>"
+
+
+# ==============================================================
+# FUNDAMENTALS — matrix cell, details dialog (rendered client-side from FUND_DATA)
+# ==============================================================
+FUNDAMENTALS_CSS = r"""
+/* Fundamentals column: 14th, first of the Strategy group (before Priority); Priority, Signal and Volume shift by one */
+.research-v2.profile-field-v3 .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:124px;text-align:center}
+.research-v2.profile-field-v3 .t-assets th:nth-child(15),
+.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:110px;text-align:center}
+.research-v2.profile-field-v3 .t-assets th:nth-child(16),
+.research-v2.profile-field-v3 .t-assets td:nth-child(16),
+.research-v2.profile-field-v3 .t-assets th:nth-child(17),
+.research-v2.profile-field-v3 .t-assets td:nth-child(17){width:105px;text-align:center}
+.research-v2.profile-field-v3 .t-assets{min-width:1734px}
+body.fm .t-assets{min-width:1360px!important}
+.research-v2 .col-fund{white-space:nowrap}
+.research-v2 .fund-btn{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 7px;cursor:pointer;
+  border:1px solid color-mix(in srgb,var(--fq) 40%,transparent);border-radius:7px;
+  background:color-mix(in srgb,var(--fq) 11%,transparent);color:inherit;font:inherit;line-height:1}
+.research-v2 .fund-btn:hover{background:color-mix(in srgb,var(--fq) 22%,transparent);border-color:var(--fq)}
+.research-v2 .fund-btn:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:1px}
+.research-v2 .fund-r5{--fq:#2ee6a6}.research-v2 .fund-r4{--fq:#6fd3a8}.research-v2 .fund-r3{--fq:#7aa2ff}
+.research-v2 .fund-r2{--fq:#f0a35e}.research-v2 .fund-r1{--fq:#ff6472}.research-v2 .fund-na{--fq:#8597b0}
+.research-v2 .fund-stars{letter-spacing:0;font:12.5px "Segoe UI Symbol",sans-serif;color:var(--fq)}
+.research-v2 .fund-stars .unfilled{color:var(--rm-dim);opacity:.45}
+.research-v2.theme-light .fund-r5,.research-v2.theme-light .fund-r4{--fq:#087f5b}
+.research-v2.theme-light .fund-r3{--fq:#1d4ed8}.research-v2.theme-light .fund-r2{--fq:#c2410c}.research-v2.theme-light .fund-r1{--fq:#c92a2a}
+.research-v2 .fund-na{font:700 .72rem var(--mono);color:var(--rm-muted)}
+body.fm .filter-strip .fund-filter .fbtn{--mx-rgb:233,185,73}
+.research-v2.profile-field-v3 .fund-dq{grid-column:1/-1}
+.research-v2.profile-field-v3 .fund-dq dl{grid-template-columns:repeat(6,auto 1fr)}
+.research-v2.profile-field-v3 .fund-dq-warn{color:#ffcd62!important}
+.research-v2.profile-field-v3 .fund-dq-list{margin-top:12px;font-size:.74rem;color:var(--rm-muted)}
+.research-v2.profile-field-v3 .fund-dq-list summary{cursor:pointer;color:var(--rm-text);font-weight:700}
+.research-v2.profile-field-v3 .fund-dq-list ul{margin:8px 0 0;padding-left:0;list-style:none;display:grid;gap:5px;max-height:320px;overflow:auto}
+@media(max-width:900px){.research-v2.profile-field-v3 .fund-dq dl{grid-template-columns:auto 1fr}}
+
+/* Details dialog */
+.fund-modal{
+  --fd-line:rgba(155,187,216,.13);--fd-text:#e8edf5;--fd-muted:#a8b7ca;--fd-dim:#8597b0;--fd-gold:#e9b949;
+  --fd-red:#ff6472;--fd-green:#2ee6a6;--fd-cyan:#26d0e8;--fd-blue:#7aa2ff;--fd-yellow:#ffca46;
+  margin:auto;inset:0;position:fixed;width:min(1080px,96vw);max-width:none;max-height:94vh;max-height:94dvh;padding:0;
+  border:0;border-radius:17px;background:#070d14;color:var(--fd-text);overflow:auto;overscroll-behavior:contain;
+  font-family:Inter,"Segoe UI",sans-serif;scrollbar-width:thin;scrollbar-color:#32414d transparent
+}
+body:has(.fund-modal[open]){overflow:hidden}
+.fund-modal::backdrop{background:rgba(4,7,11,.66);backdrop-filter:blur(4px)}
+.fd-card{border:1px solid #94a3b82b;border-radius:16px;overflow:hidden}
+.fd-head{display:flex;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--fd-line);background:#080e16}
+.fd-title{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.fd-kicker{flex-basis:100%;font:800 .67rem/1.3 var(--mono);color:var(--fd-gold);text-transform:uppercase;letter-spacing:.13em}
+.fd-title .nm{font-size:1.36rem;font-weight:800;letter-spacing:-.04em;color:#fff}
+.fd-title .tk{font:700 .72rem var(--mono);border-radius:6px;padding:4px 8px;color:var(--fd-gold);background:#e9b94918}
+.fd-title .md{font-size:.8rem;color:var(--fd-muted)}
+.fd-x{flex:none;width:34px;height:34px;cursor:pointer;border:1px solid var(--fd-line);border-radius:9px;background:transparent;color:var(--fd-muted);font-size:1.2rem}
+.fd-x:hover{color:#fff;border-color:var(--fd-red)}
+.fd-body{display:grid;gap:12px;padding:14px 20px 18px}
+.fd-top{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:12px}
+.fd-box{border:1px solid var(--fd-line);border-radius:13px;padding:13px 15px;background:#ffffff03;min-width:0}
+.fd-box h4{margin:0 0 9px;font:800 .7rem/1.3 var(--mono);text-transform:uppercase;letter-spacing:.11em;color:#94a6bd}
+.fd-rating .stars{font:30px/1.1 "Segoe UI Symbol",sans-serif;letter-spacing:2px;color:var(--fd-gold)}
+.fd-rating .stars span{color:#53647a}
+.fd-rating .disp{margin-top:6px;font-size:1rem;font-weight:800}
+.fd-rating p,.fd-box p{margin:7px 0 0;font-size:.8rem;line-height:1.5;color:var(--fd-muted)}
+.fd-chip{display:inline-block;padding:3px 8px;border-radius:999px;font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.04em;border:1px solid}
+.fd-chip.high{color:var(--fd-green);border-color:#2ee6a655;background:#2ee6a612}
+.fd-chip.medium{color:var(--fd-yellow);border-color:#ffca4655;background:#ffca4612}
+.fd-chip.low{color:var(--fd-red);border-color:#ff647255;background:#ff647212}
+.fd-chip.risk{color:var(--fd-red);border-color:#ff647255}
+.fd-chip.data{color:var(--fd-blue);border-color:#7aa2ff55}
+.fd-chip.history{color:var(--fd-yellow);border-color:#ffca4655}
+.fd-age{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.fd-age div{border:1px solid var(--fd-line);border-radius:9px;padding:8px 11px}
+.fd-age small{display:block;font-size:.72rem;color:var(--fd-dim);font-weight:700}
+.fd-age b{display:block;margin-top:3px;font:800 .9rem var(--mono);letter-spacing:-.02em}
+.fd-age em{display:block;margin-top:2px;font-style:normal;font-size:.72rem;color:var(--fd-muted)}
+.fd-age .warn b{color:var(--fd-yellow)}
+.fd-list{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+.fd-list li{font-size:.8rem;line-height:1.5;color:#c9d4e2;display:flex;gap:8px;align-items:baseline}
+.fd-dims{display:grid;gap:8px}
+.fd-dim{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:.8rem}
+.fd-bar{position:relative;height:9px;border-radius:6px;background:#ffffff0d;overflow:hidden}
+.fd-bar i{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.fd-bar i.inf{background:var(--fd-gold)}
+.fd-bar i.sup{background:repeating-linear-gradient(135deg,#e9b94955 0 4px,#e9b94922 4px 8px)}
+.fd-dim span:last-child{font-family:var(--mono);text-align:right;color:var(--fd-muted)}
+.fd-table-wrap{overflow:auto}
+.fd-table{width:100%;border-collapse:collapse;font-size:.8rem;min-width:760px}
+.fd-table th{text-align:left;font-size:.72rem;color:var(--fd-dim);font-weight:800;padding:7px 8px;border-bottom:1px solid var(--fd-line)}
+.fd-table td{padding:8px;border-bottom:1px solid #88bbdd10;vertical-align:top}
+.fd-table td.v{font-family:var(--mono);font-weight:700;white-space:nowrap}
+.fd-table td.b{color:var(--fd-muted);font-size:.74rem;line-height:1.4}
+.fd-table .dim-row td{color:var(--fd-gold);font:800 .7rem var(--mono);text-transform:uppercase;letter-spacing:.08em;padding-top:12px}
+.fd-st{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;font:700 .64rem var(--mono);border:1px solid}
+.fd-st.gap{color:var(--fd-red);border-color:#ff647255}
+.fd-st.interval{color:var(--fd-blue);border-color:#7aa2ff55}
+.fd-st.inapplicable{color:var(--fd-dim);border-color:#8597b055}
+.fd-st.proxy,.fd-st.carried{color:var(--fd-yellow);border-color:#ffca4655}
+.fd-note{border-radius:9px;padding:8px 11px;font-size:.78rem;line-height:1.5;color:#c4cfdc;border:1px solid var(--fd-line)}
+.fd-note b{font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.06em;margin-right:6px}
+.fd-note.proxy,.fd-note.carry_forward{border-color:#ffca4640;background:#ffca460a}.fd-note.proxy b,.fd-note.carry_forward b{color:var(--fd-yellow)}
+.fd-note.gap{border-color:#ff647238;background:#ff64720a}.fd-note.gap b{color:var(--fd-red)}
+.fd-note.bound,.fd-note.derived{border-color:#7aa2ff38}.fd-note.bound b,.fd-note.derived b{color:var(--fd-blue)}
+.fd-note.model,.fd-note.regulatory,.fd-note.history,.fd-note.data{border-color:#26d0e830}.fd-note.model b,.fd-note.regulatory b,.fd-note.history b,.fd-note.data b{color:var(--fd-cyan)}
+.fd-notes{display:grid;gap:7px}
+.fd-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:.8rem}
+.fd-kv dt{color:var(--fd-dim);font-weight:700}.fd-kv dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.fd-banner{border-radius:10px;padding:10px 13px;font-size:.8rem;border:1px solid #ff647255;background:#ff64720d;color:#ffd0d5}
+.fd-link{cursor:pointer;border:0;background:none;color:var(--fd-cyan);font:inherit;text-decoration:underline;padding:0}
+.fd-foot{padding:11px 20px 15px;border-top:1px solid var(--fd-line);font-size:.74rem;line-height:1.55;color:var(--fd-dim)}
+@media(max-width:760px){
+  .fd-top{grid-template-columns:1fr}
+  .fd-dim{grid-template-columns:110px minmax(0,1fr) 78px}
+  .fd-head,.fd-body,.fd-foot{padding-left:13px;padding-right:13px}
+}
+"""
+
+FUNDAMENTALS_SCRIPT = r"""
+(function(){
+  "use strict";
+  var F=window.FUND_DATA;
+  if(!F||!F.c)return;
+  var C=F.c,M=F.meta||{},IM=M.indicator_meta||{};
+  var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
+  var STATUS={determined:'Determined',limited:'Data-limited',indeterminate:'Indeterminate',na:'Not rated'};
+  var KIND={risk:'Risk',data:'Data',history:'History'};
+  var NOTE={carry_forward:'Annual balance in TTM',proxy:'Proxy',gap:'Gap',bound:'Bound',derived:'Derived',model:'Model',
+    regulatory:'Regulatory',history:'History',data:'Data'};
+  var STATE={gap:'gap',interval:'interval',inapplicable:'not applicable',proxy:'proxy',carried:'annual balance in TTM'};
+
+  function num(v,unit){
+    if(v===null||v===undefined)return '—';
+    if(v==='inf')return unit==='pct'?'+∞':'∞';
+    if(v==='-inf')return '−∞';
+    if(v==='inapplicable')return 'n/a';
+    var n=+v;if(!isFinite(n))return esc(v);
+    if(unit==='pct')return (n*100).toFixed(1)+'%';
+    if(unit==='pp')return (n>=0?'+':'')+(n*100).toFixed(2)+' pp';
+    if(unit==='x')return n.toFixed(2)+'x';
+    if(unit==='yr')return n.toFixed(1)+' yr';
+    return n.toFixed(2);
+  }
+  function value(ind,unit){
+    var v=ind.value;
+    if(v&&typeof v==='object'){
+      var r=v.refinancing,w=v.runway;
+      return 'Refinancing '+(r==='inf'?'∞ (no short-term debt)':num(r,'x'))+
+        '<br>Runway '+(w==null?'—':w==='inf'?'no cash burn':num(w,'yr'));
+    }
+    return num(v,unit);
+  }
+  function pts(p){
+    if(!p)return '—';
+    var a=p[0],b=p[1];
+    if(a==null&&b==null)return '—';
+    if(a==null)return '0–'+Math.round(b);
+    return a===b?String(Math.round(a*10)/10):(Math.round(a*10)/10)+'–'+(Math.round(b*10)/10);
+  }
+  function stars(r){return '★'.repeat(r)+'<span>'+'★'.repeat(5-r)+'</span>';}
+  function months(m){return m==null?'':m===1?'1 month ago':m+' months ago';}
+  function explain(c){
+    var r=c.rating,top=c.rating_max||r;
+    if(c.status==='determined')return 'Determined: no missing input can change this rating.';
+    if(c.status==='limited')return 'Data-limited: the conservative '+r+'★ is shown and used by filters and sorting. '+
+      'With the missing data at its best possible value the rating would be '+top+'★.';
+    if(c.status==='indeterminate')return 'Indeterminate: missing data alone spans '+r+'–'+top+'★. The conservative '+r+'★ is used by filters.';
+    return '';
+  }
+  function ttmText(c){
+    var t=c.ttm||{};
+    if(!t.required)return ['Not used','Latest quarterly data not newer than the fiscal year, annual filer or annual-only model'];
+    if(t.q_end)return ['To '+t.q_end,'Flows over the last 12 months; balance sheet at the quarter end'];
+    if(t.available)return ['Latest quarterly filing','Profitability blend uses the trailing 12 months'];
+    return ['Missing','Required but not available: worst/best case interval'];
+  }
+  function tagsFor(c,ind){
+    var t=[],notes=c.notes||[];
+    if(ind.state&&ind.state!=='observed')t.push(ind.state);
+    var hasProxy=notes.some(function(n){return n.kind==='proxy';});
+    var hasCarry=notes.some(function(n){return n.kind==='carry_forward';});
+    if(hasProxy&&ind.key==='coverage')t.push('proxy');
+    if(hasCarry&&(c.ttm||{}).q_end&&(ind.key==='nd_ebitda'||ind.key==='roic'))t.push('carried');
+    return t.map(function(s){return '<span class="fd-st '+s+'">'+esc(STATE[s]||s)+'</span>';}).join('');
+  }
+
+  function render(tk){
+    var c=C[tk];if(!c)return '';
+    var row=document.querySelector('tr.asset-row[data-ticker="'+tk.toLowerCase().replace(/"/g,'')+'"]');
+    var name=c.name||(row?row.dataset.name:tk);
+    var head='<div class="fd-head"><div class="fd-title"><span class="fd-kicker">Fundamentals · methodology v'+esc(M.methodology_version||'')+'</span>'+
+      '<span class="nm">'+esc(name)+'</span><span class="tk">'+esc(tk)+'</span>'+
+      (c.model_label?'<span class="md">'+esc(c.model_label)+(c.variant_label?' · '+esc(c.variant_label):'')+'</span>':'')+
+      '</div><button type="button" class="fd-x" aria-label="Close">×</button></div>';
+    var body='';
+    if(c.carried_forward){
+      body+='<div class="fd-banner">This record comes from the refresh of '+esc(String(c.carried_forward.from||'').slice(0,10))+
+        '. The latest refresh could not rebuild this company ('+esc(c.carried_forward.reason||'')+'), so the last valid rating is kept.</div>';
+    }
+    if(c.status==='na'){
+      body+='<div class="fd-box"><h4>Not rated</h4><p>'+esc(c.na_reason||'Insufficient information')+
+        '.</p><p>Missing information is never treated as evidence of weakness: the company is left unrated until its filings allow an assessment.</p></div>';
+    }else{
+      var conf=(c.confidence||'').toLowerCase();
+      var rating='<div class="fd-box fd-rating"><h4>Rating</h4><div class="stars">'+stars(c.rating)+'</div>'+
+        '<div class="disp">'+esc(c.display||'')+'</div>'+
+        '<p>'+esc(explain(c))+'</p>'+
+        (c.score?'<p>Score '+(c.score[0]===c.score[1]?esc(c.score[0]):esc(c.score[0])+'–'+esc(c.score[1]))+' of 100'+
+          (c.coverage!=null?' · data coverage '+Math.round(c.coverage*100)+'%':'')+'</p>':'')+
+        '<p>Confidence <span class="fd-chip '+esc(conf)+'">'+esc(c.confidence||'—')+'</span></p>'+
+        ((c.confidence_reasons||[]).length?'<ul class="fd-list">'+c.confidence_reasons.map(function(r){return '<li>· '+esc(r)+'</li>';}).join('')+'</ul>':'')+
+        '</div>';
+      var tt=ttmText(c);
+      var age='<div class="fd-box"><h4>Data period and age</h4><div class="fd-age">'+
+        (c.last_fy?'<div class="'+(c.stale?'warn':'')+'"><small>Latest fiscal year</small><b>'+esc(c.last_fy)+'</b><em>'+esc(months(c.fy_age_months))+(c.stale?' · older than 15 months':'')+'</em></div>':'')+
+        (c.model!=='holding_lookthrough'?'<div><small>Trailing 12 months (TTM)</small><b>'+esc(tt[0])+'</b><em>'+esc(tt[1])+'</em></div>':'')+
+        (c.n_years?'<div><small>History used</small><b>'+esc(c.n_years)+' fiscal years</b><em>'+(c.short_history?'short history':'annual statements')+'</em></div>':'')+
+        (c.capital?'<div><small>Regulatory capital</small><b>'+esc(c.capital.date||'—')+'</b><em>'+esc(c.capital.form||'data-base')+'</em></div>':'')+
+        (c.net_capital?'<div><small>Net capital</small><b>'+esc(c.net_capital.date||'latest filing')+'</b><em>broker-dealer filing</em></div>':'')+
+        '</div>';
+      var lim=c.limiters||[];
+      age+='<h4 style="margin-top:12px">What limits the rating</h4>'+(lim.length?'<ul class="fd-list">'+lim.map(function(l){
+          return '<li><span class="fd-chip '+esc(l.kind)+'">'+esc(KIND[l.kind]||l.kind)+'</span><span>'+esc(l.reason||'')+(l.level?' (max '+l.level+'★)':'')+'</span></li>';
+        }).join('')+'</ul>':'<p>No cap or unmet requirement: the score alone sets the rating.</p>')+'</div>';
+      body+='<div class="fd-top">'+rating+age+'</div>';
+      if(c.lookthrough){
+        body+='<div class="fd-box"><h4>Look-through holding</h4><p>The rating follows the main investee, capped by the holding\'s own leverage.</p>'+
+          '<ul class="fd-list">'+(c.caps||[]).map(function(x){return '<li>· '+esc(x)+'</li>';}).join('')+'</ul>'+
+          (C[c.lookthrough]?'<p><button type="button" class="fd-link" data-fund-open="'+esc(c.lookthrough)+'">Open '+esc(c.lookthrough)+' details</button></p>':'')+'</div>';
+      }
+      if((c.dimensions||[]).length){
+        body+='<div class="fd-box"><h4>Dimensions (conservative score, hatched = best case with missing data)</h4><div class="fd-dims">'+
+          c.dimensions.map(function(d){
+            var a=+d.inf||0,b=d.sup==null?a:+d.sup;
+            return '<div class="fd-dim"><span>'+esc(d.label)+' <small style="color:var(--fd-dim)">· weight '+esc(d.weight)+'</small></span>'+
+              '<div class="fd-bar"><i class="sup" style="width:'+Math.max(0,Math.min(100,b))+'%"></i><i class="inf" style="width:'+Math.max(0,Math.min(100,a))+'%"></i></div>'+
+              '<span>'+(a===b?a.toFixed(1):a.toFixed(1)+'–'+b.toFixed(1))+'</span></div>';
+          }).join('')+'</div></div>';
+      }
+      if((c.indicators||[]).length){
+        var dl={};(c.dimensions||[]).forEach(function(d){dl[d.key]=d.label;});
+        var last='',rows='';
+        c.indicators.forEach(function(i){
+          var m=IM[i.key]||{label:i.key,unit:'ratio',desc:''};
+          if(i.dim!==last){last=i.dim;rows+='<tr class="dim-row"><td colspan="5">'+esc(dl[i.dim]||i.dim)+'</td></tr>';}
+          rows+='<tr><td><b>'+esc(m.label)+'</b>'+tagsFor(c,i)+'<br><span style="color:var(--fd-dim);font-size:.74rem">'+esc(m.desc)+'</span></td>'+
+            '<td class="v">'+value(i,m.unit)+'</td><td class="v">'+pts(i.pts)+'</td><td class="v">'+esc(i.weight)+'</td><td class="b">'+esc(i.basis||'')+'</td></tr>';
+        });
+        body+='<div class="fd-box"><h4>Indicators</h4><div class="fd-table-wrap"><table class="fd-table"><thead><tr><th>Indicator</th><th>Value</th>'+
+          '<th>Points (0–100)</th><th>Weight</th><th>Period and source basis</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+          '<p>A gap scores 0 in the conservative score and 100 in the best case; an interval comes from provable bounds. Annual balances carried into the TTM and proxies are flagged and are never shown as quarterly observations or reported values.</p></div>';
+      }
+      if(c.capital){
+        var k=c.capital;
+        body+='<div class="fd-box"><h4>Regulatory capital (same entity, date and regime)</h4><dl class="fd-kv">'+
+          '<dt>CET1 ratio</dt><dd>'+num(k.cet1,'pct')+'</dd><dt>Requirement</dt><dd>'+num(k.requirement,'pct')+(k.requirement_basis?' · '+esc(k.requirement_basis):'')+'</dd>'+
+          '<dt>Buffer</dt><dd>'+num(k.buffer_pp,'pp')+'</dd><dt>Data-base</dt><dd>'+esc(k.date||'—')+'</dd>'+
+          '<dt>Entity</dt><dd>'+esc(k.entity||'—')+'</dd><dt>Regime</dt><dd>'+esc(k.regime||'—')+'</dd>'+
+          '<dt>Approach</dt><dd>'+esc(k.approach||'—')+'</dd><dt>Source</dt><dd>'+esc(k.source||'—')+'</dd></dl></div>';
+      }
+      if(c.net_capital){
+        var n=c.net_capital;
+        body+='<div class="fd-box"><h4>Broker-dealer net capital</h4><dl class="fd-kv"><dt>Coverage (binding entity)</dt><dd>'+num(n.coverage,'x')+'</dd>'+
+          (n.binding_entity?'<dt>Binding entity</dt><dd>'+esc(n.binding_entity)+'</dd>':'')+(n.aggregate!=null?'<dt>Aggregate</dt><dd>'+num(n.aggregate,'x')+'</dd>':'')+
+          (n.source?'<dt>Source</dt><dd>'+esc(n.source)+'</dd>':'')+'</dl></div>';
+      }
+      if((c.notes||[]).length){
+        body+='<div class="fd-box"><h4>Data notes, proxies and limitations</h4><div class="fd-notes">'+c.notes.map(function(n){
+          return '<div class="fd-note '+esc(n.kind)+'"><b>'+esc(NOTE[n.kind]||n.kind)+'</b>'+esc(n.text)+'</div>';
+        }).join('')+'</div></div>';
+      }
+    }
+    var foot='<div class="fd-foot">Fundamentals rate the financial quality of the company from filed statements and regulatory data only '+
+      '(CVM, SEC EDGAR, BCB IF.data). No price, valuation or technical analysis, and independent of RSI signals, Setup Buy, Priority and drawdown zones. '+
+      'Methodology v'+esc(M.methodology_version||'')+' (frozen'+(M.freeze_tag?', '+esc(M.freeze_tag):'')+') · built '+esc(String(M.built_at||'').slice(0,10))+
+      ' · refreshed '+esc(String(M.refreshed_at||'').slice(0,10))+(M.data_view?' · '+esc(M.data_view):'')+'.</div>';
+    return '<div class="fd-card">'+head+'<div class="fd-body">'+body+'</div>'+foot+'</div>';
+  }
+
+  var modal;
+  function open(tk){
+    if(!C[tk])return;
+    if(!modal){
+      modal=document.createElement('dialog');modal.className='fund-modal';
+      document.body.appendChild(modal);
+      modal.addEventListener('click',function(e){
+        if(e.target===modal||e.target.closest('.fd-x')){modal.close();return;}
+        var l=e.target.closest('[data-fund-open]');
+        if(l)open(l.getAttribute('data-fund-open'));
+      });
+    }
+    modal.setAttribute('aria-label','Fundamentals of '+tk);
+    modal.innerHTML=render(tk);
+    if(!modal.open)modal.showModal();
+    modal.scrollTop=0;
+  }
+  window.openFundamentals=open;
+  document.addEventListener('keydown',function(e){
+    var el=document.activeElement;
+    if((e.key==='Enter'||e.key===' ')&&el&&el.matches&&el.matches('.fund-btn[data-fund]')){
+      e.preventDefault();e.stopPropagation();open(el.getAttribute('data-fund'));
+    }
+  },true);
+  // Capture: beat the row-expand handler, like the drawdown and backtest icons.
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.fund-btn[data-fund],.dq-action[data-fund]');
+    if(!b)return;
+    e.stopPropagation();e.preventDefault();
+    open(b.getAttribute('data-fund'));
+  },true);
+})();
+"""
 
 
 def _overview_donut_svg(parts) -> str:
@@ -8737,8 +9065,9 @@ def _build_sector_radar(df: pd.DataFrame) -> str:
 
 
 def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict | None = None,
-                       show_sector: bool = False) -> str:
+                       show_sector: bool = False, fund: dict | None = None) -> str:
     dd_data = dd_data or {}
+    fund_by = (fund or {}).get("by_ticker") or {}
     rows_html = ""
     for sig in SIGNAL_ORDER:
         sub = df_sector[df_sector["Signal"] == sig].copy()
@@ -8876,8 +9205,9 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             )
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
+            fund_sort, fund_attr, fund_cell = _fund_cell(tkey, fund_by.get(tkey))
             rows_html += f'''
-            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -8891,6 +9221,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
               <td class="col-cagr" data-sort="{window_cells[5][0]}">{window_cells[5][1]}</td>
               <td class="col-cagr" data-sort="{window_cells[10][0]}">{window_cells[10][1]}</td>
               <td class="col-cagr" data-sort="{cagr_sort}">{cagr_cell}</td>
+              <td class="col-fund" data-sort="{fund_sort}">{fund_cell}</td>
               <td class="col-priority" data-sort="{priority}">{priority_cell}</td>
               <td class="col-sig"><span class="signal-badge {sig_cls}"{sig_title}>{sig_lbl}{gate_badge}</span></td>
               <td class="col-vol" data-sort="{vol_sort}">{_volume_badge(r.get("Vol_High"), vol_ratio)}</td>
@@ -9343,7 +9674,7 @@ def _dd_week_diagnostics(entry: dict, today: date) -> tuple[str, bool, str]:
 
 
 def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None = None,
-                         today: date | None = None) -> str:
+                         today: date | None = None, fund: dict | None = None) -> str:
     """Build a per-asset, evidence-based data diagnostic for this exact run."""
     configured = [(_configured_ticker(asset), asset) for asset in assets]
     rendered = {str(row["Ticker"]): row for _, row in df.iterrows()}
@@ -9552,6 +9883,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
         <p>RSI snapshots come from Yahoo{cmc_note}. Historical DD uses Yahoo or CoinMetrics, with fallback and Brazilian adjustment-break cleanup recorded per asset.</p>
         <dl><dt>Adjusted series</dt><dd>{adjusted_count}</dd><dt>Break trims</dt><dd>{cleaned_count}</dd></dl>
       </article>
+      {_build_fund_quality_card(df, fund if fund is not None else load_fundamentals(), today)}
     </div>
     <div class="dq-table-wrap">
       <table class="dq-table">
@@ -9660,11 +9992,189 @@ def _build_cagr_filter(df: pd.DataFrame, dd_data: dict) -> str:
     return f'<div class="filter-group cagr-filter"><label>CAGR</label><div class="cagr-sets">{html_sets}</div></div>'
 
 
+# ==============================================================
+# FUNDAMENTALS — financial quality rating (1-5★) from fundamentals.json
+# ==============================================================
+# The rating comes only from filed statements and regulatory data (CVM, SEC EDGAR, BCB IF.data), never
+# from prices. It is produced by `python -m fundamentals.pipeline refresh` (methodology v1.2, frozen) and
+# only read here, so the daily run never recomputes it. It is independent of the RSI signals, Setup Buy,
+# Priority and the drawdown zones.
+FUNDAMENTALS_FILE = Path(__file__).with_name("fundamentals.json")
+FUND_STALE_DAYS = 45          # refresh expected monthly; older than this -> Data Quality warning
+FUND_FILTERS = (("5", "5★"), ("4", "4★"), ("3", "3★"), ("2", "2★"), ("1", "1★"), ("na", "N/A"))
+FUND_HINT = ("Financial quality of the company from its filed statements only (no price, valuation or "
+             "technical analysis). Conservative rating: missing data never raises it. Click a rating for details.")
+
+
+def load_fundamentals(path: Path | None = None) -> dict:
+    """Last validated Fundamentals export, keyed by the dashboard ticker.
+
+    Never raises: a missing or unreadable file leaves the column at '—' and is reported in Data Quality."""
+    out = {"ok": False, "error": None, "meta": {}, "by_ticker": {}, "unmatched": []}
+    path = path or FUNDAMENTALS_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("feature") != "fundamentals" or not isinstance(data.get("companies"), dict):
+            raise ValueError("unexpected format")
+    except FileNotFoundError:
+        out["error"] = f"{path.name} not found"
+        return out
+    except (OSError, ValueError) as exc:
+        out["error"] = f"{path.name} unreadable ({exc})"
+        return out
+    comps = data["companies"]
+    key = {str(a["ticker"]): _configured_ticker(a) for a in assets}
+    out["by_ticker"] = {key[t]: rec for t, rec in comps.items() if t in key}
+    out["unmatched"] = sorted(key[t] for t in key if t not in comps)
+    out["meta"] = {k: v for k, v in data.items() if k != "companies"}
+    out["ok"] = True
+    return out
+
+
+def _fund_age_days(meta: dict, today: date | None = None) -> int | None:
+    try:
+        refreshed = datetime.fromisoformat(str(meta.get("refreshed_at", "")).replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+    return ((today or datetime.now(timezone.utc).date()) - refreshed).days
+
+
+def _fund_cell(ticker: str, rec: dict | None) -> tuple[str, str, str]:
+    """Matrix cell of the Fundamentals column: (sort value, filter value, cell html)."""
+    if rec is None or rec.get("status") == "not_company":
+        title = "Not a company: no fundamentals rating" if rec else "No fundamentals record"
+        return ("-3" if rec is None else "-2"), "", f'<span class="dd-na" title="{title}">—</span>'
+    tk = escape(ticker, quote=True)
+    if rec.get("status") == "na":
+        reason = escape(f"Not rated: {rec.get('na_reason') or 'insufficient information'}. Click for details.", quote=True)
+        return "-1", "na", (f'<button class="fund-btn fund-na" type="button" data-fund="{tk}" title="{reason}" '
+                            f'aria-label="Fundamentals not rated">N/A</button>')
+    rating = int(rec["rating"])
+    top = int(rec.get("rating_max") or rating)
+    score = rec.get("score") or [0, 0]
+    s_inf = float(score[0]) if isinstance(score[0], (int, float)) else 0.0
+    parts = [str(rec.get("display") or f"{rating}★"), f"confidence {rec.get('confidence') or '—'}"]
+    if rec.get("last_fy"):
+        parts.append(f"latest FY {rec['last_fy']}")
+    if rec.get("status") == "limited":
+        parts.append(f"missing data could raise it to {top}★")
+    elif rec.get("status") == "indeterminate":
+        parts.append(f"missing data spans {rating}–{top}★")
+    if rec.get("stale"):
+        parts.append("latest fiscal year older than 15 months")
+    if rec.get("carried_forward"):
+        parts.append(f"kept from the refresh of {str(rec['carried_forward'].get('from', ''))[:10]}")
+    title = escape(" · ".join(parts) + ". Click for details.", quote=True)
+    cell = (f'<button class="fund-btn fund-r{rating}" type="button" data-fund="{tk}" title="{title}" '
+            f'aria-label="Fundamentals {rating} of 5">'
+            f'<span class="fund-stars">{"★" * rating}<span class="unfilled">{"★" * (5 - rating)}</span></span></button>')
+    return f"{rating + s_inf / 1000:.4f}", str(rating), cell
+
+
+def _build_fund_filter(df: pd.DataFrame, fund: dict) -> str:
+    """Fundamentals filter row: multi-select of the conservative rating (what the column shows), plus N/A."""
+    by = fund.get("by_ticker") or {}
+    counts = {k: 0 for k, _ in FUND_FILTERS}
+    for t in df["Ticker"]:
+        value = _fund_cell(str(t), by.get(str(t)))[1]
+        if value in counts:
+            counts[value] += 1
+    buttons = f'<button class="fbtn active" data-fund="all">All <span class="fc">{len(df)}</span></button>'
+    for value, label in FUND_FILTERS:
+        what = "not rated (insufficient information)" if value == "na" else f"a conservative Fundamentals rating of {label}"
+        buttons += (f'<button class="fbtn" data-fund="{value}" title="Companies with {what}">'
+                    f'{label} <span class="fc">{counts[value]}</span></button>')
+    return f'<div class="filter-group fund-filter"><label>Fundamentals</label>{buttons}</div>'
+
+
+def _fund_payload(df: pd.DataFrame, fund: dict) -> str:
+    """Records of the rendered companies for the details dialog (methodology metadata once)."""
+    by = fund.get("by_ticker") or {}
+    rows = {str(t): by[str(t)] for t in df["Ticker"] if str(t) in by and by[str(t)].get("status") != "not_company"}
+    meta = fund.get("meta") or {}
+    keep = ("methodology_version", "freeze_tag", "built_at", "refreshed_at", "data_view", "ifdata_quarter",
+            "sources", "indicator_meta", "spec_sha256")
+    payload = {"meta": {k: meta.get(k) for k in keep}, "c": rows}
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+
+
+def _build_fund_quality_card(df: pd.DataFrame, fund: dict, today: date | None = None) -> str:
+    """Data Quality card: version, refresh age, coverage and every not-rated or data-limited company."""
+    if not fund.get("ok"):
+        return (
+            '<article class="dq-card is-error fund-dq">'
+            '<div class="dq-card-top"><h3>Fundamentals</h3><span class="dq-chip error">Unavailable</span></div>'
+            f'<p>{escape(str(fund.get("error") or "No data"))}. The Fundamentals column shows “—”; '
+            'every other feature is unaffected.</p></article>'
+        )
+    meta = fund["meta"]
+    by = fund["by_ticker"]
+    names = {str(t): str(n) for t, n in zip(df["Ticker"], df["Name"])}
+    rendered = [r for t, r in by.items() if t in names]
+    count = {k: sum(r.get("status") == k for r in rendered) for k in ("determined", "limited", "indeterminate", "na")}
+    rated = count["determined"] + count["limited"] + count["indeterminate"]
+    stale = sorted(t for t, r in by.items() if r.get("stale") and t in names)
+    carried = sorted(t for t, r in by.items() if r.get("carried_forward") and t in names)
+    unmatched = [t for t in fund.get("unmatched", []) if t in names]
+    age = _fund_age_days(meta, today)
+    old = age is None or age > FUND_STALE_DAYS
+    if not old:
+        chip = ("ok", "Current")
+    else:
+        chip = ("warn", f"{age} days old" if age is not None else "Age unknown")
+    limited = sorted((t, r) for t, r in by.items() if t in names and r.get("status") in ("limited", "indeterminate"))
+    not_rated = sorted((t, r) for t, r in by.items() if t in names and r.get("status") == "na")
+
+    def item(t: str, text: str) -> str:
+        return (f'<li><button class="dq-action" type="button" data-fund="{escape(t, quote=True)}">{escape(t)}</button> '
+                f'{escape(names.get(t, ""))} · <span class="dq-muted">{escape(text)}</span></li>')
+
+    lim_html = "".join(
+        item(t, f"{r.get('display')} · " + "; ".join(str(x.get("reason", "")) for x in r.get("limiters") or []
+                                                      if x.get("kind") == "data"))
+        for t, r in limited)
+    na_html = "".join(item(t, f"Not rated · {r.get('na_reason') or ''}") for t, r in not_rated)
+    warn_html = ""
+    if old:
+        warn_html = (f'<p class="fund-dq-warn">Fundamentals data refreshed '
+                     f'{str(age) + " days ago" if age is not None else "at an unknown date"} '
+                     f'(monthly refresh expected). Each rating stays tied to the filings it was built from.</p>')
+    sources = meta.get("sources") or {}
+    src_html = ""
+    if sources:
+        src_html = ('<p class="dq-muted">Source archives (last modified upstream): '
+                    + escape(" · ".join(f"{k} {v}" for k, v in sources.items())) + '</p>')
+    card_cls = "is-warn" if (old or carried or unmatched) else "is-info"
+    version = escape(str(meta.get("methodology_version", "")))
+    return f'''
+      <article class="dq-card {card_cls} fund-dq">
+        <div class="dq-card-top"><h3>Fundamentals · methodology v{version}</h3><span class="dq-chip {chip[0]}">{escape(chip[1])}</span></div>
+        <p>Financial quality rated from filed statements and regulatory data only (CVM, SEC EDGAR, BCB IF.data); no price input.
+        Refreshed on demand by the Fundamentals workflow; the daily run reuses the last validated file.
+        Ratings are conservative: missing data never raises them, and each limitation is listed below and in the rating details.</p>
+        {warn_html}
+        {src_html}
+        <dl>
+          <dt>Built</dt><dd>{escape(str(meta.get("built_at") or "—")[:10])}</dd>
+          <dt>Refreshed</dt><dd>{escape(str(meta.get("refreshed_at") or "—")[:10])}</dd>
+          <dt>Rated</dt><dd>{rated} of {rated + count["na"]} companies</dd>
+          <dt>Determined</dt><dd>{count["determined"]}</dd>
+          <dt>Data-limited</dt><dd>{count["limited"] + count["indeterminate"]}</dd>
+          <dt>Not rated</dt><dd>{count["na"]}</dd>
+          <dt>Latest FY over 15 months</dt><dd>{len(stale)}</dd>
+          <dt>Kept from an earlier refresh</dt><dd>{len(carried)}</dd>
+          <dt>No record</dt><dd>{len(unmatched)}</dd>
+        </dl>
+        <details class="fund-dq-list"><summary>Data-limited ({len(limited)}) and not rated ({len(not_rated)})</summary>
+          <ul>{lim_html}{na_html}</ul></details>
+      </article>'''
+
+
 # Matrix column widths (%) and the colored column groups above the header row, in column order.
-MATRIX_COL_WIDTHS = ("6.5704", "9.3141", "8.2310", "6.5704", "4.9097", "4.9097", "5.4152", "4.5487",
-                     "4.7653", "4.6931", "5.7762", "6.0650", "6.2816", "6.9314", "7.7978", "7.2202")
+MATRIX_COL_WIDTHS = ("6.1006", "8.6481", "7.6424", "6.1006", "4.5586", "4.5586", "5.0280", "4.2234",
+                     "4.4245", "4.3575", "5.3631", "5.6313", "5.8324", "7.1511", "6.4357", "7.2402", "6.7039")
 MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 2, "#fd7d80"),
-                 ("Analysis", 2, "#b49afa"), ("Returns", 3, "#4bdbab"), ("Strategy", 2, "#f7c351"),
+                 ("Analysis", 2, "#b49afa"), ("Returns", 3, "#4bdbab"), ("Strategy", 3, "#f7c351"),
                  ("Liquidity", 1, "#75cede"))
 
 
@@ -9687,8 +10197,9 @@ def _serialize_dd_entries(dd_data: dict, missing: dict) -> tuple[dict, str]:
 def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None, dd_missing: dict | None = None,
-                  today: date | None = None) -> str:
+                  today: date | None = None, fund: dict | None = None) -> str:
     dd_missing = dict(dd_missing or {})
+    fund = load_fundamentals() if fund is None else fund
     dd_data, dd_data_json = _serialize_dd_entries(dd_data or {}, dd_missing)
     sector_radar_html = _build_sector_radar(df) if with_sectors else ""
     now = sao_paulo_now().strftime("%d/%m/%Y %H:%M BRT")
@@ -9703,7 +10214,9 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     snap_day, snap_hm = now[:5], now[11:16]
 
     executive_rankings = _build_executive_rankings(df)
-    data_contract_html = _build_data_contract(df, dd_data, dd_missing, today)
+    data_contract_html = _build_data_contract(df, dd_data, dd_missing, today, fund)
+    fund_filter_html = _build_fund_filter(df, fund)
+    fund_json = _fund_payload(df, fund)
     zone_filter_html = _build_zone_filter(df, dd_data)
     cagr_filter_html = _build_cagr_filter(df, dd_data)
     setup_filter_html = _build_setup_filter(df, dd_data)
@@ -9738,7 +10251,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
         s_counts = sub["Signal"].value_counts().to_dict()
         market_buttons += f'''<button class="fbtn" data-market="{grupo.lower()}">{title} <span class="fc">{cnt}</span></button>'''
 
-        rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors)
+        rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors, fund=fund)
         sector_panels += f'''
       <div class="sector-panel {"active" if first else ""}" id="panel-{grupo.lower()}">
         <div class="panel-summary"><h3>{title} <span class="market-n"></span></h3>
@@ -9765,9 +10278,10 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                 <th class="th-sort th-r" data-col="10" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
                 <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
                 <th class="th-sort th-r" data-col="12" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
-                <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
+                <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{FUND_HINT}">Fundamentals</th>
+                <th class="th-sort th-c" data-col="14" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
                 <th>Signal</th>
-                <th class="th-sort th-c" data-col="15">Volume</th>
+                <th class="th-sort th-c" data-col="16">Volume</th>
               </tr>
             </thead>
             <tbody>{rows}
@@ -9922,6 +10436,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {OVERVIEW_COCKPIT_CSS}
 {SEARCH_PREVIEW_CSS}
 {TOPBAR_DOCK_CSS}
+{FUNDAMENTALS_CSS}
 </style>
 </head>
 <body class="research-v2 profile-field-v3 fm">
@@ -10000,6 +10515,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
         </div>
         {zone_filter_html}
         {cagr_filter_html}
+        {fund_filter_html}
         <div class="filter-group market-filter">
           <label>Market</label>
           {market_buttons}
@@ -10015,10 +10531,10 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </div>
 
 <div class="footer">
-  Financial Monitor Research · Updated <a>{now}</a> · Data: Yahoo Finance + CoinMetrics + CoinMarketCap · Static research dashboard
+  Financial Monitor Research · Updated <a>{now}</a> · Data: Yahoo Finance + CoinMetrics + CoinMarketCap · Fundamentals: CVM + SEC EDGAR + BCB · Static research dashboard
 </div>
 
-<script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};</script>
+<script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
 </script>
@@ -10042,6 +10558,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </script>
 <script>
 {BACKTEST_RESULTS_SCRIPT}
+</script>
+<script>
+{FUNDAMENTALS_SCRIPT}
 </script>
 </body>
 </html>'''
@@ -10078,7 +10597,14 @@ def main():
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
 
     print("[3/3] Generating dashboard HTML...")
-    html = generate_html(df, deltas, dd_data, signal_history=signal_history, dd_missing=dd_missing, today=dd_today)
+    fund = load_fundamentals()
+    if fund["ok"]:
+        print(f"  [OK] fundamentals v{fund['meta'].get('methodology_version')} for {len(fund['by_ticker'])} assets "
+              f"(refreshed {str(fund['meta'].get('refreshed_at', ''))[:10]})")
+    else:
+        print(f"  [WARN] fundamentals unavailable: {fund['error']} (column shows '—')")
+    html = generate_html(df, deltas, dd_data, signal_history=signal_history, dd_missing=dd_missing, today=dd_today,
+                         fund=fund)
     OUTPUT_FILE.write_text(html, encoding="utf-8")
     print(f"  [OK] Saved to: {OUTPUT_FILE}")
     print(f"  [dd-timing] total generation: {perf_counter() - started:.2f}s; HTML: {OUTPUT_FILE.stat().st_size} bytes")
