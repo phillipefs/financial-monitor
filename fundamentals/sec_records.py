@@ -28,6 +28,26 @@ from .canonical import (ALT_AGGREGATES, ANNUAL_FORMS, DA_PARTS, DA_TAGS, DEBT_LT
 SPLICE_TOL = 0.005
 QUARTER_FORMS = {"10-Q", "10-Q/A"}
 
+# v1.1.2 coverage release (data layer; off = v1.1.1 behaviour, so the frozen release stays reproducible)
+COVERAGE_V112 = False
+SBC_NOTES = (US, "AllocatedShareBasedCompensationExpense")
+SBC_FACE_TAGS = {"ShareBasedCompensation", "AdjustmentsForSharebasedPayments", "AllocatedShareBasedCompensationExpense"}
+PROV_V112 = [(US, "AccruedCappingClosurePostClosureAndEnvironmentalCostsNoncurrent")]
+INTEREST_UB = (US, "InterestExpenseIncludingOtherFinancialCharges")     # extension face line mapped by label (FSDS)
+LEASE_FACE = [(US, "LeaseLiabilitiesFaceCurrent"), (US, "LeaseLiabilitiesFaceNoncurrent")]      # idem (total leases)
+FIN_LEASE_TOTAL = (US, "FinanceLeaseLiability")     # taxonomy total of the two finance-lease parts (same concept)
+OP_LEASE_TOTAL = (US, "OperatingLeaseLiability")
+NP_FIELDS = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "dividends_received")
+
+
+def _prov_tags():
+    return SUM_TAGS["lt_provisions"] + (PROV_V112 if COVERAGE_V112 else [])
+
+
+def _np_tags(f: str) -> set:
+    tags = {t for _, t in SUM_TAGS[f]} | {t for _, t in ALT_AGGREGATES.get(f, [])}
+    return tags | (SBC_FACE_TAGS if f == "sbc" else set())
+
 V11_TAGS: Dict[str, List[Tuple[str, str]]] = {
     "op_lease_liab": [(US, "OperatingLeaseLiability")],
     "op_lease_cost": [(US, "OperatingLeaseCost"), (US, "OperatingLeaseExpense")],
@@ -130,10 +150,11 @@ EXTRA_TAGS = [(US, "LongTermDebt"), (US, "LongTermDebtCurrent"), (US, "DebtInstr
               (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"),
               (US, "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign"),
               (US, "IncomeLossFromContinuingOperations"), (US, "SalesRevenueServicesNet"),
-              (US, "LesseeOperatingLeaseLiabilityPaymentsDue")]
+              (US, "LesseeOperatingLeaseLiabilityPaymentsDue"),
+              SBC_NOTES, INTEREST_UB, *PROV_V112, *LEASE_FACE, FIN_LEASE_TOTAL]
 EXTRA_DURATION = {"IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic",
                   "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign", "IncomeLossFromContinuingOperations",
-                  "SalesRevenueServicesNet"}
+                  "SalesRevenueServicesNet", SBC_NOTES[1], INTEREST_UB[1]}
 
 
 def _all_candidates() -> Dict[Tuple[str, str], bool]:
@@ -531,6 +552,9 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             if a is not None and vals and abs(a[0][0] - sum(vals.values())) <= SPLICE_TOL * max(abs(a[0][0]), 1.0):
                 fz["_st_comp_proven"] = True
                 break
+    # the expense concept in the notes is used only by a company that reports it for the latest fiscal year (a partial or
+    # discontinued series, e.g. one award type tagged without dimension in older years, is not the total)
+    sbc_notes_known = COVERAGE_V112 and bool(years) and years[-1]["cand"].get(SBC_NOTES) is not None
     recs = []
     for i, y in enumerate(years):
         v, vf, prov, flags = {}, {}, {}, set()
@@ -567,6 +591,13 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             # net interest expense is a LOWER bound of gross interest expense: best case only (v1.1)
             v["fin_expense_lower"] = -v["net_interest_nonop"]
             flags.add("interest_net_lower_bound")
+        if COVERAGE_V112 and v.get("fin_expense") is None and y["cand"].get(INTEREST_UB) is not None:
+            # v1.1.2: face line 'interest expense and other financial charges' (extension element mapped by label):
+            # interest expense is one of its components, so it is an upper bound (worst case only)
+            a = _val(y["cand"][INTEREST_UB], track)
+            v["fin_expense_upper"] = abs(a[0])
+            prov["fin_expense_upper"] = f"FSDS face extension (label: interest expense and other financial charges)"
+            flags.add("interest_upper_bound_face")
         if derivable("ebit", y) and v.get("ebit") is None and v.get("pretax") is not None:
             fe = v.get("fin_expense") if v.get("fin_expense") is not None else v.get("fin_expense_lower")
             if fe is not None:
@@ -605,10 +636,20 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
                         parts[c] = abs(a[0])
                 put(f, tot if found else None, max(fds) if fds else None, "+".join(found))
                 v["_sumparts_" + f] = parts          # v1.1.1: per-component evidence (see _sum_parts_evidence)
+            if COVERAGE_V112 and f == "sbc" and v.get("sbc") is None and y["cand"].get(SBC_NOTES) is not None:
+                pres_y = (presented or {}).get(y["accn"]) or set()
+                on_face = SBC_NOTES[1] in pres_y
+                if on_face or (sbc_notes_known and pres_y and not (pres_y & SBC_FACE_TAGS)):
+                    # v1.1.2: the cash-flow face shows share-based compensation under the expense concept, or shows no
+                    # SBC line at all (aggregated in other items): the expense reported for the year measures it
+                    a = _val(y["cand"][SBC_NOTES], track)
+                    put("sbc", abs(a[0]), a[1], ("face" if on_face else "notes") + ": AllocatedShareBasedCompensationExpense")
+                    v["_sumparts_sbc"] = {SBC_NOTES: abs(a[0])}
+                    flags.add("sbc_expense_concept" if on_face else "sbc_from_notes")
         x, fd, src = value("st_investments", y)
         put("st_investments", x, fd, src)
         tot, found, fds = 0.0, [], []
-        for c in SUM_TAGS["lt_provisions"]:
+        for c in _prov_tags():
             h = y["cand"].get(c)
             if h is not None:
                 a = _val(h, track)
@@ -628,7 +669,7 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
                 x, fd, src = _value_open(fz, "st_investments", y, track)
                 put(pf + "st_investments", x, fd, src)
                 tot, found = 0.0, []
-                for c in SUM_TAGS["lt_provisions"]:
+                for c in _prov_tags():
                     h = y["cand_open"].get(c)
                     if h is not None:
                         tot += _val(h, track)[0]
@@ -648,6 +689,18 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
         for ck, pf in (("cand", ""), ("cand_open", "open_")):
             if v.get(pf + "op_lease_liab") is not None:
                 continue
+            if COVERAGE_V112 and all(y[ck].get(t) is not None for t in LEASE_FACE):
+                # v1.1.2 identity: total lease liabilities on the face (current + noncurrent) minus finance leases
+                tot = sum(abs(_val(y[ck][t], track)[0]) for t in LEASE_FACE)
+                fin = [y[ck].get(t) for t in LEASE_US]
+                if not all(h is not None for h in fin) and y[ck].get(FIN_LEASE_TOTAL) is not None:
+                    fin = [y[ck].get(FIN_LEASE_TOTAL)]
+                if all(h is not None for h in fin):
+                    put(pf + "op_lease_liab", tot - sum(abs(_val(h, track)[0]) for h in fin), None,
+                        "identity: face lease liabilities - finance lease liabilities")
+                    flags.add("op_lease_from_face_identity")
+                    continue
+                v[pf + "op_lease_liab_ub"] = tot - sum(abs(_val(h, track)[0]) for h in fin if h is not None)
             parts = [y[ck].get(p) for p in OP_LEASE_PARTS]
             got = [_val(h, track)[0] for h in parts if h is not None]
             if got:
@@ -660,7 +713,22 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
         if v.get("inventory_increase") is not None:
             v["inventory_change_cash"] = -v["inventory_increase"]      # cash sign: negative = outflow
             vf["inventory_change_cash"] = vf.get("inventory_increase")
+        np_ = None
+        if COVERAGE_V112 and (presented or {}).get(y["accn"]):
+            # v1.1.2: optional cash-flow fields with no line on the face of the year's own annual filing (full face
+            # presentation, SEC Financial Statement Data Sets): the statement shows no such flow (plan A5.6 G3 integrity).
+            # SBC also reported as an expense in the notes in any year: the notes series follows the evidence rule instead
+            pres_y = (presented or {})[y["accn"]]
+            if "__CF_PRESENTATION_KNOWN__" in pres_y:
+                # only with the cash-flow statement's own presentation in the extract, and no unrecognised line whose
+                # label could carry the field (e.g. 'Non-cash stock and deferred compensation expense')
+                np_ = {f for f in NP_FIELDS if not (pres_y & _np_tags(f)) and f"__SUSPECT_{f}__" not in pres_y}
+            else:
+                np_ = set()
+            if sbc_notes_known:
+                np_.discard("sbc")
         recs.append({
+            "not_presented": np_ or set(),
             "frozen_fields": {f for f, t in fz.items() if isinstance(t, tuple)},
             "source": "SEC", "fy_end": pd.Timestamp(y["fy_end"]), "fy_start": pd.Timestamp(y["fy_start"]),
             "days": _days(y["fy_start"], y["fy_end"]), "currency": book["unit"], "template": "general",
@@ -669,7 +737,7 @@ def resolve(book: dict, asof: Optional[pd.Timestamp], track: str, presented: Opt
             "accn": y["accn"], "v": v, "vf": vf, "prov": prov, "flags": flags,
         })
     _debt_components(recs)
-    _sum_parts_evidence(recs)
+    _sum_parts_evidence(recs, presented if COVERAGE_V112 else None)
     ttm = _ttm(book, years, recs, fz, track, asof)
     if ttm is not None:
         _debt_components([ttm], ref=recs[-1])
@@ -680,7 +748,7 @@ SUM_PART_FIELDS = ("capex", "sbc", "issuance", "buybacks", "dividends_paid", "di
 SUM_PART_END_GAP = ("capex", "sbc")     # recurrent components: present last year, absent in the latest = gap
 
 
-def _sum_parts_evidence(recs: List[dict]) -> None:
+def _sum_parts_evidence(recs: List[dict], presented: Optional[Dict[str, set]] = None) -> None:
     """v1.1.1 G3 rule for optional fields summed from components (no aggregate tag): a component absent in a year
     while present (non-zero) in both adjacent years, or absent in the latest year after being present (capex, SBC),
     makes the field a gap. v1.1 summed whatever components were present, so dropping one shrank the total (e.g. VST
@@ -694,9 +762,13 @@ def _sum_parts_evidence(recs: List[dict]) -> None:
             parts = r["v"].get(key)
             if parts is None or r["v"].get(f) is None:
                 continue
+            pres_i = (presented or {}).get(r.get("accn")) if presented else None
+            cf_ok = bool(pres_i) and "__CF_PRESENTATION_KNOWN__" in pres_i and f"__SUSPECT_{f}__" not in pres_i
             for t in tags:
                 if parts.get(t) is not None:
                     continue
+                if cf_ok and t[1] not in pres_i:
+                    continue                      # v1.1.2: component not presented on the year's own face statement
                 sand = (i - 1 >= 0 and pres[t][i - 1]) and (i + 1 < n and pres[t][i + 1])
                 end = f in SUM_PART_END_GAP and i == n - 1 and i > 0 and pres[t][i - 1]
                 if sand or end:
@@ -902,6 +974,27 @@ def _lease(v, vf, prov, cand, pf, track, book):
     parts = LEASE_IF if IF in book["taxonomies"] else LEASE_US
     found = [(p, cand.get(p)) for p in parts]
     found = [(p, _val(h, track)) for p, h in found if h is not None]
+    if COVERAGE_V112 and IF not in book["taxonomies"] and len(found) < len(parts):
+        tot = cand.get(FIN_LEASE_TOTAL)
+        if tot is not None:
+            # v1.1.2: the finance-lease total tag is the same concept as the sum of its two parts
+            x = _val(tot, track)
+            v[pf + "lease_liab"], vf[pf + "lease_liab"], prov[pf + "lease_liab"] = abs(x[0]), x[1], FIN_LEASE_TOTAL[1]
+            return
+        if not found and all(cand.get(t) is not None for t in LEASE_FACE):
+            # v1.1.2 identity (same filing, same date): lease liabilities on the face (current + noncurrent)
+            # minus the operating lease liability reported for that date = finance lease liabilities
+            op = cand.get(OP_LEASE_TOTAL)
+            ops = [op] if op is not None else [cand.get(t) for t in OP_LEASE_PARTS]
+            if all(h is not None for h in ops):
+                face = sum(abs(_val(cand[t], track)[0]) for t in LEASE_FACE)
+                opv = sum(abs(_val(h, track)[0]) for h in ops)
+                diff = face - opv
+                if diff >= -0.005 * face:
+                    v[pf + "lease_liab"] = max(0.0, diff)
+                    vf[pf + "lease_liab"] = max(_val(h, track)[1] or "" for h in ops + [cand[t] for t in LEASE_FACE])
+                    prov[pf + "lease_liab"] = "identity: face lease liabilities - operating lease liability"
+                    return
     if found:
         v[pf + "lease_liab"] = sum(x[0] for _, x in found)
         vf[pf + "lease_liab"] = max(x[1] or "" for _, x in found)
@@ -1010,7 +1103,7 @@ def _ttm(book, years, recs, fz, track, asof) -> Optional[dict]:
         _debt_lease(v, vf, prov, pseudo, ck, pf, fz, track, book)
     for pf, key in (("", "bal"), ("open_", "bal_prev")):
         tot, found = 0.0, []
-        for c in SUM_TAGS["lt_provisions"]:
+        for c in _prov_tags():
             h = q[key].get(c)
             if h is not None:
                 tot += _val(h, track)[0]

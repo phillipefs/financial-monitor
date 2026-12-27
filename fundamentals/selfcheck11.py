@@ -236,6 +236,8 @@ def run(removals: int = 2, verbose: bool = True, out_name: str = "selfcheck_v11.
                 facts = SEC.company_facts_supplemented(c.cik) if c.cik else None
                 if not facts:
                     continue
+                if SR.COVERAGE_V112:
+                    facts = B._v112_facts(c.cik, facts)      # v1.1.2: same inputs as the rated company
                 book, pres = cd.books[-1]
                 recs, _, fz = SR.resolve(book, None, "rev", pres)
                 ends = [str(r["fy_end"])[:10] for r in recs][-8:]

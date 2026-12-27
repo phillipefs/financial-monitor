@@ -200,3 +200,64 @@ def load_itr_q3(year: int, refresh: bool = False) -> Dict[str, pd.DataFrame]:
 
 def itr_years() -> List[int]:
     return sorted(int(re.search(r"(\d{4})", p.name).group(1)) for p in ITR_DIR.glob("itr_cia_aberta_*.zip"))
+
+
+# ------------------------------------------------------------------ v1.1.2: DMPL fixed accounts (equity-settled SBC)
+DMPL_CODES = ("5.01", "5.02", "5.03", "5.04", "5.04.03", "5.05", "5.06", "5.07")
+
+
+def load_dmpl(kind: str, year: int, refresh: bool = False) -> pd.DataFrame:
+    """Statement of changes in equity (DMPL), fixed accounts only, total-equity column (consolidated column for
+    consolidated statements, parent equity column for individual ones). Cached separately so the statement
+    pickles of earlier versions stay untouched."""
+    cache = WORK_DIR / f"cvm_{kind}_dmpl_{year}.pkl"
+    if cache.exists() and not refresh:
+        return pd.read_pickle(cache)
+    path = download(kind, year)
+    z = zipfile.ZipFile(path)
+    names = set(z.namelist())
+    frames = []
+    for scope, col in (("con", "Patrimônio Líquido Consolidado"), ("ind", "Patrimônio Líquido")):
+        name = f"{kind}_cia_aberta_DMPL_{scope}_{year}.csv"
+        if name not in names:
+            continue
+        df = _read_csv(z, name)
+        if df.empty or "COLUNA_DF" not in df.columns:
+            continue
+        df = df[(df["COLUNA_DF"].astype(str).str.strip() == col) & df["CD_CONTA"].isin(DMPL_CODES)].copy()
+        scale = df["ESCALA_MOEDA"].map(SCALE).fillna(1.0)
+        df["VL"] = pd.to_numeric(df["VL_CONTA"], errors="coerce") * scale
+        df["ORDEM"] = (df["ORDEM_EXERC"].str.contains("LTIMO", na=False) & ~df["ORDEM_EXERC"].str.contains("PEN", na=False)).map(
+            {True: "U", False: "P"})
+        df["SCOPE"] = scope
+        frames.append(df[["CNPJ_CIA", "VERSAO", "ORDEM", "DT_FIM_EXERC", "SCOPE", "CD_CONTA", "DS_CONTA", "VL"]])
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
+        columns=["CNPJ_CIA", "VERSAO", "ORDEM", "DT_FIM_EXERC", "SCOPE", "CD_CONTA", "DS_CONTA", "VL"])
+    pd.to_pickle(out, cache)
+    return out
+
+
+def dmpl_sbc(cnpj: str, file_year: int, ordem: str, scope: str, fy_end: str, kind: str = "dfp") -> Optional[dict]:
+    """Equity-settled share-based payments recognized in the year (DMPL 5.04.03 'Opções Outorgadas Reconhecidas'),
+    used only when the statement reconciles: 5.03 + 5.04 + 5.05 + 5.06 = 5.07 (5.03 = 5.01 + 5.02)."""
+    d = load_dmpl(kind, file_year)
+    d = d[(d["CNPJ_CIA"] == cnpj) & (d["ORDEM"] == ordem) & (d["SCOPE"] == scope) & (d["DT_FIM_EXERC"].astype(str) == fy_end)]
+    if d.empty:
+        return None
+    ver = pd.to_numeric(d["VERSAO"], errors="coerce").max()
+    d = d[pd.to_numeric(d["VERSAO"], errors="coerce") == ver]
+    val = {r.CD_CONTA: r.VL for r in d.itertuples()}
+    need = ("5.04", "5.04.03", "5.05", "5.06", "5.07")
+    if any(val.get(k) is None or pd.isna(val.get(k)) for k in need):
+        return None
+    start = val.get("5.03")
+    if start is None or pd.isna(start):
+        if val.get("5.01") is None or pd.isna(val.get("5.01")):
+            return None
+        start = val["5.01"] + (0.0 if val.get("5.02") is None or pd.isna(val.get("5.02")) else val["5.02"])
+    tot = start + val["5.04"] + val["5.05"] + val["5.06"]
+    tol = max(1000.0, 0.005 * abs(val["5.07"]))
+    if abs(tot - val["5.07"]) > tol or val["5.04.03"] < 0:
+        return None
+    return {"sbc": float(val["5.04.03"]), "source": f"CVM {kind.upper()} {file_year} DMPL 5.04.03 ({scope}, {ordem}, v{int(ver)})",
+            "reconciled": True}

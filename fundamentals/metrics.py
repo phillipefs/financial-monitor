@@ -382,8 +382,12 @@ def compute(records: List[dict], company, asof: Optional[pd.Timestamp] = None, t
     # A fiscal year counts only if it had its own annual filing (first filed within
     # 12 months of year end). Years known only from comparatives filed years later
     # (e.g. the first XBRL 20-F) lack full statements. Metadata rule, not a value rule.
+    # v1.1.2: a year first published as a comparative (IPO / spin-off: the first 10-K carries three years of
+    # results and two balance sheets) also counts when its year-end balance sheet is reported, i.e. full statements
     recs = [r for r in recs if r.get("filed") is not None and not pd.isna(r["filed"])
-            and (r["filed"] - r["fy_end"]).days <= 365]
+            and ((r["filed"] - r["fy_end"]).days <= 365 or
+                 (feat("coverage_v112") and r.get("source") == "SEC" and _num(r["v"].get("total_assets")) is not None
+                  and _num(r["v"].get("equity_total")) is not None))]
     recs = sorted(recs, key=lambda r: r["fy_end"])[-G["window_years"]:]
     res = {"n": len(recs), "indicators": {}, "years": [], "gates": {}, "flags": set(), "avail": avail_info,
            "currency": recs[-1]["currency"] if recs else None, "last_fy": recs[-1]["fy_end"] if recs else None,
@@ -453,6 +457,8 @@ def _interest_series(recs, mode) -> List[Tuple[Optional[float], str]]:
             elif mode == "sup":
                 lb = _num(v.get("fin_expense_lower"))
                 out.append((lb if lb is not None else 0.0, "best_case"))
+            elif feat("coverage_v112") and _num(v.get("fin_expense_upper")) is not None:
+                out.append((abs(_num(v.get("fin_expense_upper"))), "bounded"))   # v1.1.2 face upper bound (worst case)
             else:
                 out.append((None, "missing"))
         else:
@@ -758,7 +764,15 @@ def _general(recs, company, res, mode, ttm_info=None):
         ind["gpa"] = "inapplicable"
     else:
         gps = [y["gpa"] for y in years]
-        ind["gpa"] = None if any(x is None for x in gps) else blend(gps, t_gpa, cyc)[0]
+        if feat("coverage_v112") and any(x is None for x in gps) and gps[-1] is not None and \
+                sum(x is None for x in gps) * 2 < len(gps):
+            # v1.1.2: an older year without gross profit is an interval, not a gap of the whole blend: worst case at
+            # minus infinity (S_inf), best case at plus infinity (S_sup); medians stay bounded by the known years
+            big = 1e9 if mode == "sup" else -1e9
+            ind["gpa"] = blend([x if x is not None else big for x in gps], t_gpa, cyc, interval_mode=mode)[0]
+            res["flags"].add("gpa_interval_years")
+        else:
+            ind["gpa"] = None if any(x is None for x in gps) else blend(gps, t_gpa, cyc)[0]
     # D2
     acc = [y["accruals"] for y in years[-min(3, n):]]
     ind["accruals"] = None if any(a is None for a in acc) else float(np.mean(acc))
@@ -844,6 +858,8 @@ def _general(recs, company, res, mode, ttm_info=None):
         runway = None
         if fcf_liq is not None and fcf_liq < 0 and liq_cash is not None:
             runway = liq_cash / abs(fcf_liq)
+        elif feat("coverage_v112") and fcf_liq is not None and fcf_liq >= 0:
+            runway = math.inf      # v1.1.2 fix: no cash burn in the latest year/TTM -> runway unbounded (was 'unknown')
     ind["liquidity"] = {"refinancing": refin, "runway": runway}
     # D4
     nis = [y["ni"] for y in years]
@@ -852,7 +868,20 @@ def _general(recs, company, res, mode, ttm_info=None):
     else:
         ind["loss_freq"] = jeffreys(sum(x < 0 for x in nis), n)
     rs = [y["roic_usd"] for y in years]
-    if any(x is None for x in rs) or (feat("provable_bounds") and any((set(y["gaps"]) & IC_INTERVAL_GAPS) or y.get("op_lease_gap") for y in years)):
+    iv_years = feat("provable_bounds") and any((set(y["gaps"]) & IC_INTERVAL_GAPS) or y.get("op_lease_gap") for y in years)
+    if feat("coverage_v112") and iv_years and all(x is not None for x in rs) and \
+            all(y.get("roic_usd_lo") is not None and y.get("roic_usd_hi") is not None for y in years):
+        # v1.1.2: provable bounds instead of a gap. True median in [med(lo), med(hi)], true minimum in [min(lo), min(hi)]:
+        # worst case (med_hi - min_lo) / max(med_lo, floor); best case max(0, med_lo - min_hi) / max(med_hi, floor)
+        lo = [min(y["roic_usd_lo"], y["roic_usd_hi"]) for y in years]
+        hi = [max(y["roic_usd_lo"], y["roic_usd_hi"]) for y in years]
+        m_lo, m_hi, fl = median(lo), median(hi), G["relative_drawdown_floor"]
+        if mode == "inf":
+            ind["roic_rel_drawdown"] = math.inf if m_lo <= 0 else d2_factor(n) * (m_hi - min(lo)) / max(m_lo, fl)
+        else:
+            ind["roic_rel_drawdown"] = math.inf if m_hi <= 0 else d2_factor(n) * max(0.0, m_lo - min(hi)) / max(m_hi, fl)
+        res["flags"].add("roic_drawdown_interval")
+    elif any(x is None for x in rs) or iv_years:
         # a relative drawdown is not monotone in bounded inputs: any year whose invested capital is an interval
         # makes it a gap (v1.1 covered debt gaps only; v1.1.1 extends it to leases, provisions, short-term
         # investments and opening balances, the G3 violations of v1.1)

@@ -65,9 +65,31 @@ def load_cvm_rows(cnpjs: set) -> Dict[str, Dict[int, pd.DataFrame]]:
 
 def cvm_records(rows_by_file, index, track):
     recs = C.cvm_company_records(rows_by_file, index, track)
+    from . import sec_records as SR
+    if SR.COVERAGE_V112:
+        _v112_dmpl_sbc(recs)
     # CVM: integrity checks already decide zero vs gap; only reported zeros sandwiched by presence become gaps
     C.apply_evidence_rule(recs, ("capex", "da"), zero_is_gap=("capex", "da"), none_to_zero=False)
     return recs
+
+
+def _v112_dmpl_sbc(recs: List[dict]) -> None:
+    """v1.1.2: direct-method cash flow statements carry no reconciliation lines, so the share-based payment
+    add-back cannot appear in them by construction. The equity-settled share-based payments recognized in the
+    year are read from the same filing's DMPL (fixed account 5.04.03), only when the DMPL reconciles."""
+    for r in recs:
+        v, prov = r["v"], r["prov"]
+        if v.get("sbc") is not None or not str(prov.get("cfo", "")).startswith("DFC_MD"):
+            continue
+        ordem = "U" if r["value_file_year"] == r["file_year"] else "P"
+        try:
+            d = CVM.dmpl_sbc(r["cnpj"], int(r["value_file_year"]), ordem, r["scope"], str(r["fy_end"])[:10])
+        except Exception:
+            d = None
+        if d is not None:
+            v["sbc"] = d["sbc"]
+            prov["sbc"] = d["source"] + " (direct-method DFC: equity-settled share-based payments from the DMPL)"
+            r["flags"].add("sbc_from_dmpl")
 
 
 def sec_records(cik: int, track: str, predecessors: Tuple[int, ...] = ()) -> Tuple[List[dict], dict]:
@@ -365,6 +387,224 @@ def _clean(x):
     return x
 
 
+def _v112_facts(cik: int, facts: dict) -> dict:
+    """v1.1.2: company facts without blank-check shell filings, plus extension face lines mapped by label (FSDS)."""
+    from . import sources_fsds as F
+    spac = F.blank_check_accessions(cik)
+    out = {**facts, "facts": {tax: dict(tags) for tax, tags in facts.get("facts", {}).items()}}
+    out["_v112_annual_from_instance"] = _v112_missing_annual(cik, out, spac)
+    if spac:
+        for tax, tags in out["facts"].items():
+            for tag, node in list(tags.items()):
+                units = {u: [x for x in v if x.get("accn") not in spac] for u, v in node.get("units", {}).items()}
+                tags[tag] = {**node, "units": units}
+        out["_v112_blank_check_excluded"] = sorted(spac)
+    ext = F.face_extension_facts(cik)
+    if ext:
+        known = set()
+        for tags in out["facts"].values():
+            for node in tags.values():
+                for vals in node.get("units", {}).values():
+                    known.update(x["end"] for x in vals if x.get("end"))
+        known = sorted(known)
+        unit = C._choose_currency(out["facts"]) or "USD"
+        tx = out["facts"].setdefault("us-gaap", {})
+        added = 0
+        for e in ext:
+            if e["accn"] in spac:
+                continue
+            end = SEC._snap(f"{e['ddate'][:4]}-{e['ddate'][4:6]}-{e['ddate'][6:8]}", known)
+            x = {"end": end, "val": e["val"], "accn": e["accn"], "fy": e["fy"], "fp": e["fp"], "form": e["form"],
+                 "filed": e["filed"], "src": e["src"], "label": e["label"], "ext_tag": e["ext_tag"]}
+            if e["qtrs"]:
+                approx = (pd.Timestamp(end) - pd.DateOffset(months=3 * e["qtrs"])) + pd.offsets.MonthEnd(0)
+                x["start"] = (pd.Timestamp(SEC._snap(approx.strftime("%Y-%m-%d"), known)) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+            node = tx.get(e["tag"], {"units": {}})
+            lst = list(node.get("units", {}).get(unit, []))
+            if any(y.get("accn") == e["accn"] and y.get("end") == end and y.get("start") == x.get("start") for y in lst):
+                continue
+            lst.append(x)
+            tx[e["tag"]] = {**node, "units": {**node.get("units", {}), unit: lst}}
+            added += 1
+        out["_v112_face_extension_facts"] = added
+        out["_v112_recent_filings"] = _v112_recent_mapped(cik, ext, out, unit, spac)
+    return out
+
+
+def _v112_missing_annual(cik: int, out: dict, spac: set) -> List[str]:
+    """Annual filings (10-K/20-F/40-F) listed in the filing index whose facts are absent from SEC company facts
+    (observed for some 20-F filers, e.g. a newer taxonomy): every non-dimensional standard-taxonomy fact of the
+    filing's own XBRL instance is added in the company-facts format (same accession, form and filing date),
+    comparatives included. Only filings newer than the latest annual filing present in company facts."""
+    from . import sources_xbrl as X
+    present, last_end = set(), ""
+    for tags in out["facts"].values():
+        for node in tags.values():
+            for vals in node.get("units", {}).values():
+                for x in vals:
+                    if x.get("accn"):
+                        present.add(x["accn"])
+                    if x.get("form") in C.ANNUAL_FORMS and x.get("end", "") > last_end:
+                        last_end = x["end"]
+    sm = SEC.submissions(cik) or {}
+    rec = sm.get("filings", {}).get("recent", {})
+    n = len(rec.get("form", []))
+    col = lambda k: rec.get(k, [""] * n)
+    done = []
+    for accn, form, fdate, rd in zip(col("accessionNumber"), col("form"), col("filingDate"), col("reportDate")):
+        if form not in ("10-K", "20-F", "40-F") or accn in present or accn in spac or not rd or rd <= last_end:
+            continue
+        try:
+            fs = X.facts(int(cik), accn)
+        except Exception:
+            continue
+        added = 0
+        for f in fs:
+            if f["dims"] or f["prefix"] not in ("us-gaap", "ifrs-full", "dei"):
+                continue
+            end = f["end"] or f["instant"]
+            if not end:
+                continue
+            x = {"end": end, "val": f["value"], "accn": accn, "form": form, "filed": fdate, "fp": "FY",
+                 "src": "XBRL-instance (filing absent from company facts)"}
+            if f["start"]:
+                x["start"] = f["start"]
+            tags = out["facts"].setdefault(f["prefix"], {})
+            node = tags.get(f["tag"], {"units": {}})
+            unit = f["unit"] or "pure"
+            lst = list(node.get("units", {}).get(unit, []))
+            if any(y.get("accn") == accn and y.get("end") == end and y.get("start") == x.get("start") for y in lst):
+                continue
+            lst.append(x)
+            tags[f["tag"]] = {**node, "units": {**node.get("units", {}), unit: lst}}
+            added += 1
+        if added:
+            done.append(f"{accn} ({form} {rd}, {added} facts)")
+    return done
+
+
+def _v112_recent_mapped(cik: int, ext: List[dict], out: dict, unit: str, spac: set) -> int:
+    """Filings newer than the latest FS Data Sets quarter: the same face lines (tag -> concept mapping learned from the
+    company's previous filings) are read from the filing's own XBRL instance (EDGAR Archives), exact periods."""
+    from . import sources_fsds as F
+    from . import sources_xbrl as X
+    c = F.con()
+    if c is None or not ext:
+        return 0
+    mapping = {}
+    for e in ext:
+        mapping.setdefault(e["ext_tag"], e["tag"])
+    known = {a for (a,) in c.execute("SELECT accn FROM sub WHERE cik = ?", (int(cik),))}
+    last_q = c.execute("SELECT MAX(quarter) FROM sub").fetchone()[0] or ""
+    sm = SEC.submissions(cik) or {}
+    rec = sm.get("filings", {}).get("recent", {})
+    rows = list(zip(rec.get("accessionNumber", []), rec.get("form", []), rec.get("filingDate", [])))
+    tx = out["facts"].setdefault("us-gaap", {})
+    added = 0
+    for accn, form, fdate in rows:
+        if accn in known or accn in spac or form not in ("10-K", "10-Q", "20-F", "40-F", "10-K/A", "10-Q/A"):
+            continue
+        q = f"{fdate[:4]}q{(int(fdate[5:7]) - 1) // 3 + 1}"
+        if q <= last_q:
+            continue                                  # in a published quarter but not in the extract: not a periodic XBRL filing
+        try:
+            facts = X.facts(int(cik), accn)
+        except Exception:
+            continue
+        for f in facts:
+            tgt = mapping.get(f["tag"])
+            if tgt is None or f["dims"] or (f["unit"] or "").upper() != unit.upper():
+                continue
+            end = f["end"] or f["instant"]
+            x = {"end": end, "val": f["value"], "accn": accn, "form": form, "filed": fdate, "src": "XBRL-instance (face line mapped)",
+                 "ext_tag": f["tag"]}
+            if f["start"]:
+                x["start"] = f["start"]
+            node = tx.get(tgt, {"units": {}})
+            lst = list(node.get("units", {}).get(unit, []))
+            if any(y.get("accn") == accn and y.get("end") == end and y.get("start") == x.get("start") for y in lst):
+                continue
+            lst.append(x)
+            tx[tgt] = {**node, "units": {**node.get("units", {}), unit: lst}}
+            added += 1
+    return added
+
+
+def _v112_presented(cik: int) -> Dict[str, set]:
+    from . import sources_fsds as F
+    from . import sec_records as SR
+    pres = {k: set(v) for k, v in SEC.presented_tags(cik).items()}
+    for accn, tags in F.presented_full(cik).items():
+        pres.setdefault(accn, set()).update(tags)
+    ext = F.face_extension_facts(cik)
+    mapped_src = {}
+    for e in ext:                                    # an extension line mapped by label is a presented line
+        pres.setdefault(e["accn"], set()).add(e["tag"])
+        mapped_src.setdefault(e["tag"], set()).add(e["ext_tag"])
+    recognized = {f: SR._np_tags(f) | ({t for k, v in mapped_src.items() if k == "ShareBasedCompensation" for t in v}
+                                       if f == "sbc" else set()) for f in SR.NP_FIELDS}
+    for accn, marks in F.cash_flow_markers(cik, recognized).items():
+        pres.setdefault(accn, set()).update(marks)
+    return pres
+
+
+def _v112_bank_capital(cik: int, max_age_months: int = 15) -> Optional[dict]:
+    """v1.1.2: bank-holding CET1 and the requirement stated by the same holding, from the most recent 10-Q/10-K
+    (filing index, so filings newer than the latest FS Data Sets quarter count). Order per filing: the XBRL
+    instance (holding context, binding approach); else the filing's capital table (untagged MD&A), used only
+    for a company whose table reproduced the XBRL-tagged holding value of an earlier filing (cross-check)."""
+    from . import sources_xbrl as X
+    sm = SEC.submissions(cik) or {}
+    rec = sm.get("filings", {}).get("recent", {})
+    n = len(rec.get("form", []))
+    col = lambda k: rec.get(k, [""] * n)
+    rows = [(a, f, fd, rd, doc) for a, f, fd, rd, doc in zip(col("accessionNumber"), col("form"), col("filingDate"),
+                                                               col("reportDate"), col("primaryDocument"))
+            if f in ("10-K", "10-Q") and rd]
+    rows.sort(key=lambda x: (x[3], x[2]), reverse=True)
+    now = pd.Timestamp.now()
+    rows = [r for r in rows if (now - pd.Timestamp(r[3])).days <= max_age_months * 31]
+    name = sm.get("name", "")
+    found_xbrl, html_ok, cross = {}, None, None
+    for accn, form, fdate, pe, doc in rows:
+        try:
+            h = X.holding_cet1(int(cik), accn, pe)
+        except Exception:
+            h = None
+        if h:
+            found_xbrl[accn] = (h, form, fdate, pe, doc)
+    # cross-check of the table rule on filings that carry both (newest first)
+    for accn, (h, form, fdate, pe, doc) in found_xbrl.items():
+        try:
+            t = X.holding_cet1_html(int(cik), accn, pe, doc, name)
+        except Exception:
+            t = None
+        if t is None:
+            continue
+        ok = abs(t["cet1_ratio"] - h["cet1_ratio"]) < 5e-4 and abs(t["cet1_required"] - h["cet1_required"]) < 5e-4
+        cross = {"accn": accn, "date": pe, "xbrl": [h["cet1_ratio"], h["cet1_required"]],
+                 "table": [t["cet1_ratio"], t["cet1_required"]], "match": ok}
+        html_ok = ok
+        break
+    for accn, form, fdate, pe, doc in rows:
+        h = found_xbrl.get(accn, (None,))[0]
+        method = "xbrl"
+        if h is None and html_ok:
+            try:
+                h = X.holding_cet1_html(int(cik), accn, pe, doc, name)
+            except Exception:
+                h = None
+            method = "html_table"
+        if h:
+            return {"cet1": h["cet1_ratio"], "requirement": h["cet1_required"], "approach": h["approach"],
+                    "approaches": h["approaches"], "date": h["date"], "accn": accn, "form": form, "filed": fdate,
+                    "entity": h.get("entity", "filer (bank holding company, consolidated)"),
+                    "source": h["source"] + " (holding, consolidated)", "method": method, "table_cross_check": cross,
+                    "requirement_basis": "CET1 requirement stated by the same holding in the same filing (incl. buffers)",
+                    "regime": "US Basel III (12 CFR 217)", "entity_consistency": "consistent"}
+    return None
+
+
 def company_data(c: Company, ctx: dict):
     """CompanyData for a dashboard company (latest data)."""
     from . import evaluate as EV
@@ -391,6 +631,9 @@ def company_data(c: Company, ctx: dict):
     if not c.cik:
         return None, "no SEC CIK"
     facts = SEC.company_facts_supplemented(c.cik)          # v1.1.1: + FS Data Sets for filings missing from company facts
+    v112 = SR.COVERAGE_V112
+    if v112 and facts is not None:
+        facts = _v112_facts(c.cik, facts)
     books = []
     for pc in tuple(load_spec("overrides.json")["tickers"].get(c.ticker, {}).get("predecessor_ciks", [])):
         pf = SEC.company_facts_supplemented(pc)
@@ -400,7 +643,7 @@ def company_data(c: Company, ctx: dict):
                 books.append((b, SEC.presented_tags(pc)))
     b = SR.build_book(facts) if facts is not None else None
     if b is not None:
-        books.append((b, SEC.presented_tags(c.cik)))
+        books.append((b, _v112_presented(c.cik) if v112 else SEC.presented_tags(c.cik)))
     if not books:
         return None, "no XBRL financial statements in SEC company facts"
     subs = SEC.submissions(c.cik)
@@ -425,6 +668,10 @@ def company_data(c: Company, ctx: dict):
             if r.get("npl"):
                 reg["npl_context"] = {**r["npl"], "entity_consistency": "partial"}
         reg["fdic_context"] = REG.fdic_subsidiaries_cet1((subs or {}).get("name") or c.name)
+        if v112 and not ifname:
+            cap = _v112_bank_capital(c.cik)
+            if cap:
+                reg["capital"] = cap
         cd.reg_fn = lambda D, _r=reg: _r
     return cd, None
 

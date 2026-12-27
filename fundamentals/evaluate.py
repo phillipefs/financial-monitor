@@ -92,6 +92,17 @@ def records_at(cd: CompanyData, D: Optional[pd.Timestamp], track: str) -> Tuple[
                                                     ("op_lease_liab_ub", 0, asc842)],
                                   "open_op_lease_liab": [("op_lease_cost", -1, asc842), ("open_op_lease_liab_lb", 0, asc842),
                                                          ("open_op_lease_liab_ub", 0, asc842)]})
+    if SR.COVERAGE_V112:
+        # v1.1.2: an opening balance is the previous year's closing balance (same date): a closing gap makes the next
+        # year's opening a gap too (v1.1.1 let the latest year's opening fall to zero when no later year sandwiched it)
+        for i in range(1, len(all_recs)):
+            prev, cur = all_recs[i - 1], all_recs[i]
+            if (cur["fy_end"] - prev["fy_end"]).days > 400:
+                continue
+            for f in ("op_lease_liab", "lease_liab", "lt_provisions", "st_investments"):
+                if prev["v"].get(f) is None and f"gap_{f}" in prev["flags"] and cur["v"].get("open_" + f) in (None, 0.0):
+                    cur["v"]["open_" + f] = None
+                    cur["flags"].update({f"gap_open_{f}", f"gap_open_{f}_follows_previous_close"})
     recs, info = MT.available(all_recs, D, track)
     ttm_info = {"required": False, "rec": None}
     if recs:

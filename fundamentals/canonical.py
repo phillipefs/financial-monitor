@@ -345,6 +345,11 @@ def _map_cvm_v11(cur, dfc, put, flags, ok_adj, ok_inv, ok_fin, adj_kids, inv_kid
         "BPA " + ",".join(k for k, _ in re_top + nc_top))
 
 
+COVERAGE_V112 = False      # v1.1.2 coverage release (set by run112.activate); off = v1.1.1 mapping
+ECL_RE_V112 = (r"perdas? (de cr[ée]dito )?esperadas?.{0,60}cr[ée]dito|perdas? esperadas? (decorrentes|associadas)|"
+               r"provis[ãa]o (ao|para o) valor recuper[áa]vel de ativos financeiros")
+
+
 def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]:
     v, prov, flags = {}, {}, set()
 
@@ -360,7 +365,23 @@ def map_cvm_bank(cur: _Rows, opening: Optional[_Rows]) -> Tuple[dict, dict, set]
     prov_exp, c = cur.find("DRE", r"cr[ée]dito.{0,40}(liquida|esperada)|perda.{0,30}cr[ée]dito|provis[ãa]o para cr[ée]dito|pcld|perdas esperadas", prefix="3.02")
     if prov_exp is None:
         prov_exp, c = cur.find("DRE", r"cr[ée]dito.{0,40}(liquida|esperada)|perda.{0,30}cr[ée]dito|provis[ãa]o para cr[ée]dito|pcld", prefix="3.")
+    if prov_exp is None and COVERAGE_V112:
+        # v1.1.2: IFRS 9 template wording ('Perdas esperadas decorrentes/associadas ao risco de crédito'), same concept
+        prov_exp, c = cur.find("DRE", ECL_RE_V112, prefix="3.")
+        if prov_exp is not None:
+            flags.add("provisions_ifrs9_wording")
     put("provisions", abs(prov_exp) if prov_exp is not None else None, f"DRE {c}")
+    if COVERAGE_V112 and v.get("bank_interest_expense") is None and prov_exp is not None and (c or "").startswith("3.01"):
+        tot302, _ = cur.get("DRE", "3.02")
+        if tot302 is not None and abs(tot302) < 1.0:
+            # v1.1.2: net presentation (IFRS): intermediation result already net of funding costs (3.02 reported as
+            # zero) and the credit-loss line inside 3.01; income before provisions = 3.01 + |credit losses|
+            v["bank_interest_expense"] = 0.0
+            prov["bank_interest_expense"] = "DRE 3.02 reported as zero (net presentation)"
+            if v.get("bank_income") is not None:
+                v["bank_income"] = v["bank_income"] + abs(prov_exp)
+                prov["bank_income"] = f"DRE 3.01 + |{c}| (net presentation, before credit losses)"
+            flags.add("bank_net_presentation")
     # Other credit-loss lines in 3.02 (e.g. other financial assets): net them in
     other_prov, c_other = cur.find("DRE", r"perda.{0,30}cr[ée]dito esperada com demais|demais ativos financeiros", prefix="3.02")
     if other_prov is not None and v.get("provisions") is not None:
@@ -965,6 +986,11 @@ def apply_evidence_rule(records: List[dict], fields: Iterable[str], zero_is_gap:
                     if 0 <= j < n and records[j]["v"].get(pe[0]) not in (None, 0.0) and (len(pe) < 3 or pe[2](records[j])):
                         within = True
                         break
+            if val is None and f in (r.get("not_presented") or ()) and not within:
+                # v1.1.2: the year's own face statement (full presentation) shows no such line: zero, not a gap
+                r["v"][f] = 0.0
+                r["prov"][f] = (r["prov"].get(f, "") + " not presented on the face of the year's annual filing -> zero").strip()
+                continue
             if val is None:
                 if sandwiched or within or not none_to_zero:
                     r["flags"].add(f"gap_{f}")

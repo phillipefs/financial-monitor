@@ -141,7 +141,11 @@ def bank_capital(code: str, anomes: int) -> Optional[dict]:
         rwa = capital_principal / cet1
     req = CET1_MIN + (acp / rwa if (acp is not None and rwa) else 0.0) if cet1 is not None else None
     return {"cet1": cet1, "tier1": tier1, "basel": basel, "acp": acp, "rwa": rwa, "requirement": req,
-            "source": f"BCB IF.data {anomes} report 5 {code}", "requirement_basis": "4.5% + ACP/RWA"}
+            "source": f"BCB IF.data {anomes} report 5 {code}", "requirement_basis": "4.5% + ACP/RWA",
+            "date": f"{anomes // 100}-{anomes % 100:02d}-{[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][anomes % 100 - 1]}",
+            "entity": f"prudential conglomerate {code} (IF.data type 1)",
+            "approach": "BCB Basel III, RWA as reported (credit + market + operational); approach not stated in report 5",
+            "regime": "BCB Basel III (Res. CMN 4.955/4.958)"}
 
 
 def _prev_quarter(am: int) -> int:
