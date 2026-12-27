@@ -1,0 +1,20 @@
+name: Update dashboard with fundamentals
+
+# Placeholder on the default branch. GitHub only allows dispatching a workflow whose file
+# exists on the default branch; the real workflow lives on feat/fundamentals and is run there
+# with: gh workflow run update-dashboard-with-fundamentals.yml --ref feat/fundamentals
+# Dispatched on master this file does nothing (no data collection, commit or deploy).
+# It is replaced by the real workflow when feat/fundamentals is merged.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Not available on this branch yet
+        run: echo "The Fundamentals workflow is available on feat/fundamentals until it is merged."
