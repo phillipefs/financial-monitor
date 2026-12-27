@@ -5,8 +5,8 @@
  "freeze_tag": "fundamentals-v1.2",
  "spec_sha256": "2ff7297eb7690f251dd3286a8fe13d033525b981fa7d8ce1b188a837cb49a6c7",
  "frozen_code_sha256": "7c99516a2b5cb18fe9deb8f97bf939cd8e398824fe4421ac9a24fe2402a0e178",
- "built_at": "2026-12-27T10:38:28",
- "refreshed_at": "2026-12-27T10:38:28Z",
+ "built_at": "2026-12-27T10:54:45",
+ "refreshed_at": "2026-12-27T10:54:45Z",
  "data_view": "latest (includes restatements)",
  "ifdata_quarter": 202609,
  "sources": {
