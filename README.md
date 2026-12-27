@@ -24,7 +24,7 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 |-- .claude/skills/                   # Copia sincronizada para Claude Code
 |-- .github/workflows/_dashboard-pipeline.yml               # Pipeline compartilhado (reutilizavel)
 |-- .github/workflows/update-dashboard.yml                   # Agenda diaria: fundamentos estaticos
-|-- .github/workflows/update-dashboard-with-fundamentals.yml # Sob demanda: atualiza tambem os fundamentos
+|-- .github/workflows/update-dashboard-with-fundamentals.yml # Mensal e sob demanda: atualiza tambem os fundamentos
 |-- fundamentals/                     # Classificacao Fundamentals (metodologia v1.2 congelada)
 |-- fundamentals.json                 # Ultimo snapshot valido de Fundamentals (lido pelo gerador)
 |-- scripts/sync-skills.ps1           # Sincroniza skills entre ferramentas

@@ -2,7 +2,7 @@ name: Dashboard pipeline (shared)
 
 # Reusable workflow: the single definition of the dashboard pipeline (prices, indicators,
 # strategies, statistics, HTML, history commit, GitHub Pages). Called by update-dashboard.yml
-# (schedule, push, manual) and by update-dashboard-with-fundamentals.yml (manual, after the
+# (schedule, push, manual) and by update-dashboard-with-fundamentals.yml (monthly or manual, after the
 # Fundamentals refresh). It never writes Fundamentals data: the generator only reads the
 # versioned fundamentals.json.
 
