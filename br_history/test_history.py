@@ -7,6 +7,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from br_history.archive import (
@@ -215,6 +216,42 @@ class HistoryTest(unittest.TestCase):
         shifted.loc[:days[120], OHLC] *= 0.98
         joined, reviews = join_yahoo(archive, shifted, days)
         self.assertFalse(reviews["tail"]["ok"])
+        pd.testing.assert_frame_equal(archive, joined)
+
+    def test_traded_seam_ignores_distributions_one_source_lacks(self):
+        days = pd.bdate_range("2024-01-01", periods=140)
+        raw = pd.Series(np.arange(100.0, 240.0), index=days)
+
+        def yahoo_with(dividends):
+            # Yahoo's adjusted bars: each dividend scales the closes before its ex-date.
+            factor = pd.Series(1.0, index=days)
+            for i, cash in dividends.items():
+                factor.iloc[:i] *= 1 - cash / raw.iloc[i - 1]
+            frame = bars(days, raw * factor)
+            frame["Dividends"] = 0.0
+            for i, cash in dividends.items():
+                frame.iloc[i, frame.columns.get_loc("Dividends")] = cash
+            frame["Stock Splits"] = 0.0
+            return frame
+
+        # The archive ends on day 129 and already applied a distribution going ex on that day.
+        nominal = raw.iloc[:130]
+        archive = adjust_for_events(bars(days[:130], nominal), {str(days[129].date()): {
+            "cash": 2.0, "evidence": "ledger"}})
+        # Yahoo lacks it and knows a later one (ex on day 135): the seam scales by that one only.
+        yahoo = yahoo_with({135: 3.0})
+        joined, review = join_yahoo(archive, yahoo, days, archive_traded=nominal)
+        self.assertTrue(review["tail"]["ok"])
+        self.assertAlmostEqual(review["tail"]["scale"], 1 - 3.0 / raw.iloc[134])
+        self.assertEqual(review["tail"]["added"], 10)
+        self.assertAlmostEqual(joined["Close"].iloc[129], yahoo["Close"].iloc[129])
+        self.assertAlmostEqual(joined["Close"].iloc[128] / joined["Close"].iloc[129],
+                               archive["Close"].iloc[128] / archive["Close"].iloc[129])
+        # Prints that disagree in three of the last five sessions keep the archive alone.
+        misprinted = yahoo.copy()
+        misprinted.loc[days[125:128], OHLC] *= 1.02
+        joined, review = join_yahoo(archive, misprinted, days, archive_traded=nominal)
+        self.assertFalse(review["tail"]["ok"])
         pd.testing.assert_frame_equal(archive, joined)
 
     def test_missing_yahoo_preserves_reviewed_archive(self):

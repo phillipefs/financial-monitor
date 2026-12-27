@@ -35,7 +35,7 @@ from finance_stocks import (
 )
 from onchain import coinmetrics_weekly_price_series
 from br_history.archive import cached_public_archive
-from br_history.history import HistoricalPrices, yahoo_daily
+from br_history.history import HistoricalPrices, yahoo_daily, yahoo_traded_close
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
@@ -8395,8 +8395,13 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
                     "text": f"The initial gap trim starts {trim_start}, after {g['weeks']} missing weeks."})
     if notes.get("long_gap"):
         gap = notes["long_gap"]
-        out.append({"code": "LONG_GAP", "level": "warn",
-                    "text": f"{gap['weeks']} missing weeks before {gap['from']}. The registered start is retained."})
+        # A reviewed Brazilian history starts after its last 13-week run without a trade, so shorter
+        # gaps were reviewed and approved with it (br_history/review.py).
+        reviewed = bool(notes.get("historical_sources")) and gap["weeks"] < 13
+        out.append({"code": "LONG_GAP", "level": "info" if reviewed else "warn",
+                    "text": f"{gap['weeks']} missing weeks before {gap['from']}. "
+                            + ("Reviewed: within the 13-week rule of the approved history." if reviewed
+                               else "The registered start is retained.")})
     if notes.get("new_break"):
         out.append({"code": "ANCHOR_REVIEW", "level": "critical",
                     "text": f"Possible price scale break in the week of {notes['new_break']}. Review the historical anchor."})
@@ -8561,28 +8566,8 @@ def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
 
 
 def _yahoo_traded_close(daily: Optional[pd.DataFrame]) -> Optional[pd.Series]:
-    """The close traded at the time, from Yahoo's adjusted close, dividends and splits.
-
-    Yahoo multiplies every close before an ex-date by 1 - dividend / previous raw close, and
-    its raw close is split-adjusted. Walking back from the latest close (already the traded
-    price) undoes both; it matches Yahoo's raw close within 0.003% on the checked tickers.
-    """
-    if daily is None or daily.empty or "Dividends" not in daily or "Stock Splits" not in daily:
-        return None
-    frame = daily.loc[daily["Close"].notna()]
-    index = pd.DatetimeIndex(frame.index)
-    if index.tz is not None:
-        index = index.tz_localize(None)
-    adj = frame["Close"].to_numpy(dtype=float)
-    dividends = frame["Dividends"].fillna(0.0).to_numpy(dtype=float)
-    splits = frame["Stock Splits"].fillna(0.0).replace(0.0, 1.0).to_numpy(dtype=float)
-    multiplier, m = np.ones(len(adj)), 1.0
-    for t in range(len(adj) - 1, 0, -1):
-        if dividends[t] and np.isfinite(adj[t - 1]) and adj[t - 1] > 0:
-            m *= adj[t - 1] / (adj[t - 1] + m * dividends[t])
-        multiplier[t - 1] = m
-    later_splits = np.cumprod(splits[::-1])[::-1] / splits
-    return pd.Series(adj / multiplier * later_splits, index=index.normalize())
+    """The close traded at the time from Yahoo's daily bars (see br_history.history.yahoo_traded_close)."""
+    return yahoo_traded_close(daily)
 
 
 def _traded_points(adjusted: Optional[pd.Series], traded: Optional[pd.Series], start: str) -> Optional[list]:

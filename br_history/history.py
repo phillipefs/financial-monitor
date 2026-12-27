@@ -24,6 +24,8 @@ TOLERANCE = 0.001
 OUTLIERS = 2
 OUTLIER_SHARE = 0.25
 RECENT = 5
+# On traded prices, this many of the last RECENT common sessions must print the archived close.
+RECENT_AGREE = 3
 YAHOO_OHLC_ROUNDOFF = 1e-10
 # A B3 reference close may differ from the archived close of the same session by rounding only.
 REFERENCE_TOLERANCE = 0.01
@@ -117,6 +119,56 @@ def compare_overlap(reference, yahoo, sessions):
             "max_relative_difference": float(deviation.max()) if len(deviation) else None, "ok": ok}
 
 
+def yahoo_traded_close(daily):
+    """The close traded at the time, from Yahoo's adjusted close, dividends and splits.
+
+    Yahoo multiplies every close before an ex-date by 1 - dividend / previous raw close, and its
+    raw close is split-adjusted. Walking back from the latest close (already the traded price)
+    undoes both; it matches Yahoo's raw close within 0.003% on the checked tickers. None when
+    the frame has no dividend and split columns.
+    """
+    if daily is None or daily.empty or "Dividends" not in daily or "Stock Splits" not in daily:
+        return None
+    frame = daily.loc[daily["Close"].notna()]
+    index = pd.DatetimeIndex(frame.index)
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    adj = frame["Close"].to_numpy(dtype=float)
+    dividends = frame["Dividends"].fillna(0.0).to_numpy(dtype=float)
+    splits = frame["Stock Splits"].fillna(0.0).replace(0.0, 1.0).to_numpy(dtype=float)
+    multiplier, m = np.ones(len(adj)), 1.0
+    for t in range(len(adj) - 1, 0, -1):
+        if dividends[t] and np.isfinite(adj[t - 1]) and adj[t - 1] > 0:
+            m *= adj[t - 1] / (adj[t - 1] + m * dividends[t])
+        multiplier[t - 1] = m
+    later_splits = np.cumprod(splits[::-1])[::-1] / splits
+    traded = pd.Series(adj / multiplier * later_splits, index=index.normalize())
+    return traded.loc[~traded.index.duplicated(keep="last")]
+
+
+def compare_traded(archive, archive_traded, yahoo, yahoo_traded, sessions):
+    """Seam on traded prices, which both sources print alike whatever each one adjusts.
+
+    The archive is rescaled by Yahoo's adjustment factor at the last common session over the
+    archive's own: only distributions and splits after that session remain in it. A distribution
+    only one source knows before the seam (B3's ledger and Yahoo often differ in the last days)
+    no longer blocks the series, and a stray Yahoo print does not move the scale.
+    """
+    frame = pd.DataFrame({"archive": archive["Close"], "archive_traded": archive_traded}).reindex(sessions)
+    frame = frame.join(pd.DataFrame({"yahoo": yahoo["Close"], "yahoo_traded": yahoo_traded})).dropna()
+    frame = frame.loc[(frame > 0).all(axis=1)]
+    deviation = (frame["yahoo_traded"] / frame["archive_traded"] - 1).abs()
+    agree = int((deviation.iloc[-RECENT:] <= TOLERANCE).sum())
+    scale = None
+    if len(frame):
+        last = frame.iloc[-1]
+        scale = float((last["yahoo"] / last["yahoo_traded"]) / (last["archive"] / last["archive_traded"]))
+    ok = len(frame) >= MIN_COMMON and agree >= RECENT_AGREE
+    return {"days": len(frame), "scale": scale, "outliers": int((deviation > TOLERANCE).sum()),
+            "max_relative_difference": float(deviation.max()) if len(deviation) else None,
+            "recent_agree": agree, "basis": "traded", "ok": ok}
+
+
 def yahoo_daily(daily):
     if daily is None or daily.empty:
         return pd.DataFrame(columns=COLUMNS, index=pd.DatetimeIndex([]), dtype=float)
@@ -135,9 +187,13 @@ def yahoo_daily(daily):
     return traded_bars(daily.loc[~daily.index.duplicated(keep=False)])
 
 
-def join_yahoo(archive, daily, sessions, gaps=(), reviewed_differences=None):
-    """Fill only registered intervals and extend the tail after validating each seam."""
+def join_yahoo(archive, daily, sessions, gaps=(), reviewed_differences=None, archive_traded=None):
+    """Fill only registered intervals and extend the tail after validating each seam.
+
+    With the archive's traded (nominal) close and Yahoo's dividends and splits, the tail seam
+    compares traded prices (``compare_traded``); otherwise it compares adjusted closes."""
     yahoo = yahoo_daily(daily)
+    yahoo_traded = yahoo_traded_close(daily) if archive_traded is not None else None
     excluded = []
     for day, evidence in (reviewed_differences or {}).items():
         session = pd.Timestamp(day)
@@ -148,7 +204,9 @@ def join_yahoo(archive, daily, sessions, gaps=(), reviewed_differences=None):
     yahoo = yahoo.drop(index=excluded)
     end = archive.index[-1]
     tail = yahoo.loc[yahoo.index > end]
-    trailing = compare_overlap(archive, yahoo, sessions[sessions <= end][-OVERLAP:])
+    window = sessions[sessions <= end][-OVERLAP:]
+    trailing = (compare_traded(archive, archive_traded, yahoo, yahoo_traded, window)
+                if yahoo_traded is not None else compare_overlap(archive, yahoo, window))
     output = archive.copy()
     reviews = {"tail": trailing, "gaps": [], "excluded_yahoo_dates": [str(d.date()) for d in excluded]}
     if trailing["ok"] and not tail.empty:
@@ -407,6 +465,6 @@ class HistoricalPrices:
                 self.cache[ticker] = self.archived(db, ticker)
         archive, summary = self.cache[ticker]
         combined, review = join_yahoo(archive, yahoo, self.sessions, rule.get("yahoo_gaps", []),
-                                      rule.get("reviewed_yahoo_differences"))
+                                      rule.get("reviewed_yahoo_differences"), summary.get("traded"))
         review.update(archive_start=str(archive.index[0].date()), archive_end=str(archive.index[-1].date()))
         return combined, rule, summary, review

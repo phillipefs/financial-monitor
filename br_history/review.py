@@ -84,6 +84,9 @@ def yahoo_frames(folder, symbol):
     factor = raw["Adj Close"] / raw["Close"]
     adjusted = raw[COLUMNS].copy()
     adjusted[OHLC] = adjusted[OHLC].mul(factor, axis=0)
+    # Dividends and splits let the seam compare traded prices (history.compare_traded).
+    for column in ("Dividends", "Stock Splits"):
+        adjusted[column] = raw[column] if column in raw else 0.0
     splits = raw["Stock Splits"].loc[lambda s: s.fillna(0) > 0]
     return raw, adjusted, {str(day.date()): float(value) for day, value in splits.items()}
 
@@ -606,7 +609,7 @@ def evaluate(ctx, rule, anchor):
                     if len(event_days) and (abs((event_days - pd.Timestamp(shift["day"])).days) <= 10).any()]
     shifts = [shift for shift in shifts if shift not in yahoo_factor]
     cash_checks = reference_mismatches(db, rule, daily, store.sessions)
-    combined, seam = join_yahoo(archived, ctx["adjusted_yahoo"], store.sessions)
+    combined, seam = join_yahoo(archived, ctx["adjusted_yahoo"], store.sessions, archive_traded=summary["traded"])
     weekly = _weekly_bars_from_daily(combined)
     entry = _build_dd_entry(
         weekly["Close"], ctx["key"], ctx["asset"].get("name", ctx["key"]), "Brasil", 30, 40, "review",
