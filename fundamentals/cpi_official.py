@@ -1,7 +1,7 @@
 """Official consumer price indices for ``cpi_monthly.json`` (input refresh of the production pipeline).
 
-Production change, recorded in ``freeze/runtime_v1.2.json`` ("production_changes"). The frozen
-``sources_macro.build`` is kept unchanged as part of methodology v1.2; this module replaces it only in
+Production change, recorded in ``freeze/runtime_v1.2.json`` ("production_changes"). It replaces the
+frozen ``sources_macro.build`` (kept at the tag fundamentals-v1.2; removed from the tree by PC3) in
 ``pipeline.refresh`` because two of its endpoints stopped serving automated clients (FRED's graph CSV
 download closes the connection for non-browser clients; verified 2026-12-26). The SERIES are the same,
 read from the agencies that publish them, through their documented public APIs (no key):

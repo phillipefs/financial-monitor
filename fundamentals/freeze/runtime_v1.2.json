@@ -11,10 +11,7 @@
  ],
  "files": {
   "__init__.py": "bbf4e25417bc989931bacc6c391465a641e1aad7a068b02da548b65fbee6957a",
-  "__main__.py": "1cec0294e770628d311cf6c6bc8b14d2435adaf693b372278fe180d642b6cf11",
-  "analysis.py": "3e5ff92a112a6f46a1c4164651cb490cc5bb6d2669620f59bffb220c7efb98b7",
   "analysis11.py": "3f3459068bec6cee24f488baa5241b5f71185e67f67f5c56d0c75006b8f61433",
-  "audit111.py": "14a7f599ffc6a0a92bd737b1f69657a5d283cbdcf3dd9bc63347a3cf1f5a5399",
   "backtest.py": "b11540d116566d182451af2fd2387042770b3da71f4c3c8a9367aaaf259afa34",
   "backtest11.py": "0ece950c7f6281857990aa36fd1426c92aadbfafc1bf233f9cfdc95e66285294",
   "baseline.py": "5e5664b204056548ea45a55d87e26a03c189054818b5d109d92f7d9913f6544b",
@@ -29,14 +26,9 @@
   "methodology_v1_1_2.json": "1a6d3a40f4f32aa0e333b541c1f796efb60e7d9e512a385a0fb05229579086ef",
   "methodology_v1_2.json": "2ff7297eb7690f251dd3286a8fe13d033525b981fa7d8ce1b188a837cb49a6c7",
   "metrics.py": "dec329b1fb758543b30b18039f0d50a93a2820d81c894e211b44664dfbc26d22",
-  "notes11.py": "c391918a2e562030b29fa13bea61a5917eae1f2233ee98a8ebce5ec37f6cd6ee",
   "overrides.json": "bed14d5d717de9169bf5337797258e1141a245b1217a9a5cd28b5ae6cd4399be",
   "policy_rates.json": "d4e575ae740922d965078012d6f222244322e8d69c1b3374e15f08e368160296",
-  "report.py": "f60092584982412ce39e2fe2b412a3538d7d01bc57a18bd3960c7c9c68dd81a7",
-  "report11.py": "9a9a955682bf75ec224b430b1330c66e1c5f305606ab76bc564754031c5bac22",
-  "report111.py": "2540a912856b3472498f7479deec201a990f96271c692038a6fc0e16220149a8",
   "run111.py": "6278e984d9d48addeff53f2e0e47c8e8a47cc2c6e6b5e614260002e288fd2169",
-  "run112.py": "19065b766c0884d124703193dcca2c2965679ff8449b0d4fb9519e5eebc598e6",
   "run12.py": "0b3be81ab909af00a3e1cd92a27b51ae729f30fd2a15cbc3c3cd7b9f6b49fc36",
   "scoring.py": "a129f3ac8ce0783e450b2c8da2a36340c91ac0252a51abfd06c0bf39966c8250",
   "sec_records.py": "d1aa73fc7c08324ab68c0af0d325699f97478be6e3415c647a133222dbe96c22",
@@ -45,7 +37,6 @@
   "selfcheck11.py": "9922d8870a288d634dddbee5a6134e20e62f616fd7503d46a3bae6781ba69816",
   "sources_cvm.py": "2c7170e34e95bc384ea30c0ce2981af96547078ec293f829f964dbb196f83553",
   "sources_fsds.py": "64bea4509fa3893cf1a4503bf98b991cebe8ba3e26dac8387b0a258e60fa74bf",
-  "sources_macro.py": "102fb035c866c7167b6b07b26e42f0cf584ea40166ce556bd69f8115e54ed747",
   "sources_reg.py": "5373d1a636a1c21b0af399f2e55f668554cf7a2802dc2997f230eb48b36e22f7",
   "sources_sec.py": "d2fa38120b279dfb68c57aca23aa9af45018056a12eb97b689f800ee445a2020",
   "sources_xbrl.py": "28f45984be3cc17dcd954aa48ed21d4bee106ce0ad20b90212bd054a8090a901",
@@ -81,6 +72,39 @@
    "change": "SEC company facts and filing index of the monitored registrants (dashboard universe + declared predecessors) from the per-company APIs, packed with the bulk-archive member names, instead of the two bulk archives of every filer (~3 GB). SEC Financial Statement Data Sets kept per quarter filtered to the monitored registrants (rows copied byte for byte), so a routine refresh downloads only new quarters; the frozen builders (build_pre_db, sources_fsds.build, build_num_supplement) run unchanged on the filtered quarters. The workflow keeps the filtered store and the CVM archives as an Actions artifact (90 days) instead of the Actions cache (7 days).",
    "evidence": "2026-12-27 cold refresh from an empty cache through the lean collection (110 registrants; 70 FS Data Sets quarters filtered, 63 MB instead of 5.4 GB; SEC company documents 34 MB instead of 3 GB): the full v1.2 snapshot is identical in every field for all 234 assets to the frozen snapshot_v12_final.json; acceptance checks passed; selfcheck G1 380/0, G2 176/0, G2-tag 204/0, G2-pres 102/0, G3 199/0, G4 38/0, gates 375/0.",
    "scoring_impact": "none expected: the frozen readers and builders select the same rows for the monitored registrants"
+  },
+  {
+   "id": "PC3",
+   "date": "2026-12-27",
+   "approved": "user, 2026-12-27 (housekeeping request)",
+   "kind": "repository housekeeping",
+   "files": [
+    "fundamentals/freeze/runtime_v1.2.json (files, removed_from_tree)"
+   ],
+   "frozen_files_changed": [],
+   "change": "Nine research-only frozen modules dropped from the working tree and from the integrity list; the 33 files the production pipeline imports or reads keep their frozen hashes and are still checked on every refresh.",
+   "evidence": "Static import graph of fundamentals.pipeline (including function-level imports) reaches none of the removed modules; offline refresh after the removal reproduced the published fundamentals.json for every asset.",
+   "scoring_impact": "none (no imported code or spec changed)"
   }
- ]
+ ],
+ "removed_from_tree": {
+  "date": "2026-12-27",
+  "note": "Research-only modules of v1.0-v1.2 (reports, audits, the backtest CLI) and the superseded v1.1/v1.1.1/v1.1.2 freeze manifests were removed from the production tree. None is imported by fundamentals.pipeline. They remain byte for byte at the local tags fundamentals-v1.0-poc..fundamentals-v1.2, the baseline/* branches, the external archives and the git history (last present in commit 4108e52). Hashes below are the frozen ones.",
+  "files": {
+   "__main__.py": "1cec0294e770628d311cf6c6bc8b14d2435adaf693b372278fe180d642b6cf11",
+   "analysis.py": "3e5ff92a112a6f46a1c4164651cb490cc5bb6d2669620f59bffb220c7efb98b7",
+   "audit111.py": "14a7f599ffc6a0a92bd737b1f69657a5d283cbdcf3dd9bc63347a3cf1f5a5399",
+   "notes11.py": "c391918a2e562030b29fa13bea61a5917eae1f2233ee98a8ebce5ec37f6cd6ee",
+   "report.py": "f60092584982412ce39e2fe2b412a3538d7d01bc57a18bd3960c7c9c68dd81a7",
+   "report11.py": "9a9a955682bf75ec224b430b1330c66e1c5f305606ab76bc564754031c5bac22",
+   "report111.py": "2540a912856b3472498f7479deec201a990f96271c692038a6fc0e16220149a8",
+   "run112.py": "19065b766c0884d124703193dcca2c2965679ff8449b0d4fb9519e5eebc598e6",
+   "sources_macro.py": "102fb035c866c7167b6b07b26e42f0cf584ea40166ce556bd69f8115e54ed747"
+  },
+  "manifests": [
+   "freeze/freeze_v1.1.json",
+   "freeze/freeze_v1.1.1.json",
+   "freeze/freeze_v1.1.2.json"
+  ]
+ }
 }
