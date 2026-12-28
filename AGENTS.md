@@ -11,10 +11,9 @@
 ## Shared Skills
 
 - `.agents/skills/` is the canonical source for project skills.
-- `.codex/skills/` and `.claude/skills/` are generated copies for each tool.
+- `.codex/skills/` and `.claude/skills/` are copies for each tool: `.codex/skills/<name>/` holds the whole folder (`SKILL.md` and `agents/openai.yaml`), `.claude/skills/<name>/` only `SKILL.md`.
 - Edit skills only in `.agents/skills/`.
-- After changing a skill, run `powershell -ExecutionPolicy Bypass -File scripts/sync-skills.ps1`.
-- Use `powershell -ExecutionPolicy Bypass -File scripts/sync-skills.ps1 -DryRun` to inspect the sync without writing.
+- After changing a skill, copy it by hand (the sync script was removed in Dec 2026): `cp .agents/skills/<name>/SKILL.md .claude/skills/<name>/` and `cp -r .agents/skills/<name>/. .codex/skills/<name>/`, then check with `diff -r .agents/skills/<name> .codex/skills/<name>`.
 - Validate changed skills with `python C:\Users\phill\.codex\skills\.system\skill-creator\scripts\quick_validate.py <skill-folder>` when available.
 
 ## Dashboard Work
