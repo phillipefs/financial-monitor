@@ -810,7 +810,7 @@ assets = [
     {"ticker": "TAEE11.SA", "name": "Taesa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "ISAE4.SA", "name": "ISA Energia Brasil PFD", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "ISAE3.SA", "name": "ISA Energia Brasil ON", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
-    {"ticker": "CPLE3.SA", "name": "Copel", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
+    {"ticker": "CPLE3.SA", "name": "Copel", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "EQTL3.SA", "name": "Equatorial", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     # EQPA3: após o corte automático (salto de 20x em 27/12/2012), o Yahoo ainda repete 4,39, 1,54 e
     # 0,585 sem volume até 22/04/2013, até 2x o primeiro negócio real (0,268 em 23/04/2013). Esses
@@ -842,7 +842,7 @@ assets = [
     {"ticker": "BAZA3.SA", "name": "Banco da Amazônia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BMGB4.SA", "name": "Banco BMG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "PINE4.SA", "name": "Banco Pine", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
-    {"ticker": "ABCB4.SA", "name": "ABC Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
+    {"ticker": "ABCB4.SA", "name": "ABC Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "VALE3.SA", "name": "Vale", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "PETR4.SA", "name": "Petrobras", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy", "favorite": "s"},
     # UGPA3: antes de 28/06/2021 o Yahoo cota a ação ~2,16x abaixo do real (fator =
@@ -864,7 +864,7 @@ assets = [
     {"ticker": "CSMG3.SA", "name": "Copasa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "SAPR11.SA", "name": "Sanepar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "SAPR4.SA", "name": "Sanepar PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
-    {"ticker": "SBSP3.SA", "name": "Sabesp", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
+    {"ticker": "SBSP3.SA", "name": "Sabesp", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "VIVT3.SA", "name": "Vivo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media", "favorite": "s", "hold": "s"},
     {"ticker": "TIMS3.SA", "name": "TIM", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Telecom & Media", "favorite": "s", "hold": "s"},
     {"ticker": "RADL3.SA", "name": "Droga Raia", "buy": 32, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer", "favorite": "s", "hold": "s"},
@@ -901,8 +901,8 @@ assets = [
     # IGTI11: a unit nasceu em nov/2021 (incorporação pela Jereissati), então o histórico tem ~5 anos.
     {"ticker": "IGTI11.SA", "name": "Iguatemi", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
     {"ticker": "CYRE3.SA", "name": "Cyrela", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
-    {"ticker": "CURY3.SA", "name": "Cury", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate", "favorite": "s"},
-    {"ticker": "DIRR3.SA", "name": "Direcional", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
+    {"ticker": "CURY3.SA", "name": "Cury", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate", "favorite": "s", "hold": "s"},
+    {"ticker": "DIRR3.SA", "name": "Direcional", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate", "hold": "s"},
     {"ticker": "EZTC3.SA", "name": "EZTec", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Real Estate"},
     # FIIs. XPML11: o ajustado do Yahoo tem um print quebrado em jan/2026 (cota a
     # R$1,07); rebuild_adjusted reconstrói a série a partir do close bruto + proventos.
