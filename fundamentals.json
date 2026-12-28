@@ -4,17 +4,17 @@
  "methodology_version": "1.2.3",
  "freeze_tag": null,
  "spec_sha256": "cb80e629ebcc49d1d9c85b277d873a6c5e72f1242f8cd4d4c0959b5422afdc49",
- "frozen_code_sha256": "777fcab7a8dcb0b98d3695c699c4de90a0315fb386abdcf9d54b97153c480518",
- "built_at": "2026-12-27T11:02:11",
- "refreshed_at": "2026-12-27T14:02:29Z",
+ "frozen_code_sha256": "5ecc12f59d6c7cdaa6597b23c28a2a2e65f6b61dc58e13e14b7ae109ead0887a",
+ "built_at": "2026-12-28T10:50:22",
+ "refreshed_at": "2026-12-28T10:50:22Z",
  "data_view": "latest (includes restatements)",
  "ifdata_quarter": 202609,
  "sources": {
-  "cvm/cad": "2026-12-26",
-  "cvm/dfp": "2026-12-20",
+  "cvm/cad": "2026-12-28",
+  "cvm/dfp": "2026-12-27",
   "cvm/fca": "2026-12-27",
-  "cvm/itr": "2026-12-20",
-  "sec/company APIs (fetched)": "2026-12-27",
+  "cvm/itr": "2026-12-27",
+  "sec/company APIs (fetched)": "2026-12-28",
   "sec/company_tickers.json": "2026-12-23",
   "sec/fsds (latest quarter)": "2026q3"
  },
@@ -152,9 +152,9 @@
   }
  },
  "counts": {
-  "determined": 181,
-  "indeterminate": 2,
-  "limited": 13,
+  "determined": 182,
+  "indeterminate": 1,
+  "limited": 14,
   "na": 8,
   "not_company": 30
  },
@@ -10260,15 +10260,14 @@
    "rating_max": 1,
    "display": "1★",
    "score": [
-    19.86,
-    66.42
+    47.07,
+    49.28
    ],
    "coverage": 1.0,
-   "confidence": "Medium",
+   "confidence": "Low",
    "confidence_reasons": [
     "5 fiscal years",
-    "TTM required but incomplete",
-    "critical data missing (gate presumed from missing input: T1, T3b; TTM required but incomplete)"
+    "v1.2 substitutes: annual operating lease liability carried into the TTM (P3)"
    ],
    "model": "utility",
    "model_label": "Utilities / real assets",
@@ -10280,38 +10279,26 @@
    "stale": false,
    "ttm": {
     "required": true,
-    "available": false,
-    "q_end": null,
+    "available": true,
+    "q_end": "2026-09-30",
     "required_end": "2026-09-30"
    },
    "near_threshold": false,
    "short_history": false,
    "limiters": [
     {
-     "code": "T1",
-     "kind": "data",
-     "level": 2,
-     "reason": "T1 critical solvency (ND/EBITDA infx, coverage 5.8x)"
-    },
-    {
      "code": "T4",
      "kind": "risk",
      "level": 1,
      "reason": "T4 cumulative operating cash flow <= 0"
-    },
-    {
-     "code": "T3b",
-     "kind": "data",
-     "level": 3,
-     "reason": "T3b latest result unavailable (assumed)"
     }
    ],
    "dimensions": [
     {
      "key": "D1",
      "label": "Profitability",
-     "inf": 0.0,
-     "sup": 94.2,
+     "inf": 44.2,
+     "sup": 53.1,
      "weight": 25
     },
     {
@@ -10324,8 +10311,8 @@
     {
      "key": "D3",
      "label": "Solidity",
-     "inf": 33.5,
-     "sup": 99.2,
+     "inf": 79.6,
+     "sup": 79.6,
      "weight": 35
     },
     {
@@ -10348,13 +10335,36 @@
      "key": "roic",
      "dim": "D1",
      "weight": 25,
-     "value": -0.11859,
+     "value": 0.055254,
      "pts": [
-      0,
-      94.2
+      44.2,
+      53.1
      ],
      "state": "interval",
-     "basis": "Short history: median of 5 fiscal years and TTM missing: worst/best-case interval (median alone if recent gain is an outlier)"
+     "basis": "Short history: median of 5 fiscal years and TTM to 2026-09-30 (median alone if recent gain is an outlier)",
+     "tags": [
+      "carried"
+     ],
+     "provenance": [
+      {
+       "period": "2026-09-30",
+       "field": "op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2025-12-31 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 505000000.0,
+       "filing": "0001868275-26-000119",
+       "entity": 1868275
+      },
+      {
+       "period": "2026-09-30",
+       "field": "open_op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2025-01-01 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 583000000.0,
+       "filing": "0001868275-26-000119",
+       "entity": 1868275
+      }
+     ]
     },
     {
      "key": "fcf_nopat_10y",
@@ -10372,13 +10382,27 @@
      "key": "nd_ebitda",
      "dim": "D3",
      "weight": 17,
-     "value": "inf",
+     "value": 2.635515,
      "pts": [
-      0,
-      100
+      71.6,
+      71.6
      ],
-     "state": "interval",
-     "basis": "Net debt and EBITDA, TTM missing: worst/best-case interval"
+     "state": "observed",
+     "basis": "Net debt and EBITDA, TTM to 2026-09-30",
+     "tags": [
+      "carried"
+     ],
+     "provenance": [
+      {
+       "period": "2026-09-30",
+       "field": "op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2025-12-31 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 505000000.0,
+       "filing": "0001868275-26-000119",
+       "entity": 1868275
+      }
+     ]
     },
     {
      "key": "coverage",
@@ -10408,15 +10432,15 @@
      "dim": "D3",
      "weight": 6,
      "value": {
-      "refinancing": 0.0,
-      "runway": null
+      "refinancing": 1.468951,
+      "runway": "inf"
      },
      "pts": [
-      0,
-      100
+      66.4,
+      66.4
      ],
-     "state": "interval",
-     "basis": "Cash, short-term debt and CFO, TTM missing: worst/best-case interval. Scored runway includes SBC. Separate T4b cash runway (CFO minus all capex): unavailable."
+     "state": "observed",
+     "basis": "Cash, short-term debt and CFO, TTM to 2026-09-30. Scored runway includes SBC. Separate T4b cash runway (CFO minus all capex): no cash deficit."
     },
     {
      "key": "loss_freq",
@@ -10481,6 +10505,10 @@
    ],
    "notes": [
     {
+     "kind": "carry_forward",
+     "text": "Annual balance carried into the TTM (P3): operating lease liability from FY 2025-12-31 (closing and opening balances), not disclosed in the quarterly filing to 2026-09-30. These are not quarterly observations."
+    },
+    {
      "kind": "bound",
      "text": "Some yearly values are intervals (missing components); worst case used in the rating."
     },
@@ -10493,17 +10521,19 @@
      "text": "Missing data treated as gaps (scored 0 in the conservative score, never assumed): operating lease liability."
     }
    ],
-   "rules": [],
-   "data_fp": "1024332fdf003e48",
+   "rules": [
+    "P3"
+   ],
+   "data_fp": "2a398af1468c37b1",
    "t4b": {
-    "cash_runway": null,
-    "funds": null,
-    "cfo": null,
-    "capex": null,
+    "cash_runway": "inf",
+    "funds": 603000000.0,
+    "cfo": 5784000000.0,
+    "capex": 4447000000.0,
     "cumulative_fcf": -19231000000.0,
     "fiscal_years": 5,
-    "period_end": null,
-    "alert": "insufficient_data"
+    "period_end": "2026-09-30",
+    "alert": null
    }
   },
   "CGAS5.SA": {
@@ -34949,6 +34979,245 @@
     "alert": null
    }
   },
+  "PINE4.SA": {
+   "name": "Banco Pine",
+   "market": "BR",
+   "status": "limited",
+   "rating": 2,
+   "rating_max": 3,
+   "display": "2★ · data-limited",
+   "score": [
+    42.41,
+    52.41
+   ],
+   "coverage": 0.9,
+   "confidence": "Medium",
+   "confidence_reasons": [
+    "data-limited: missing data could raise the rating by one star"
+   ],
+   "model": "bank",
+   "model_label": "Banks",
+   "variant": null,
+   "variant_label": null,
+   "n_years": 10,
+   "last_fy": "2025-12-31",
+   "fy_age_months": 12,
+   "stale": false,
+   "ttm": {
+    "required": true,
+    "available": true,
+    "q_end": "2026-09-30",
+    "required_end": "2026-09-30"
+   },
+   "near_threshold": false,
+   "short_history": false,
+   "limiters": [
+    {
+     "code": "EQA",
+     "kind": "risk",
+     "level": 3,
+     "reason": "equity/assets 4.6% < 5%"
+    },
+    {
+     "code": "score",
+     "kind": "data",
+     "level": 2,
+     "reason": "S_inf 42.4 (S_sup 52.4): unknown indicators scored 0"
+    }
+   ],
+   "dimensions": [
+    {
+     "key": "D1",
+     "label": "Profitability",
+     "inf": 64.5,
+     "sup": 64.5,
+     "weight": 30
+    },
+    {
+     "key": "D2",
+     "label": "Credit quality",
+     "inf": 61.7,
+     "sup": 61.7,
+     "weight": 20
+    },
+    {
+     "key": "D3",
+     "label": "Capital",
+     "inf": 43.0,
+     "sup": 43.0,
+     "weight": 25
+    },
+    {
+     "key": "D4",
+     "label": "Efficiency",
+     "inf": 0.0,
+     "sup": 100.0,
+     "weight": 10
+    },
+    {
+     "key": "D5",
+     "label": "Stability",
+     "inf": 0.0,
+     "sup": 0.0,
+     "weight": 15
+    }
+   ],
+   "indicators": [
+    {
+     "key": "roe",
+     "dim": "D1",
+     "weight": 30,
+     "value": 0.118942,
+     "pts": [
+      64.5,
+      64.5
+     ],
+     "state": "observed",
+     "basis": "Blend of 10 fiscal years (median) + last 3 years + TTM to 2026-09-30"
+    },
+    {
+     "key": "ppop_provisions",
+     "dim": "D2",
+     "weight": 12,
+     "value": 2.228084,
+     "pts": [
+      61.8,
+      61.8
+     ],
+     "state": "observed",
+     "basis": "FY 2025-12-31",
+     "provenance": [
+      {
+       "period": "2025-12-31",
+       "field": "provisions",
+       "evidence": "DRE 3.04.01 (Despesa de Provisão para Perda Esperada para Risco de Crédito)",
+       "currency": "BRL",
+       "account_value": 456815000.0,
+       "entity": "62.144.175/0001-20"
+      }
+     ]
+    },
+    {
+     "key": "problem_assets",
+     "dim": "D2",
+     "weight": 8,
+     "value": 0.062858,
+     "pts": [
+      61.4,
+      61.4
+     ],
+     "state": "observed",
+     "basis": "BCB IF.data 202609 report 16 C0080374: Ativos problematicos / (Total Geral - Total Exterior)",
+     "provenance": [
+      {
+       "source": "BCB IF.data 202609 report 16 C0080374: Ativos problematicos / (Total Geral - Total Exterior)",
+       "anomes": 202609,
+       "problem_assets": 1118208398.2,
+       "domestic_portfolio": 17789394781.56,
+       "entity_consistency": "consistent"
+      }
+     ]
+    },
+    {
+     "key": "capital_buffer",
+     "dim": "D3",
+     "weight": 15,
+     "value": 0.023027,
+     "pts": [
+      61.1,
+      61.1
+     ],
+     "state": "observed",
+     "basis": "Regulatory data-base 2026-09-30 · prudential conglomerate C0080374 (IF.data type 1)",
+     "provenance": [
+      {
+       "source": "BCB IF.data 202609 report 5 C0080374",
+       "date": "2026-09-30",
+       "cet1": 0.0930270121534407,
+       "requirement": 0.06999999999980303,
+       "entity": "prudential conglomerate C0080374 (IF.data type 1)",
+       "entity_consistency": "consistent"
+      }
+     ]
+    },
+    {
+     "key": "equity_assets",
+     "dim": "D3",
+     "weight": 10,
+     "value": 0.046322,
+     "pts": [
+      15.8,
+      15.8
+     ],
+     "state": "observed",
+     "basis": "FY 2025-12-31"
+    },
+    {
+     "key": "cost_income",
+     "dim": "D4",
+     "weight": 10,
+     "value": null,
+     "pts": [
+      null,
+      100.0
+     ],
+     "state": "gap",
+     "basis": "FY 2025-12-31"
+    },
+    {
+     "key": "loss_freq",
+     "dim": "D5",
+     "weight": 7.5,
+     "value": 0.5,
+     "pts": [
+      0,
+      0
+     ],
+     "state": "observed",
+     "basis": "10 fiscal years (to FY 2025-12-31)"
+    },
+    {
+     "key": "roe_rel_drawdown",
+     "dim": "D5",
+     "weight": 7.5,
+     "value": "inf",
+     "pts": [
+      0,
+      0
+     ],
+     "state": "observed",
+     "basis": "10 fiscal years (to FY 2025-12-31)"
+    }
+   ],
+   "notes": [
+    {
+     "kind": "regulatory",
+     "text": "Credit quality (P2): problem assets under Res. CMN 4.966 replace the discontinued E–H share (different criteria; own anchors)."
+    },
+    {
+     "kind": "derived",
+     "text": "Credit-loss provisions identified by the IFRS 9 wording of the statement line."
+    },
+    {
+     "kind": "gap",
+     "text": "Missing data treated as gaps (scored 0 in the conservative score, never assumed): capex, depreciation & amortization."
+    }
+   ],
+   "rules": [],
+   "data_fp": "5600e57ccfd28d1b",
+   "capital": {
+    "cet1": 0.093027,
+    "requirement": 0.07,
+    "date": "2026-09-30",
+    "entity": "prudential conglomerate C0080374 (IF.data type 1)",
+    "approach": "BCB Basel III, RWA as reported (credit + market + operational); approach not stated in report 5",
+    "regime": "BCB Basel III (Res. CMN 4.955/4.958)",
+    "source": "BCB IF.data 202609 report 5 C0080374",
+    "requirement_basis": "4.5% + ACP/RWA",
+    "entity_consistency": "consistent",
+    "buffer_pp": 0.023027
+   }
+  },
   "PL": {
    "name": "Planet Labs",
    "market": "US",
@@ -38761,21 +39030,19 @@
   "ROST": {
    "name": "Ross Stores",
    "market": "US",
-   "status": "indeterminate",
-   "rating": 2,
+   "status": "determined",
+   "rating": 4,
    "rating_max": 4,
-   "display": "Indeterminate (2–4★)",
+   "display": "4★",
    "score": [
-    68.39,
-    89.61
+    89.41,
+    89.41
    ],
    "coverage": 1.0,
-   "confidence": "Low",
+   "confidence": "Medium",
    "confidence_reasons": [
-    "TTM required but incomplete",
-    "derived/approximate fields: EBIT derived by accounting identity",
-    "indeterminate: missing data spans 2-4 stars",
-    "critical data missing (gate presumed from missing input: T1, T3b; TTM required but incomplete)"
+    "v1.2 substitutes: annual operating lease liability carried into the TTM (P3)",
+    "derived/approximate fields: EBIT derived by accounting identity"
    ],
    "model": "general",
    "model_label": "General",
@@ -38787,32 +39054,26 @@
    "stale": false,
    "ttm": {
     "required": true,
-    "available": false,
-    "q_end": null,
+    "available": true,
+    "q_end": "2026-10-31",
     "required_end": "2026-10-31"
    },
    "near_threshold": false,
    "short_history": false,
    "limiters": [
     {
-     "code": "T1",
-     "kind": "data",
-     "level": 2,
-     "reason": "T1 critical solvency (ND/EBITDA infx, coverage 13.3x)"
-    },
-    {
-     "code": "T3b",
-     "kind": "data",
-     "level": 3,
-     "reason": "T3b latest result unavailable (assumed)"
+     "code": "requirements",
+     "kind": "risk",
+     "level": 4,
+     "reason": "Requirements for 5★ not met: lowest dimension 49.7 below 50"
     }
    ],
    "dimensions": [
     {
      "key": "D1",
      "label": "Profitability",
-     "inf": 84.5,
-     "sup": 98.5,
+     "inf": 98.7,
+     "sup": 98.7,
      "weight": 30
     },
     {
@@ -38825,8 +39086,8 @@
     {
      "key": "D3",
      "label": "Solidity",
-     "inf": 29.9,
-     "sup": 97.9,
+     "inf": 96.9,
+     "sup": 96.9,
      "weight": 25
     },
     {
@@ -38849,25 +39110,48 @@
      "key": "roic",
      "dim": "D1",
      "weight": 20,
-     "value": 0.188836,
+     "value": 0.362913,
      "pts": [
-      84.7,
+      100,
       100
      ],
-     "state": "interval",
-     "basis": "Blend of 10 fiscal years (median) + last 3 years + TTM missing: worst/best-case interval"
+     "state": "observed",
+     "basis": "Blend of 10 fiscal years (median) + last 3 years + TTM to 2026-10-31",
+     "tags": [
+      "carried"
+     ],
+     "provenance": [
+      {
+       "period": "2026-10-31",
+       "field": "op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2026-01-31 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 3694732000.0,
+       "filing": "0000745732-26-000050",
+       "entity": 745732
+      },
+      {
+       "period": "2026-10-31",
+       "field": "open_op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2025-02-02 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 3467618000.0,
+       "filing": "0000745732-26-000050",
+       "entity": 745732
+      }
+     ]
     },
     {
      "key": "gpa",
      "dim": "D1",
      "weight": 10,
-     "value": 0.32476,
+     "value": 0.4183,
      "pts": [
-      84.0,
-      95.6
+      96.0,
+      96.0
      ],
-     "state": "interval",
-     "basis": "Blend of 10 fiscal years (median) + last 3 years + TTM missing: worst/best-case interval"
+     "state": "observed",
+     "basis": "Blend of 10 fiscal years (median) + last 3 years + TTM to 2026-10-31"
     },
     {
      "key": "accruals",
@@ -38897,13 +39181,27 @@
      "key": "nd_ebitda",
      "dim": "D3",
      "weight": 12,
-     "value": "inf",
+     "value": 0.132086,
      "pts": [
-      0,
-      100
+      98.0,
+      98.0
      ],
-     "state": "interval",
-     "basis": "Net debt and EBITDA, TTM missing: worst/best-case interval"
+     "state": "observed",
+     "basis": "Net debt and EBITDA, TTM to 2026-10-31",
+     "tags": [
+      "carried"
+     ],
+     "provenance": [
+      {
+       "period": "2026-10-31",
+       "field": "op_lease_liab",
+       "evidence": "carried forward from the annual balance of 2026-01-31 (not disclosed in the quarter)",
+       "currency": "USD",
+       "account_value": 3694732000.0,
+       "filing": "0000745732-26-000050",
+       "entity": 745732
+      }
+     ]
     },
     {
      "key": "coverage",
@@ -38933,15 +39231,15 @@
      "dim": "D3",
      "weight": 5,
      "value": {
-      "refinancing": 0.0,
-      "runway": null
+      "refinancing": 31.809098,
+      "runway": "inf"
      },
      "pts": [
-      0,
+      100,
       100
      ],
-     "state": "interval",
-     "basis": "Cash, short-term debt and CFO, TTM missing: worst/best-case interval. Scored runway includes SBC. Separate T4b cash runway (CFO minus all capex): unavailable."
+     "state": "observed",
+     "basis": "Cash, short-term debt and CFO, TTM to 2026-10-31. Scored runway includes SBC. Separate T4b cash runway (CFO minus all capex): no cash deficit."
     },
     {
      "key": "loss_freq",
@@ -39006,20 +39304,26 @@
    ],
    "notes": [
     {
+     "kind": "carry_forward",
+     "text": "Annual balance carried into the TTM (P3): operating lease liability from FY 2026-01-31 (closing and opening balances), not disclosed in the quarterly filing to 2026-10-31. These are not quarterly observations."
+    },
+    {
      "kind": "derived",
      "text": "EBIT derived by accounting identity (pre-tax income plus interest expense) in some years."
     }
    ],
-   "rules": [],
-   "data_fp": "70659094c96c8d16",
+   "rules": [
+    "P3"
+   ],
+   "data_fp": "6a741b1241c36642",
    "t4b": {
-    "cash_runway": null,
-    "funds": null,
-    "cfo": null,
-    "capex": null,
+    "cash_runway": "inf",
+    "funds": 4179980000.0,
+    "cfo": 3504271000.0,
+    "capex": 968558000.0,
     "cumulative_fcf": 7079187000.0,
     "fiscal_years": 5,
-    "period_end": null,
+    "period_end": "2026-10-31",
     "alert": null
    }
   },
@@ -50525,6 +50829,5 @@
    "market": "-",
    "status": "not_company"
   }
- },
- "comparison_reference": "2026-12-27T10:54:45Z"
+ }
 }
