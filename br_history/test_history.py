@@ -482,6 +482,32 @@ class ReviewTest(unittest.TestCase):
                  (pd.Timestamp("2004-09-01"), True), (pd.Timestamp("2006-07-26"), False)]
         self.assertEqual(coverage_start(marks), pd.Timestamp("2004-07-27"))
 
+    def test_a_listed_ratio_beats_the_opening_gap_unless_the_week_contradicts_it(self):
+        from br_history.review import share_events
+        days = pd.bdate_range("2016-03-01", periods=20)
+        ex = days[10]
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE events (last_cum, shares, label, isin, kind)")
+        db.execute("CREATE TABLE exdates (ex, kind, isin)")
+        db.execute("INSERT INTO exdates VALUES (?, 'EG', 'BRVULCACNOR2')", (str(ex.date()),))
+        # B3 lists the 4:1 reverse split for both classes of the lineage: it counts once.
+        db.executemany("INSERT INTO events VALUES (?, 0.25, 'GRUPAMENTO', ?, 'shares')",
+                       [(str(days[9].date()), "BRVULCACNOR2"), (str(days[9].date()), "BRVULCACNPR0")])
+        segments = [{"isin": "BRVULCACNOR2"}, {"isin": "BRVULCACNPR0"}]
+        # VULC3 2016: R$ 0.40 before; a 300-share opening print at R$ 1.99 fits 5:1, the week after trades
+        # near R$ 1.40, which fits 4:1.
+        close = [0.40] * 10 + [1.60] + [1.40] * 9
+        opens = [0.40] * 10 + [1.99] + [1.40] * 9
+        daily = pd.DataFrame({"Open": opens, "Close": close}, index=days)
+        accepted, _ = share_events(db, daily, segments, days, {str(ex.date()): 0.25})
+        self.assertEqual(accepted[str(ex.date())]["shares"], 0.25)
+        self.assertEqual(accepted[str(ex.date())]["evidence"].count("GRUPAMENTO"), 1)
+        # A listed ratio the week contradicts (Yahoo's x0.05 for a 100:1 reverse split) leaves the inference.
+        db.execute("DELETE FROM events")
+        daily = pd.DataFrame({"Open": [0.40] * 10 + [40.0] * 10, "Close": [0.40] * 10 + [40.0] * 10}, index=days)
+        accepted, _ = share_events(db, daily, segments, days, {str(ex.date()): 0.05})
+        self.assertEqual(accepted[str(ex.date())]["shares"], 0.01)
+
     def test_ledger_matches_a_shifted_record_date_without_trades_between(self):
         from br_history.review import ledger_coverage
         db = sqlite3.connect(":memory:")

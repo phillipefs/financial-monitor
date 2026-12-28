@@ -62,6 +62,12 @@ LONG_REACH_DAYS = 60
 SMALL_EVENT = math.log(1.05)
 # How close the nominal move must come to a simple ratio to infer a share event.
 NICE_TOLERANCE = 0.04
+# A ratio B3 or Yahoo lists stands unless the week around the ex-date contradicts it by more than
+# this; the inferred ratio only fills in. Fitting the opening gap let a market move on the day
+# replace a listed bonus (ITSA4 2009 and 2018: 10% read as 5%; VULC3 2016: 4:1 read as 5:1).
+SOURCE_REACH = math.log(1.5)
+SOURCE_AGREE = 0.01
+SETTLED_SESSIONS = 5
 # B3 may record a distribution days or weeks from the exchange's ex-date mark (GEPA4, ISAE3).
 RECORD_DATE_REACH = 45
 # Share of exchange cash marks the ledger may miss before the asset needs review.
@@ -200,6 +206,19 @@ def mark_ratio(daily, day):
     return ratio, session
 
 
+def settled_ratio(daily, day, sessions=SETTLED_SESSIONS):
+    """Median close of the first sessions from ``day`` against the last ones before it.
+
+    A single opening trade of an illiquid share (VULC3's 300 shares at R$ 1.99 on its 2016
+    reverse split, against a R$ 0.41 close) says less about the ratio than a week of closes."""
+    position = daily.index.searchsorted(pd.Timestamp(day))
+    before = daily["Close"].iloc[max(0, position - sessions):position]
+    after = daily["Close"].iloc[position:position + sessions]
+    if before.empty or after.empty:
+        return None
+    return float(after.median() / before.median())
+
+
 def nice(value):
     """The simple split ratio nearest to ``value`` (shares per old share)."""
     large = [20, 25, 30, 40, 50, 80, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000]
@@ -283,15 +302,27 @@ def share_events(db, daily, segments, sessions, yahoo_splits, yahoo_raw=None):
         stamp = pd.Timestamp(day)
         if not daily.index[0] < stamp <= daily.index[-1]:
             continue
+        # The same event listed for each class of the lineage (UGPA3 and UGPA4) counts once.
+        item["b3"] = list(dict.fromkeys(item["b3"]))
         b3 = math.prod(shares for _, shares in item["b3"]) if item["b3"] else None
         yahoo = item["yahoo"]
         inferred = item.get("inferred")
         basis = item.get("basis")
         ratio, session = mark_ratio(daily, day)
         marked = len(markers) and (abs((markers - stamp).days) <= MARKER_DAYS).any()
-        options = [value for value in (b3, yahoo, inferred[0] if inferred else None, basis) if value]
-        # The option the nominal price supports best; no event is the alternative.
-        best = min(options, key=lambda s: abs(math.log(ratio * s))) if ratio and options else (options or [None])[0]
+        settled = settled_ratio(daily, day)
+        fit = lambda s, move: abs(math.log(move * s))
+        listed = [value for value in (b3, yahoo) if value]
+        if b3 and yahoo and abs(math.log(b3 / yahoo)) < SOURCE_AGREE:
+            listed = [b3]
+        plausible = [s for s in listed if settled and fit(s, settled) < SOURCE_REACH]
+        if plausible:
+            best = min(plausible, key=lambda s: fit(s, settled))
+        else:
+            # No listed ratio fits the price: the exchange mark's inference, then any option;
+            # no event is the alternative.
+            options = [value for value in (inferred[0] if inferred else None, basis) if value] or listed
+            best = min(options, key=lambda s: fit(s, ratio)) if ratio and options else (options or [None])[0]
         parts = []
         if item["b3"]:
             parts.append("B3 " + " + ".join(f"{label} x{shares:g}" for label, shares in item["b3"]))

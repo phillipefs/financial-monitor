@@ -180,6 +180,30 @@
           "evidence": "Itausa's 'Full History' workbook (ri.itausa.com.br, Shareholders' remuneration), sheet 'History of Earnings', competence year 1995: 3rd quarter R$ 1.90 (paid 01.02.96) per thousand shares, shareholding position 12.18.95. The exchange marks the ex-date (ED) on 1995-12-19. B3's ledger for Itausa starts with the distributions of 1996-03-12."
         }
       }
+    },
+    "GGBR4.SA": {
+      "share_events": {
+        "2003-05-02": {
+          "shares": 0.0013,
+          "evidence": "Gerdau S.A.'s 20-F for 2002 (SEC, CIK 1073404): 'the bonus of 3 shares per each 10 shares hold approved in April 2003, and (c) the reverse stock split of 1 share per 1,000 share hold approved in April 2003'. Its ITR of 2003-06-30 (SEC 6-K, 2003-09-03) computes the bonus on the old count: 114,118,471 thousand shares x 0.30 = 34,235,541 thousand new shares on 2003-04-30, then 148,354 thousand after the grouping. 1.3 x 0.001 = 0.0013 new shares per old share. B3 lists only the reverse split (x0.001) and Yahoo only the bonus (x1.3); the exchange marks both (EB+EG). GGBR4 opens at 791 times its previous close: x1.028 with both events, x0.79 with the reverse split alone."
+        }
+      }
+    },
+    "CMIG4.SA": {
+      "share_events": {
+        "2007-04-27": {
+          "shares": 1.5,
+          "evidence": "Cemig's AGM of 2007-04-26 approved 'a bonus in shares of 50%, in new shares, of the same type as those held' (SEC 6-K, CIK 1157557, a07-12682; the 2007 20-F says the bonus shares were credited on 2007-05-03). The exchange marks the bonus (EB) and a dividend (ED) on 2007-04-27, and B3's ledger has R$ 0.00499 per share with the last cum date on 2007-04-26. CMIG4 closes at R$ 0.11385, then R$ 0.07134: with x1.5 and the dividend the ex-date close is -1.7% and the next sessions -1.2% to +0.3%. The review inferred x1.6 from the opening gap, which also holds the dividend."
+        }
+      }
+    },
+    "EKTR4.SA": {
+      "share_events": {
+        "2001-01-04": {
+          "shares": 1.0,
+          "evidence": "Not a share event: Elektro's special meeting of 2001-01-03 approved a 103.7623602627% split and at once redeemed every share it created, at R$ 4.729606232 per thousand, keeping 137,791,862 thousand shares (DFP of 2000-12-31, note 29; the 2001 IAN shows the same count before and after). B3 lists only the split (x2.03762) and the review had inferred x1.6. The cash, R$ 676,221 thousand, was paid in instalments from 2001 to 2005, before the approved start (2013-09-30)."
+        }
+      }
     }
   }
 }

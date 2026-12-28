@@ -64,7 +64,7 @@
      "isin": "BRLRENACNOR1"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage LREN3(1995-03-23..2026-12-23, 5387); 7 share events, 88 cash distributions from B3; no run of 13 weeks without a trade from 2005-07-04.",
+   "review": "Reviewed on 2026-12-28: lineage LREN3(1995-03-23..2026-12-23, 5387); 7 share events, 88 cash distributions from B3; no run of 13 weeks without a trade from 2005-07-04.",
    "b3_events": [
     {
      "root": "LREN",
@@ -97,7 +97,7 @@
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9217 on 2021-11-05; exchange ex-date mark"
     },
     "2024-12-12": {
-     "shares": 1.125,
+     "shares": 1.1,
      "evidence": "B3 BONIFICACAO x1.1; Yahoo split x1.1; inferred x1.125 from exchange mark EB; nominal open/previous close 0.8894 on 2024-12-12; exchange ex-date mark"
     }
    }
@@ -140,7 +140,7 @@
      "isin": "BRVULCACNOR2"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage VULC3(1995-09-19..2026-12-23, 3842); 3 share events, 36 cash distributions from B3; no run of 13 weeks without a trade from 2007-06-11.",
+   "review": "Reviewed on 2026-12-28: lineage VULC3(1995-09-19..2026-12-23, 3842); 3 share events, 36 cash distributions from B3; no run of 13 weeks without a trade from 2007-06-11.",
    "b3_events": [
     {
      "root": "VULC",
@@ -157,7 +157,7 @@
      "evidence": "B3 DESDOBRAMENTO x4; Yahoo split x4; inferred x4 from exchange mark EB; nominal open/previous close 0.2450 on 2011-01-06; exchange ex-date mark"
     },
     "2016-03-17": {
-     "shares": 0.2,
+     "shares": 0.25,
      "evidence": "B3 GRUPAMENTO x0.25; Yahoo split x0.25; inferred x0.2 from exchange mark EG; nominal open/previous close 4.8537 on 2016-03-17; exchange ex-date mark"
     }
    }
@@ -259,7 +259,7 @@
      "isin": "BRALUPCDAM15"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage ALUP11(2013-04-24..2026-12-23, 3393); 4 share events, 29 cash distributions from B3; no run of 13 weeks without a trade from 2013-04-22.",
+   "review": "Reviewed on 2026-12-28: lineage ALUP11(2013-04-24..2026-12-23, 3393); 4 share events, 29 cash distributions from B3; no run of 13 weeks without a trade from 2013-04-22.",
    "b3_events": [
     {
      "root": "ALUP",
@@ -269,7 +269,7 @@
    ],
    "share_events": {
     "2016-04-22": {
-     "shares": 1.125,
+     "shares": 1.065,
      "evidence": "Yahoo split x1.065; inferred x1.125 from exchange mark EB; nominal open/previous close 0.8834 on 2016-04-22; exchange ex-date mark"
     },
     "2023-04-18": {
@@ -296,7 +296,7 @@
      "isin": "BRCMIGACNPR3"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage CMIG4(1995-01-02..2026-12-23, 7921); 11 share events, 87 cash distributions from B3; no run of 13 weeks without a trade from 1995-04-03.",
+   "review": "Reviewed on 2026-12-28: lineage CMIG4(1995-01-02..2026-12-23, 7921); 11 share events, 87 cash distributions from B3; no run of 13 weeks without a trade from 1995-04-03.",
    "b3_events": [
     {
      "root": "CMIG",
@@ -305,8 +305,8 @@
    ],
    "share_events": {
     "2007-04-27": {
-     "shares": 1.6,
-     "evidence": "inferred x1.6 from exchange mark EB; nominal open/previous close 0.6140 on 2007-04-27; exchange ex-date mark"
+     "shares": 1.5,
+     "evidence": "Reviewed: Cemig's AGM of 2007-04-26 approved 'a bonus in shares of 50%, in new shares, of the same type as those held' (SEC 6-K, CIK 1157557, a07-12682; the 2007 20-F says the bonus shares were credited on 2007-05-03). The exchange marks the bonus (EB) and a dividend (ED) on 2007-04-27, and B3's ledger has R$ 0.00499 per share with the last cum date on 2007-04-26. CMIG4 closes at R$ 0.11385, then R$ 0.07134: with x1.5 and the dividend the ex-date close is -1.7% and the next sessions -1.2% to +0.3%. The review inferred x1.6 from the opening gap, which also holds the dividend."
     },
     "2007-06-04": {
      "shares": 0.002,
@@ -317,23 +317,23 @@
      "evidence": "Yahoo's split-adjusted close changes basis by x1.25 at the exchange share mark; nominal open/previous close 0.7742 on 2009-04-30; exchange ex-date mark"
     },
     "2010-04-30": {
-     "shares": 1.15,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.15 from exchange mark EB; nominal open/previous close 0.8692 on 2010-04-30; exchange ex-date mark"
     },
     "2012-04-30": {
-     "shares": 1.3,
+     "shares": 1.25,
      "evidence": "Yahoo split x1.25; inferred x1.3 from exchange mark EB; nominal open/previous close 0.7648 on 2012-04-30; exchange ex-date mark"
     },
     "2013-05-02": {
-     "shares": 1.1666666667,
+     "shares": 1.12855,
      "evidence": "Yahoo split x1.12855; inferred x1.16667 from exchange mark EB; nominal open/previous close 0.8480 on 2013-05-02; exchange ex-date mark"
     },
     "2013-12-27": {
-     "shares": 1.3,
+     "shares": 1.30765,
      "evidence": "Yahoo split x1.30765; inferred x1.3 from exchange mark EB; nominal open/previous close 0.7705 on 2013-12-27; exchange ex-date mark"
     },
     "2020-08-03": {
-     "shares": 1.05,
+     "shares": 1.041131,
      "evidence": "Yahoo split x1.04113; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9475 on 2020-08-03; exchange ex-date mark"
     },
     "2021-05-03": {
@@ -345,7 +345,7 @@
      "evidence": "Yahoo split x1.3; nominal open/previous close 0.7355 on 2022-05-02; exchange ex-date mark"
     },
     "2024-04-30": {
-     "shares": 1.3,
+     "shares": 1.3000000003,
      "evidence": "B3 BONIFICACAO x1.3; Yahoo split x1.3; nominal open/previous close 0.7825 on 2024-04-30; exchange ex-date mark"
     }
    }
@@ -399,7 +399,7 @@
      "isin": "BRCPFEACNOR0"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage CPFE3(2004-09-29..2026-12-23, 5509); 3 share events, 36 cash distributions from B3; no run of 13 weeks without a trade from 2004-09-27.",
+   "review": "Reviewed on 2026-12-28: lineage CPFE3(2004-09-29..2026-12-23, 5509); 3 share events, 36 cash distributions from B3; no run of 13 weeks without a trade from 2004-09-27.",
    "b3_events": [
     {
      "root": "CPFE",
@@ -416,7 +416,7 @@
      "evidence": "Yahoo split x1.03194; nominal open/previous close 0.9680 on 2015-04-30; exchange ex-date mark"
     },
     "2016-05-02": {
-     "shares": 1.025076,
+     "shares": 1.0250757045,
      "evidence": "B3 BONIFICACAO x1.02508; Yahoo split x1.02508; nominal open/previous close 0.9602 on 2016-05-02; exchange ex-date mark"
     }
    }
@@ -695,7 +695,7 @@
      "isin": "BRENGIACNPR7"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage ENGI4(2007-04-09..2026-12-23, 4123); 3 share events, 40 cash distributions from B3; no run of 13 weeks without a trade from 2007-04-09.",
+   "review": "Reviewed on 2026-12-28: lineage ENGI4(2007-04-09..2026-12-23, 4123); 3 share events, 40 cash distributions from B3; no run of 13 weeks without a trade from 2007-04-09.",
    "b3_events": [
     {
      "root": "ENGI",
@@ -708,7 +708,7 @@
      "evidence": "inferred x10 from exchange mark EB; nominal open/previous close 0.1023 on 2007-04-24; exchange ex-date mark"
     },
     "2009-10-22": {
-     "shares": 4.5,
+     "shares": 5.0,
      "evidence": "B3 DESDOBRAMENTO x5; Yahoo split x5; inferred x4.5 from exchange mark EB; nominal open/previous close 0.2146 on 2009-10-22; exchange ex-date mark"
     },
     "2025-11-28": {
@@ -820,7 +820,7 @@
      "isin": "BREKTRACNPR7"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage EKTR4(1998-08-25..2026-12-21, 2830); 2 share events, 48 cash distributions from B3; no run of 13 weeks without a trade from 2013-09-30.",
+   "review": "Reviewed on 2026-12-28: lineage EKTR4(1998-08-25..2026-12-21, 2830); 2 share events, 48 cash distributions from B3; no run of 13 weeks without a trade from 2013-09-30.",
    "b3_events": [
     {
      "root": "EKTR",
@@ -829,8 +829,8 @@
    ],
    "share_events": {
     "2001-01-04": {
-     "shares": 1.6,
-     "evidence": "B3 DESDOBRAMENTO x2.03762; inferred x1.6 from exchange mark EB; nominal open/previous close 0.6126 on 2001-01-10; exchange ex-date mark"
+     "shares": 1.0,
+     "evidence": "Reviewed: Not a share event: Elektro's special meeting of 2001-01-03 approved a 103.7623602627% split and at once redeemed every share it created, at R$ 4.729606232 per thousand, keeping 137,791,862 thousand shares (DFP of 2000-12-31, note 29; the 2001 IAN shows the same count before and after). B3 lists only the split (x2.03762) and the review had inferred x1.6. The cash, R$ 676,221 thousand, was paid in instalments from 2001 to 2005, before the approved start (2013-09-30)."
     },
     "2008-05-05": {
      "shares": 0.0005,
@@ -1005,7 +1005,7 @@
      "isin": "BRBBDCACNPR8"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage BBDC4(1995-01-02..2026-12-23, 7922); 15 share events, 444 cash distributions from B3; no run of 13 weeks without a trade from 1996-06-10.",
+   "review": "Reviewed on 2026-12-28: lineage BBDC4(1995-01-02..2026-12-23, 7922); 15 share events, 444 cash distributions from B3; no run of 13 weeks without a trade from 1996-06-10.",
    "b3_events": [
     {
      "root": "BBDC",
@@ -1042,7 +1042,7 @@
      "evidence": "Yahoo split x1.2; inferred x1.2 from exchange mark EB; nominal open/previous close 0.8337 on 2015-03-27; exchange ex-date mark"
     },
     "2016-04-18": {
-     "shares": 1.1111111111,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9018 on 2016-04-18; exchange ex-date mark"
     },
     "2017-05-02": {
@@ -1050,15 +1050,15 @@
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9243 on 2017-05-02; exchange ex-date mark"
     },
     "2018-04-02": {
-     "shares": 1.1111111111,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9025 on 2018-04-02; exchange ex-date mark"
     },
     "2019-04-01": {
-     "shares": 1.1666666667,
+     "shares": 1.2,
      "evidence": "Yahoo split x1.2; inferred x1.16667 from exchange mark EB; nominal open/previous close 0.8475 on 2019-04-01; exchange ex-date mark"
     },
     "2020-04-14": {
-     "shares": 1.05,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9360 on 2020-04-14; exchange ex-date mark"
     },
     "2021-04-19": {
@@ -1098,7 +1098,7 @@
      "from": "2009-05-20"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage ITAU4(1995-01-02..2009-05-19, 3558) > ITUB4(2009-05-20..2026-12-23, 4364); 13 share events, 460 cash distributions from B3; no run of 13 weeks without a trade from 1995-11-27.",
+   "review": "Reviewed on 2026-12-28: lineage ITAU4(1995-01-02..2009-05-19, 3558) > ITUB4(2009-05-20..2026-12-23, 4364); 13 share events, 460 cash distributions from B3; no run of 13 weeks without a trade from 1995-11-27.",
    "b3_events": [
     {
      "root": "ITUB",
@@ -1123,11 +1123,11 @@
      "evidence": "Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.5036 on 2007-10-01; exchange ex-date mark"
     },
     "2008-06-02": {
-     "shares": 1.2857142857,
+     "shares": 1.25,
      "evidence": "Yahoo split x1.25; inferred x1.28571 from exchange mark EB; nominal open/previous close 0.7830 on 2008-06-02; exchange ex-date mark"
     },
     "2009-08-31": {
-     "shares": 1.1111111111,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9011 on 2009-08-31; exchange ex-date mark"
     },
     "2013-05-21": {
@@ -1135,7 +1135,7 @@
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9176 on 2013-05-21; exchange ex-date mark"
     },
     "2014-06-06": {
-     "shares": 1.05,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9471 on 2014-06-06; exchange ex-date mark"
     },
     "2015-07-14": {
@@ -1224,7 +1224,7 @@
      "isin": "BRBEESACNOR9"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage BEES3(1995-07-27..2026-12-23, 5481); 5 share events, 274 cash distributions from B3; no run of 13 weeks without a trade from 2002-09-30.",
+   "review": "Reviewed on 2026-12-28: lineage BEES3(1995-07-27..2026-12-23, 5481); 5 share events, 274 cash distributions from B3; no run of 13 weeks without a trade from 2002-09-30.",
    "b3_events": [
     {
      "root": "BEES",
@@ -1237,7 +1237,7 @@
      "evidence": "Yahoo's split-adjusted close changes basis by x0.001 at the exchange share mark; nominal open/previous close 795.4545 on 2000-02-24; exchange ex-date mark"
     },
     "2008-03-18": {
-     "shares": 0.1111111111,
+     "shares": 0.1,
      "evidence": "Yahoo split x0.1; inferred x0.111111 from exchange mark EG; nominal open/previous close 9.0909 on 2008-03-18; exchange ex-date mark"
     },
     "2012-08-20": {
@@ -1245,7 +1245,7 @@
      "evidence": "B3 DESDOBRAMENTO x1000; Yahoo split x10; inferred x10 from exchange mark EG; nominal open/previous close 0.1000 on 2012-08-20; exchange ex-date mark"
     },
     "2015-01-19": {
-     "shares": 0.2222222222,
+     "shares": 0.2,
      "evidence": "B3 GRUPAMENTO x0.2; Yahoo split x0.2; inferred x0.222222 from exchange mark EG; nominal open/previous close 4.5385 on 2015-01-19; exchange ex-date mark"
     },
     "2025-09-02": {
@@ -1264,7 +1264,7 @@
      "isin": "BRBGIPACNPR8"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage BGIP4(1995-03-14..2026-12-23, 4829); 5 share events, 93 cash distributions from B3; no run of 13 weeks without a trade from 1997-08-25.",
+   "review": "Reviewed on 2026-12-28: lineage BGIP4(1995-03-14..2026-12-23, 4829); 5 share events, 93 cash distributions from B3; no run of 13 weeks without a trade from 1997-08-25.",
    "b3_events": [
     {
      "root": "BGIP",
@@ -1289,7 +1289,7 @@
      "evidence": "B3 GRUPAMENTO x0.02; nominal open/previous close 58.0357 on 2007-12-10; exchange ex-date mark"
     },
     "2014-09-10": {
-     "shares": 1.4,
+     "shares": 1.45,
      "evidence": "B3 BONIFICACAO x1.45; Yahoo split x1.45; inferred x1.4 from exchange mark EB; nominal open/previous close 0.7105 on 2014-09-11; exchange ex-date mark"
     }
    }
@@ -1437,7 +1437,7 @@
      "from": "2011-08-17"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage UGPA4(1999-10-13..2011-08-16, 2914) > UGPA3(2011-08-17..2026-12-23, 3808); 4 share events, 54 cash distributions from B3; no run of 13 weeks without a trade from 1999-10-11.",
+   "review": "Reviewed on 2026-12-28: lineage UGPA4(1999-10-13..2011-08-16, 2914) > UGPA3(2011-08-17..2026-12-23, 3808); 4 share events, 54 cash distributions from B3; no run of 13 weeks without a trade from 1999-10-11.",
    "b3_events": [
     {
      "root": "UGPA",
@@ -1452,12 +1452,12 @@
    ],
    "share_events": {
     "2005-02-11": {
-     "shares": 1.125,
-     "evidence": "B3 BONIFICACAO x1.15 + BONIFICACAO x1.15; Yahoo split x1.15; inferred x1.125 from exchange mark EB; nominal open/previous close 0.8910 on 2005-02-11; exchange ex-date mark"
+     "shares": 1.15,
+     "evidence": "B3 BONIFICACAO x1.15; Yahoo split x1.15; inferred x1.125 from exchange mark EB; nominal open/previous close 0.8910 on 2005-02-11; exchange ex-date mark"
     },
     "2005-08-23": {
      "shares": 0.001,
-     "evidence": "B3 GRUPAMENTO x0.001 + GRUPAMENTO x0.001; Yahoo split x0.001; inferred x0.001 from exchange mark EG; nominal open/previous close 1000.0000 on 2005-08-23; exchange ex-date mark"
+     "evidence": "B3 GRUPAMENTO x0.001; Yahoo split x0.001; inferred x0.001 from exchange mark EG; nominal open/previous close 1000.0000 on 2005-08-23; exchange ex-date mark"
     },
     "2011-02-17": {
      "shares": 4.0,
@@ -1486,7 +1486,7 @@
      "from": "2021-10-22"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage BRDT3(1996-04-17..2021-10-21, 968) > VBBR3(2021-10-22..2026-12-23, 1290); 1 share events, 25 cash distributions from B3; no run of 13 weeks without a trade from 2017-12-11.",
+   "review": "Reviewed on 2026-12-28: lineage BRDT3(1996-04-17..2021-10-21, 968) > VBBR3(2021-10-22..2026-12-23, 1290); 1 share events, 25 cash distributions from B3; no run of 13 weeks without a trade from 2017-12-11.",
    "b3_events": [
     {
      "root": "VBBR",
@@ -1495,7 +1495,7 @@
    ],
    "share_events": {
     "2025-11-26": {
-     "shares": 1.0711023538,
+     "shares": 1.0711023516,
      "evidence": "B3 BONIFICACAO x1.0711; Yahoo split x1.0711; nominal open/previous close 0.9071 on 2025-11-26; exchange ex-date mark"
     }
    }
@@ -1517,7 +1517,7 @@
      "from": "2015-06-26"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage HRTP3(2010-10-25..2015-06-25, 1141) > PRIO3(2015-06-26..2026-12-23, 2853); 5 share events, 1 cash distributions from B3; no run of 13 weeks without a trade from 2010-10-25.",
+   "review": "Reviewed on 2026-12-28: lineage HRTP3(2010-10-25..2015-06-25, 1156) > PRIO3(2015-06-26..2026-12-23, 2853); 5 share events, 1 cash distributions from B3; no run of 13 weeks without a trade from 2010-10-25.",
    "b3_events": [
     {
      "root": "HRTP",
@@ -1540,7 +1540,7 @@
      "evidence": "Yahoo split x0.1; inferred x0.1 from exchange mark EG; nominal open/previous close 9.7143 on 2014-08-04; exchange ex-date mark"
     },
     "2016-06-13": {
-     "shares": 0.2222222222,
+     "shares": 0.2,
      "evidence": "B3 GRUPAMENTO x0.2; Yahoo split x0.2; inferred x0.222222 from exchange mark EG; nominal open/previous close 4.4675 on 2016-06-13; exchange ex-date mark"
     },
     "2019-03-06": {
@@ -1598,7 +1598,7 @@
      "from": "2017-11-10"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage SUZB5(2004-08-05..2017-11-09, 3283) > SUZB3(2017-11-10..2026-12-23, 2264); 1 share events, 33 cash distributions from B3; no run of 13 weeks without a trade from 2004-08-02.",
+   "review": "Reviewed on 2026-12-28: lineage SUZB5(2004-08-05..2017-11-09, 3283) > SUZB3(2017-11-10..2026-12-23, 2264); 1 share events, 33 cash distributions from B3; no run of 13 weeks without a trade from 2004-08-02.",
    "b3_events": [
     {
      "root": "SUZB",
@@ -1614,7 +1614,7 @@
    "share_events": {
     "2010-05-03": {
      "shares": 1.25,
-     "evidence": "B3 BONIFICACAO x1.25 + BONIFICACAO x1.25; Yahoo split x1.25; inferred x1.25 from exchange mark EB; nominal open/previous close 0.8115 on 2010-05-03; exchange ex-date mark"
+     "evidence": "B3 BONIFICACAO x1.25; Yahoo split x1.25; inferred x1.25 from exchange mark EB; nominal open/previous close 0.8115 on 2010-05-03; exchange ex-date mark"
     }
    }
   },
@@ -1628,7 +1628,7 @@
      "isin": "BRUNIPACNPB8"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage UNIP6(1995-01-02..2026-12-23, 7913); 12 share events, 69 cash distributions from B3; no run of 13 weeks without a trade from 1995-07-03.",
+   "review": "Reviewed on 2026-12-28: lineage UNIP6(1995-01-02..2026-12-23, 7913); 12 share events, 69 cash distributions from B3; no run of 13 weeks without a trade from 1995-07-03.",
    "b3_events": [
     {
      "root": "UNIP",
@@ -1641,7 +1641,7 @@
      "evidence": "Yahoo split x40; inferred x1.4 from exchange mark EB; nominal open/previous close 0.7101 on 2000-05-10; exchange ex-date mark"
     },
     "2001-04-30": {
-     "shares": 1.25,
+     "shares": 1.2,
      "evidence": "Yahoo split x1.2; inferred x1.25 from exchange mark EB; nominal open/previous close 0.8077 on 2001-04-30; exchange ex-date mark"
     },
     "2004-04-28": {
@@ -1657,7 +1657,7 @@
      "evidence": "Yahoo split x1.1; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.9059 on 2006-04-28; exchange ex-date mark"
     },
     "2007-04-17": {
-     "shares": 1.1666666667,
+     "shares": 1.2,
      "evidence": "Yahoo split x1.2; inferred x1.16667 from exchange mark EB; nominal open/previous close 0.8483 on 2007-04-17; exchange ex-date mark"
     },
     "2008-04-16": {
@@ -1669,7 +1669,7 @@
      "evidence": "B3 GRUPAMENTO x0.1; Yahoo split x0.1; nominal open/previous close 9.5778 on 2015-01-12; exchange ex-date mark"
     },
     "2018-12-21": {
-     "shares": 1.05,
+     "shares": 1.0909090909,
      "evidence": "Yahoo split x1.09091; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9344 on 2018-12-21; exchange ex-date mark"
     },
     "2019-06-19": {
@@ -1728,7 +1728,7 @@
      "isin": "BRBRAPACNPR2"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage BRAP4(2000-08-10..2026-12-23, 6536); 5 share events, 47 cash distributions from B3; no run of 13 weeks without a trade from 2000-08-07.",
+   "review": "Reviewed on 2026-12-28: lineage BRAP4(2000-08-10..2026-12-23, 6536); 5 share events, 47 cash distributions from B3; no run of 13 weeks without a trade from 2000-08-07.",
    "b3_events": [
     {
      "root": "BRAP",
@@ -1753,7 +1753,7 @@
      "evidence": "Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.4952 on 2007-10-16; exchange ex-date mark"
     },
     "2021-09-21": {
-     "shares": 1.125,
+     "shares": 1.1294774625,
      "evidence": "B3 BONIFICACAO x1.12948; Yahoo split x1.1295; inferred x1.125 from exchange mark EB; nominal open/previous close 0.8916 on 2021-09-21; exchange ex-date mark"
     }
    },
@@ -1889,7 +1889,7 @@
      "isin": "BRSAPRACNPR6"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage SAPR4(2002-05-03..2026-12-23, 6023); 1 share events, 54 cash distributions from B3; no run of 13 weeks without a trade from 2002-04-29.",
+   "review": "Reviewed on 2026-12-28: lineage SAPR4(2002-05-03..2026-12-23, 6023); 1 share events, 54 cash distributions from B3; no run of 13 weeks without a trade from 2002-04-29.",
    "b3_events": [
     {
      "root": "SAPR",
@@ -1898,7 +1898,7 @@
    ],
    "share_events": {
     "2020-03-30": {
-     "shares": 2.6666666667,
+     "shares": 3.0,
      "evidence": "B3 DESDOBRAMENTO x3; Yahoo split x3; inferred x2.66667 from exchange mark EB; nominal open/previous close 0.3706 on 2020-03-30; exchange ex-date mark"
     }
    }
@@ -1913,7 +1913,7 @@
      "isin": "BRSBSPACNOR5"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage SBSP3(1997-06-04..2026-12-23, 7326); 5 share events, 48 cash distributions from B3; no run of 13 weeks without a trade from 1997-06-02.",
+   "review": "Reviewed on 2026-12-28: lineage SBSP3(1997-06-04..2026-12-23, 7326); 5 share events, 48 cash distributions from B3; no run of 13 weeks without a trade from 1997-06-02.",
    "b3_events": [
     {
      "root": "SBSP",
@@ -1934,7 +1934,7 @@
      "evidence": "Yahoo split x1.02965; nominal open/previous close 0.9608 on 2025-12-26; exchange ex-date mark"
     },
     "2026-03-20": {
-     "shares": 1.00161,
+     "shares": 1.0016098032,
      "evidence": "B3 BONIFICACAO x1.00161; Yahoo split x1.00161; nominal open/previous close 0.9847 on 2026-03-20; exchange ex-date mark"
     },
     "2026-04-29": {
@@ -2175,7 +2175,7 @@
      "evidence": "Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.5179 on 2006-08-28; exchange ex-date mark"
     },
     "2010-09-13": {
-     "shares": 1.8,
+     "shares": 2.0,
      "evidence": "Yahoo split x2; inferred x1.8 from exchange mark EB; nominal open/previous close 0.5347 on 2010-09-13; exchange ex-date mark"
     },
     "2013-08-06": {
@@ -2208,7 +2208,7 @@
      "isin": "BRSHULACNPR4"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage SHUL4(1995-05-05..2026-12-23, 5502); 6 share events, 59 cash distributions from B3; no run of 13 weeks without a trade from 1999-02-22.",
+   "review": "Reviewed on 2026-12-28: lineage SHUL4(1995-05-05..2026-12-23, 5502); 6 share events, 59 cash distributions from B3; no run of 13 weeks without a trade from 1999-02-22.",
    "b3_events": [
     {
      "root": "SHUL",
@@ -2221,7 +2221,7 @@
      "evidence": "B3 GRUPAMENTO x0.01; Yahoo split x0.01; inferred x0.01 from exchange mark EG; nominal open/previous close 100.4400 on 2007-04-26; exchange ex-date mark"
     },
     "2008-04-14": {
-     "shares": 1.2,
+     "shares": 1.24434,
      "evidence": "Yahoo split x1.24434; inferred x1.2 from exchange mark EB; nominal open/previous close 0.8241 on 2008-04-14; exchange ex-date mark"
     },
     "2010-12-03": {
@@ -2229,11 +2229,11 @@
      "evidence": "B3 DESDOBRAMENTO x5; Yahoo split x5; inferred x5 from exchange mark EB; nominal open/previous close 0.2027 on 2010-12-03; exchange ex-date mark"
     },
     "2018-12-05": {
-     "shares": 1.3333333333,
+     "shares": 1.4,
      "evidence": "Yahoo split x1.4; inferred x1.33333 from exchange mark EB; nominal open/previous close 0.7353 on 2018-12-05; exchange ex-date mark"
     },
     "2021-04-16": {
-     "shares": 1.8,
+     "shares": 2.0,
      "evidence": "Yahoo split x2; inferred x1.8 from exchange mark EB; nominal open/previous close 0.5405 on 2021-04-16; exchange ex-date mark"
     },
     "2022-04-14": {
@@ -2376,7 +2376,7 @@
      "isin": "BRROMIACNOR8"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage ROMI3(1995-04-19..2026-12-23, 5685); 6 share events, 69 cash distributions from B3; no run of 13 weeks without a trade from 1999-02-01.",
+   "review": "Reviewed on 2026-12-28: lineage ROMI3(1995-04-19..2026-12-23, 5685); 6 share events, 69 cash distributions from B3; no run of 13 weeks without a trade from 1999-02-01.",
    "b3_events": [
     {
      "root": "ROMI",
@@ -2393,7 +2393,7 @@
      "evidence": "B3 DESDOBRAMENTO x10; Yahoo split x10; nominal open/previous close 0.0857 on 2007-03-23; exchange ex-date mark"
     },
     "2020-10-29": {
-     "shares": 1.15,
+     "shares": 1.1666666667,
      "evidence": "Yahoo split x1.16667; inferred x1.15 from exchange mark EB; nominal open/previous close 0.8662 on 2020-10-29; exchange ex-date mark"
     },
     "2022-10-03": {
@@ -2401,7 +2401,7 @@
      "evidence": "Yahoo split x1.1; nominal open/previous close 0.9207 on 2022-10-03; exchange ex-date mark"
     },
     "2023-04-04": {
-     "shares": 1.05,
+     "shares": 1.1,
      "evidence": "Yahoo split x1.1; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9406 on 2023-04-04; exchange ex-date mark"
     },
     "2024-04-02": {
@@ -2427,7 +2427,7 @@
      "from": "2025-11-01"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage EMBR3(1995-01-05..2025-10-31, 6717) > EMBJ3(2025-11-03..2026-12-23, 283); 2 share events, 83 cash distributions from B3; no run of 13 weeks without a trade from 1998-08-03.",
+   "review": "Reviewed on 2026-12-28: lineage EMBR3(1995-01-05..2025-10-31, 6717) > EMBJ3(2025-11-03..2026-12-23, 283); 2 share events, 83 cash distributions from B3; no run of 13 weeks without a trade from 1998-08-03.",
    "b3_events": [
     {
      "root": "EMBJ",
@@ -2440,7 +2440,7 @@
      "evidence": "B3 GRUPAMENTO x0.01; nominal open/previous close 103.8869 on 1999-06-07"
     },
     "2002-03-04": {
-     "shares": 1.1666666667,
+     "shares": 1.142106,
      "evidence": "B3 BONIFICACAO x1.14211; Yahoo split x1.142; inferred x1.16667 from exchange mark EB; nominal open/previous close 0.8538 on 2002-03-04; exchange ex-date mark"
     }
    }
@@ -2682,7 +2682,7 @@
      "isin": "BRGGBRACNPR8"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage GGBR4(2001-02-01..2026-12-23, 6419); 7 share events, 94 cash distributions from B3; no run of 13 weeks without a trade from 2001-01-29.",
+   "review": "Reviewed on 2026-12-28: lineage GGBR4(2001-02-01..2026-12-23, 6419); 7 share events, 94 cash distributions from B3; no run of 13 weeks without a trade from 2001-01-29.",
    "b3_events": [
     {
      "root": "GGBR",
@@ -2691,8 +2691,8 @@
    ],
    "share_events": {
     "2003-05-02": {
-     "shares": 0.001,
-     "evidence": "B3 GRUPAMENTO x0.001; Yahoo split x1.3; nominal open/previous close 791.0238 on 2003-05-02; exchange ex-date mark"
+     "shares": 0.0013,
+     "evidence": "Reviewed: Gerdau S.A.'s 20-F for 2002 (SEC, CIK 1073404): 'the bonus of 3 shares per each 10 shares hold approved in April 2003, and (c) the reverse stock split of 1 share per 1,000 share hold approved in April 2003'. Its ITR of 2003-06-30 (SEC 6-K, 2003-09-03) computes the bonus on the old count: 114,118,471 thousand shares x 0.30 = 34,235,541 thousand new shares on 2003-04-30, then 148,354 thousand after the grouping. 1.3 x 0.001 = 0.0013 new shares per old share. B3 lists only the reverse split (x0.001) and Yahoo only the bonus (x1.3); the exchange marks both (EB+EG). GGBR4 opens at 791 times its previous close: x1.028 with both events, x0.79 with the reverse split alone."
     },
     "2004-04-30": {
      "shares": 2.0,
@@ -2730,7 +2730,7 @@
      "isin": "BRGOAUACNOR1"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage GOAU3(1995-06-14..2026-12-23, 6201); 7 share events, 98 cash distributions from B3; no run of 13 weeks without a trade from 1997-05-05.",
+   "review": "Reviewed on 2026-12-28: lineage GOAU3(1995-06-14..2026-12-23, 6201); 7 share events, 98 cash distributions from B3; no run of 13 weeks without a trade from 1997-05-05.",
    "b3_events": [
     {
      "root": "GOAU",
@@ -2747,7 +2747,7 @@
      "evidence": "Reviewed: B3 lists a 1,000-to-1 reverse split for Metalurgica Gerdau on 2003-04-30, and the exchange marks a bonus together with it (EB+EG). GOAU4 went from R$ 0.0664 on 2003-04-30 to R$ 33.20 on 2003-05-02, exactly 500 times: the reverse split plus a 100% bonus. Gerdau S.A. did the same on that day with a 30% bonus (GGBR4 x791; Yahoo split x1.3). GOAU3 traded next on 2003-05-09 at 533 times its last close."
     },
     "2004-05-03": {
-     "shares": 2.0,
+     "shares": 1.7,
      "evidence": "B3 DESDOBRAMENTO x1.7; Yahoo split x1.7; inferred x2 from exchange mark EB; nominal open/previous close 0.4929 on 2004-05-05; exchange ex-date mark"
     },
     "2005-04-12": {
@@ -2763,7 +2763,7 @@
      "evidence": "Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.5019 on 2008-06-13; exchange ex-date mark"
     },
     "2025-12-19": {
-     "shares": 1.3333333333,
+     "shares": 1.3333,
      "evidence": "B3 BONIFICACAO x1.3333; Yahoo split x1.3333; inferred x1.33333 from exchange mark EB; nominal open/previous close 0.7470 on 2025-12-19; exchange ex-date mark"
     }
    },
@@ -2905,7 +2905,7 @@
      "isin": "BREZTCACNOR0"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage EZTC3(2007-06-22..2026-12-23, 4834); 4 share events, 33 cash distributions from B3; no run of 13 weeks without a trade from 2008-04-14.",
+   "review": "Reviewed on 2026-12-28: lineage EZTC3(2007-06-22..2026-12-23, 4834); 4 share events, 33 cash distributions from B3; no run of 13 weeks without a trade from 2008-04-14.",
    "b3_events": [
     {
      "root": "EZTC",
@@ -2914,7 +2914,7 @@
    ],
    "share_events": {
     "2015-05-04": {
-     "shares": 1.1111111111,
+     "shares": 1.070434,
      "evidence": "Yahoo split x1.07043; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.8977 on 2015-05-04; exchange ex-date mark"
     },
     "2016-05-02": {
@@ -2922,11 +2922,11 @@
      "evidence": "Yahoo split x1.05058; inferred x1.05 from exchange mark EB; nominal open/previous close 0.9293 on 2016-05-02; exchange ex-date mark"
     },
     "2019-04-29": {
-     "shares": 1.2,
+     "shares": 1.212108,
      "evidence": "Yahoo split x1.21211; inferred x1.2 from exchange mark EB; nominal open/previous close 0.8340 on 2019-04-29; exchange ex-date mark"
     },
     "2025-12-10": {
-     "shares": 1.25,
+     "shares": 1.2715559102,
      "evidence": "B3 BONIFICACAO x1.27156; Yahoo split x1.27156; inferred x1.25 from exchange mark EB; nominal open/previous close 0.7963 on 2025-12-10; exchange ex-date mark"
     }
    }
@@ -2965,7 +2965,7 @@
      "isin": "BRSLCEACNOR2"
     }
    ],
-   "review": "Reviewed on 2026-12-27: lineage SLCE3(2007-06-15..2026-12-23, 4839); 5 share events, 24 cash distributions from B3; no run of 13 weeks without a trade from 2007-06-11.",
+   "review": "Reviewed on 2026-12-28: lineage SLCE3(2007-06-15..2026-12-23, 4839); 5 share events, 24 cash distributions from B3; no run of 13 weeks without a trade from 2007-06-11.",
    "b3_events": [
     {
      "root": "SLCE",
@@ -2990,7 +2990,7 @@
      "evidence": "B3 DESDOBRAMENTO x2; Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.5113 on 2023-12-14; exchange ex-date mark"
     },
     "2026-01-02": {
-     "shares": 1.1111111111,
+     "shares": 1.125,
      "evidence": "B3 BONIFICACAO x1.125; Yahoo split x1.125; inferred x1.11111 from exchange mark EB; nominal open/previous close 0.8966 on 2026-01-02; exchange ex-date mark"
     }
    }
@@ -3100,7 +3100,7 @@
    ],
    "share_events": {
     "2012-02-27": {
-     "shares": 1.1428571429,
+     "shares": 1.14178,
      "evidence": "Yahoo split x1.14178; inferred x1.14286 from exchange mark EB; nominal open/previous close 0.8754 on 2012-02-27; exchange ex-date mark"
     },
     "2014-01-07": {
@@ -3327,9 +3327,9 @@
   "approved_on": "2026-12-27",
   "note": "The owner approved every reviewed start, including those earlier than a registered history_start and the shorter WEGE3 history, preferring the longest history the quotes and B3's ledger support. Starts follow the rule of no run of 13 or more weeks without a trade.",
   "assets": {
-   "VULC3.SA": "finance_stocks.py registers history_start 2007-06-15 for this asset; the reviewed archive would start 2007-06-11.",
-   "BBDC4.SA": "finance_stocks.py registers history_start 2009-06-01 for this asset; the reviewed archive would start 1996-06-10. | 2000-08-10 CIS RED CAP valued from the ex-date opening gap (-12%).",
-   "UGPA3.SA": "finance_stocks.py registers history_start 2011-09-01 for this asset; the reviewed archive would start 1999-10-11.",
+   "VULC3.SA": "finance_stocks.py registers history_start 2007-06-15 for this asset; the reviewed archive would start 2007-06-11. Owner, 2026-12-28: Approved on 2026-12-28 the corrected share-event ratios: a ratio B3 or Yahoo lists, confirmed by the companies' notices and CVM share counts, prevails over the one inferred from the ex-date opening gap. The start is unchanged.",
+   "BBDC4.SA": "finance_stocks.py registers history_start 2009-06-01 for this asset; the reviewed archive would start 1996-06-10. | 2000-08-10 CIS RED CAP valued from the ex-date opening gap (-12%). Owner, 2026-12-28: Approved on 2026-12-28 the corrected share-event ratios: a ratio B3 or Yahoo lists, confirmed by the companies' notices and CVM share counts, prevails over the one inferred from the ex-date opening gap. The start is unchanged.",
+   "UGPA3.SA": "finance_stocks.py registers history_start 2011-09-01 for this asset; the reviewed archive would start 1999-10-11. Owner, 2026-12-28: Approved on 2026-12-28 the corrected share-event ratios: a ratio B3 or Yahoo lists, confirmed by the companies' notices and CVM share counts, prevails over the one inferred from the ex-date opening gap. The start is unchanged.",
    "WEGE3.SA": "B3's cash ledger covers this lineage only from 2004-07-27: the reviewed history starts there, although the share trades regularly from 1995-01-02. The published history starts 2000-01-03.",
    "KEPL3.SA": "finance_stocks.py registers history_start 2008-01-02 for this asset; the reviewed archive would start 2002-09-09. | Fewer than half of the weeks have a trade in some 52-week windows ending in 2003: those weeks carry the last close.",
    "B3SA3.SA": "finance_stocks.py registers history_start 2011-05-09 for this asset; the reviewed archive would start 2008-08-18.",
