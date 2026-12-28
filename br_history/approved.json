@@ -1,6 +1,6 @@
 {
  "version": 2,
- "manifest_sha256": "d50f6dc9a400b8337b9b9afef30872a116205b471540b1faf5d1419ca0fa3104",
+ "manifest_sha256": "dc2e68db9d72392ffa878cf9f591dbfd0d3d4e6bf066b7584fd64d76709f0cdd",
  "publication_evidence": "Daily quotes: BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG, CC BY-NC 4.0, to 2020-12-30; B3 COTAHIST from 2021, downloaded by the owner. Corporate actions: B3 listed-company data. The owner confirmed personal and noncommercial use and accepted that B3 terms restrict redistribution.",
  "assets": {
   "ABEV3.SA": {
@@ -3055,6 +3055,34 @@
     "2022-04-05": {
      "shares": 1.1,
      "evidence": "Yahoo split x1.1; nominal open/previous close 0.9065 on 2022-04-05; exchange ex-date mark"
+    }
+   }
+  },
+  "PINE4.SA": {
+   "start": "2007-04-02",
+   "end": "2026-12-23",
+   "anchor": "2007-04-02",
+   "lineage": [
+    {
+     "ticker": "PINE4",
+     "isin": "BRPINEACNPR8"
+    }
+   ],
+   "review": "Reviewed on 2026-12-28: lineage PINE4(2007-04-02..2026-12-23, 4886); 2 share events, 55 cash distributions from B3; no run of 13 weeks without a trade from 2007-04-02.",
+   "b3_events": [
+    {
+     "root": "PINE",
+     "type": "PN"
+    }
+   ],
+   "share_events": {
+    "2012-02-27": {
+     "shares": 1.1428571429,
+     "evidence": "Yahoo split x1.14178; inferred x1.14286 from exchange mark EB; nominal open/previous close 0.8754 on 2012-02-27; exchange ex-date mark"
+    },
+    "2014-01-07": {
+     "shares": 1.1152127076,
+     "evidence": "B3 BONIFICACAO x1.11521; Yahoo split x1.11521; nominal open/previous close 0.9073 on 2014-01-07; exchange ex-date mark"
     }
    }
   }

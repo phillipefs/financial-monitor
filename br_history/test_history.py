@@ -1,5 +1,6 @@
 import csv
 import gzip
+import hashlib
 import json
 import sqlite3
 import tempfile
@@ -14,7 +15,8 @@ from br_history.archive import (
     EVENT_FIELDS, EXDATE_FIELDS, FIELDS, VERSION, build, cached_public_archive, create_package, digest,
     parse_cotahist, read_only, write_table,
 )
-from br_history.events import normalize_record
+from br_history.events import normalize, normalize_record
+from br_history.workflow import diff_ledger, promote, seal_overrides
 from br_history.history import (
     COLUMNS, OHLC, HistoricalPrices, adjust_for_events, join_yahoo, select_quotes, yahoo_daily,
 )
@@ -381,6 +383,99 @@ class ReviewTest(unittest.TestCase):
         self.assertIn("30 consecutive weeks", codes["ILLIQUID_GAP"]["text"])
         frame["Filled"] = False
         self.assertNotIn("ILLIQUID_GAP", {note["code"] for note in _dd_quality(frame, {}, None)})
+
+
+class WorkflowTest(unittest.TestCase):
+    @staticmethod
+    def event(root, value, retrieved="2026-12-27"):
+        return (root, "PN", "", "DIVIDENDO", "cash", "2025-04-30", value, None, 1.0, 10.0, "2025-04-30", "B3", retrieved)
+
+    def test_ledger_diff_ignores_retrieval_dates_and_flags_new_issuers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            write_table(root / "old.csv.gz", EVENT_FIELDS, [self.event("CMIG", 0.3)])
+            write_table(root / "same.csv.gz", EVENT_FIELDS, [self.event("CMIG", 0.3, "2026-12-28")])
+            write_table(root / "new.csv.gz", EVENT_FIELDS,
+                        [self.event("CMIG", 0.6, "2026-12-28"), self.event("PINE", 0.1)])
+            self.assertEqual(diff_ledger(root / "old.csv.gz", root / "same.csv.gz"), {})
+            report = diff_ledger(root / "old.csv.gz", root / "new.csv.gz", until="2026-12-23")
+            self.assertTrue(report["PINE"]["new_issuer"])
+            self.assertEqual((report["CMIG"]["added"], report["CMIG"]["removed"], report["CMIG"]["archived"]), (1, 1, 2))
+
+    def test_normalize_refuses_a_cache_without_current_issuers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "cache").mkdir()
+            (root / "cache" / "PINE.json").write_text(json.dumps({"root": "PINE", "retrieved": "2026-12-28"}))
+            (root / "manifest.json").write_text(json.dumps({"events": {"issuers": ["CMIG", "PINE"]}}))
+            with self.assertRaisesRegex(ValueError, "CMIG"):
+                normalize(root / "cache", root / "manifest.json")
+
+    def test_promote_registers_a_new_asset_and_refuses_changes_to_approved_ones(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            package, database = root / "pkg", root / "database"
+            package.mkdir()
+            database.mkdir()
+            files = [write_table(package / "2026.csv.gz", FIELDS, []),
+                     write_table(package / "exdates.csv.gz", EXDATE_FIELDS, [])]
+            events = write_table(package / "events.csv.gz", EVENT_FIELDS, [self.event("PINE", 0.1)])
+            (package / "manifest.json").write_text(json.dumps(
+                {"version": VERSION, "files": [files[0] | {"year": "2026"}], "exdates": files[1], "events": events}))
+            write_table(database / "events.csv.gz", EVENT_FIELDS, [])
+            rule = {"start": "2007-04-02", "end": "2026-12-23", "anchor": "2007-04-02", "review": "old"}
+            registry, anchors = root / "approved.json", root / "anchors.json"
+            registry.write_text(json.dumps({"version": VERSION, "manifest_sha256": "old", "assets": {"AAA3.SA": rule},
+                                            "pending": {"PINE4.SA": "not reviewed"}}, indent=1) + "\n")
+            anchors.write_bytes(json.dumps({"anchors": {"ZZZ3": "2000-01-03", "AAA3": "2007-04-02"}},
+                                           indent=2).replace("\n", "\r\n").encode() + b"\r\n")
+            preview = root / "preview.json"
+            new_rule = dict(rule, anchor="2008-01-07", start="2008-01-07")
+            entry = {"manifest_sha256": digest(package / "manifest.json"), "decisions": {},
+                     "assets": {"AAA3.SA": dict(rule, review="new"), "PINE4.SA": new_rule}}
+            preview.write_text(json.dumps(entry))
+            paths = {"database": database, "registry": registry, "anchors_path": anchors}
+            with self.assertRaisesRegex(ValueError, "Not approved"):
+                promote(package, preview, ["XXXX3.SA"], **paths)
+            promote(package, preview, ["PINE4.SA"], **paths)
+            saved = json.loads(registry.read_text())
+            self.assertEqual(saved["manifest_sha256"], entry["manifest_sha256"])
+            self.assertEqual(saved["assets"]["PINE4.SA"]["anchor"], "2008-01-07")
+            self.assertEqual(saved["assets"]["AAA3.SA"]["review"], "old")
+            self.assertNotIn("PINE4.SA", saved["pending"])
+            self.assertEqual(list(json.loads(anchors.read_text())["anchors"]), ["AAA3", "PINE4", "ZZZ3"])
+            self.assertIn(b"\r\n", anchors.read_bytes())
+            self.assertEqual(digest(database / "events.csv.gz"), events["sha256"])
+            entry["assets"]["AAA3.SA"] = dict(rule, anchor="2009-01-05")
+            preview.write_text(json.dumps(entry))
+            with self.assertRaisesRegex(ValueError, "changes approved assets"):
+                promote(package, preview, ["PINE4.SA"], **paths)
+
+    def test_seal_records_only_a_changed_overrides_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder)
+            (package / "freeze").mkdir()
+            (package / "scoring.py").write_bytes(b"x = 1\r\n")
+            (package / "overrides.json").write_bytes(b'{"tickers": {}}\r\n')
+            sha = lambda name: hashlib.sha256((package / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            files = {name: sha(name) for name in ("overrides.json", "scoring.py")}
+            runtime = package / "freeze" / "runtime_candidate.json"
+            runtime.write_text(json.dumps({"files": files, "frozen_code_sha256": "old"}, indent=1))
+            with self.assertRaisesRegex(ValueError, "changed: nothing"):
+                seal_overrides(package)
+            (package / "overrides.json").write_bytes(b'{"tickers": {"PINE4.SA": {"model": "bank"}}}\r\n')
+            sealed = seal_overrides(package)
+            code = hashlib.sha256()
+            for name in sorted(files):
+                code.update(name.encode())
+                code.update(sha(name).encode())
+            saved = json.loads(runtime.read_text())
+            self.assertEqual(saved["files"]["overrides.json"], sha("overrides.json"))
+            self.assertEqual(saved["frozen_code_sha256"], code.hexdigest())
+            self.assertEqual(sealed["frozen_code_sha256"], code.hexdigest())
+            (package / "scoring.py").write_bytes(b"x = 2\r\n")
+            with self.assertRaisesRegex(ValueError, "scoring.py"):
+                seal_overrides(package)
 
 
 if __name__ == "__main__":

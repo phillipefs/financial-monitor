@@ -51,6 +51,23 @@ Saídas: `review.csv` (status, motivos, métricas antes e depois), `rules.json`,
 
 `python generate_dashboard.py` usa o pacote de `database/`, construído em `.cache/br_history/` e reaproveitado enquanto o SHA-256 do manifesto não mudar. Para testar outro pacote, informe juntos `FM_BR_HISTORY_DB` e `FM_BR_HISTORY_REGISTRY`, e use `FM_DASHBOARD_OUTPUT` para gravar a prévia em outro arquivo. Em produção, a âncora de cada ativo aprovado precisa coincidir com `drawdown_anchors.json`. Para voltar a uma versão anterior, restaure juntos o pacote, o registro e as âncoras.
 
+## Adicionar um ativo
+
+A skill `add-asset` (`.agents/skills/add-asset/SKILL.md`) traz o roteiro completo. Os comandos de apoio ficam em `br_history/workflow.py`:
+
+```sh
+python -m br_history.events fetch W/b3_events PINE --issuers-from database/manifest.json   # cache novo: todos os emissores + o novo
+python -m br_history.workflow diff-ledger database/events.csv.gz W/pkg/events.csv.gz --until 2026-12-23
+python -m br_history.workflow yahoo W/yahoo_raw                                         # dados diários que a revisão lê
+python -m br_history.workflow promote W/pkg W/review/registry_preview.json PINE4.SA
+python -m br_history.workflow fundamentals-seal                                         # registra o overrides.json novo
+python -m br_history.workflow fundamentals-check PINE4.SA                               # modelo, integridade, CNPJ, Banco Central
+```
+
+`normalize` recusa um cache sem algum emissor do livro atual, porque o livro é refeito só a partir do cache. `diff-ledger` ignora a data da consulta e mostra o que muda por emissor. `promote` confere os checksums do pacote, exige que a revisão tenha rodado sobre ele e recusa uma revisão que mude um ativo já aprovado (só passa com `--replace-existing`, depois da aprovação do dono). Depois copia o pacote para `database/` e registra a regra e a âncora; um início marcado como `decision` exige `--decision` com a decisão do dono.
+
+Para os Fundamentals, banco, seguradora, holding ou fundo precisam de uma entrada em `fundamentals/overrides.json`, definida pelo modelo de negócio. A atualização mensal para se algum arquivo do runtime congelado diferir de `fundamentals/freeze/runtime_candidate.json`. Por isso `fundamentals-seal` registra o novo hash do `overrides.json`, e recusa se qualquer outro arquivo congelado tiver mudado. `fundamentals-check` confirma que a atualização mensal vai achar a empresa: o CNPJ pelo cadastro de valores mobiliários da CVM e, para um banco, o conglomerado no IF.data do Banco Central.
+
 ## Auditoria
 
 ```sh

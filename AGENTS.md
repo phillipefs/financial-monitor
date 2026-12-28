@@ -60,6 +60,7 @@
 ## Coverage and History Persistence
 
 - `finance_stocks.py::assets` is the canonical asset universe. Derive expected coverage from it; do not hardcode totals such as 121 or 122.
+- To add an asset, follow the `add-asset` skill (`.agents/skills/add-asset/SKILL.md`): Yahoo-only preview, anchor, the Fundamentals model entry for a bank, insurer, holding or fund (`fundamentals/overrides.json`, recorded in the runtime manifest with `python -m br_history.workflow fundamentals-seal`; nothing else in the frozen runtime changes), and for a Brazilian stock the B3 ledger fetch, review and promotion (`br_history/workflow.py`), with the owner's approval before publishing.
 - The Data Contract must compare configured versus rendered assets and expose real omissions instead of silently reducing coverage.
 - Local runs do not persist snapshot history unless `FM_PERSIST_HISTORY=1` is set.
 - Production sets `FM_PERSIST_HISTORY=1`; the workflow commits `snapshot_history.json` and `signal_history.json` so signal changes and KPI deltas survive between runs.

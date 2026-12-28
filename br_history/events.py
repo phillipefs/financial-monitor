@@ -166,11 +166,17 @@ def normalize_record(record):
 
 
 def normalize(cache, manifest_path):
+    """Rebuild the package's ledger from every issuer in the cache."""
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # The ledger is rebuilt from the cache alone: an issuer missing there would lose its events.
+    missing = sorted(set((manifest.get("events") or {}).get("issuers", [])) - {p.stem for p in cache.glob("*.json")})
+    if missing:
+        raise ValueError(f"The cache lacks issuers of the current ledger: {' '.join(missing)}. "
+                         "Fetch them with --issuers-from.")
     rows = set()
     for path in sorted(cache.glob("*.json")):
         rows |= normalize_record(json.loads(path.read_text(encoding="utf-8")))
     ordered = sorted(rows, key=lambda row: tuple("" if value is None else str(value) for value in row))
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["events"] = write_table(manifest_path.parent / "events.csv.gz", EVENT_FIELDS, ordered) | {
         "issuers": sorted(path.stem for path in cache.glob("*.json")),
         "origin": "https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/",
@@ -184,14 +190,20 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     get = commands.add_parser("fetch")
     get.add_argument("cache", type=Path)
-    get.add_argument("roots", nargs="+")
+    get.add_argument("roots", nargs="*")
+    get.add_argument("--issuers-from", type=Path, help="Also fetch every issuer of this package manifest's ledger")
     get.add_argument("--refresh", action="store_true", help="Fetch roots already in the cache again")
     norm = commands.add_parser("normalize")
     norm.add_argument("cache", type=Path)
     norm.add_argument("manifest", type=Path)
     args = parser.parse_args()
     if args.command == "fetch":
-        for root in dict.fromkeys(root.upper() for root in args.roots):
+        roots = list(args.roots)
+        if args.issuers_from:
+            roots += json.loads(args.issuers_from.read_text(encoding="utf-8"))["events"]["issuers"]
+        if not roots:
+            parser.error("give issuer roots or --issuers-from")
+        for root in dict.fromkeys(root.upper() for root in roots):
             if not args.refresh and (args.cache / f"{root}.json").is_file():
                 continue
             record = fetch(root, args.cache)

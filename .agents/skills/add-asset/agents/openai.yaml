@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add Asset"
+  short_description: "Add a ticker to the dashboard and review its history"
+  default_prompt: "Use $add-asset to add a new asset to the Financial Monitor dashboard and review its drawdown history."

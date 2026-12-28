@@ -841,6 +841,7 @@ assets = [
     {"ticker": "BGIP4.SA", "name": "Banese", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "BAZA3.SA", "name": "Banco da Amazônia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "BMGB4.SA", "name": "Banco BMG", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
+    {"ticker": "PINE4.SA", "name": "Banco Pine", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials"},
     {"ticker": "ABCB4.SA", "name": "ABC Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s"},
     {"ticker": "VALE3.SA", "name": "Vale", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Materials", "favorite": "s"},
     {"ticker": "PETR4.SA", "name": "Petrobras", "buy": 30, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Energy", "favorite": "s"},

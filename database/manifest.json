@@ -273,8 +273,8 @@
   },
   "events": {
     "file": "events.csv.gz",
-    "rows": 13211,
-    "sha256": "7614d55c6fbbf2a15d037f1c219f212923b983d4acd6ee508cabb22aa2919653",
+    "rows": 13375,
+    "sha256": "a6c93252d087f186840107e76c54670a2375fa6d60f84d5c3008f2e810bf337f",
     "issuers": [
       "ABCB",
       "ABEV",
@@ -350,6 +350,7 @@
       "MOTV",
       "MULT",
       "PETR",
+      "PINE",
       "POMO",
       "PRIO",
       "PSSA",

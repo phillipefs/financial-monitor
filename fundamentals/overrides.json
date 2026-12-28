@@ -80,6 +80,9 @@
   "BMGB4.SA": {
    "model": "bank"
   },
+  "PINE4.SA": {
+   "model": "bank"
+  },
   "ABCB4.SA": {
    "model": "bank"
   },
