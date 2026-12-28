@@ -93,11 +93,17 @@ def yahoo_frames(folder, symbol):
     return raw, adjusted, {str(day.date()): float(value) for day, value in splits.items()}
 
 
+# ISIN class (characters 7-9) of shares, units, funds and BDRs. B3 reused some tickers for
+# rights or debentures (KLBN11 for Klabin's debenture rights in Nov/2013, before the unit).
+SHARE_CLASSES = ("ACN", "CDA", "UNT", "CTF", "BDR")
+
+
 def segment_isin(db, ticker, first, last):
-    rows = db.execute("""
+    rows = db.execute(f"""
         SELECT isin, count(*) FROM quotes WHERE ticker = ? AND isin <> '' AND day BETWEEN ? AND ?
-          AND market = '010' AND trades > 0 GROUP BY isin ORDER BY count(*) DESC
-    """, (ticker, first or "0000", last or "9999")).fetchall()
+          AND market = '010' AND trades > 0 AND substr(isin, 7, 3) IN ({",".join("?" for _ in SHARE_CLASSES)})
+        GROUP BY isin ORDER BY count(*) DESC
+    """, (ticker, first or "0000", last or "9999", *SHARE_CLASSES)).fetchall()
     return rows
 
 
@@ -150,12 +156,14 @@ def cash_specs(db, segments):
     specs = []
     for position, segment in enumerate(segments):
         kind = isin_type(segment["isin"]) or "ON"
-        roots = list(dict.fromkeys(later["ticker"][:4] for later in segments[position:]))
+        # 1990s tickers such as "POM 5" do not spell the issuer root; the ISIN does (BRPOMOACNPB1).
+        roots = list(dict.fromkeys([*(later["ticker"][:4] for later in segments[position:]), segment["isin"][2:6]]))
         counts = {root: db.execute("""
             SELECT count(*) FROM events WHERE kind = 'cash' AND root = ? AND type_stock = ?
               AND last_cum BETWEEN ? AND ?""", (root, kind, segment.get("from", "0000"),
                                                 segment.get("until", "9999"))).fetchone()[0] for root in roots}
-        root = max(roots, key=lambda r: (counts[r], r == segment["ticker"][:4]))
+        root = max(roots, key=lambda r: (counts[r], r == segment["ticker"][:4] and r.isalnum(),
+                                         r == segment["isin"][2:6]))
         spec = {"root": root, "type": kind}
         if segment.get("from"):
             spec["from"] = segment["from"]

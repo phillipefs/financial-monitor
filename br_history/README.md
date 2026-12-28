@@ -6,7 +6,7 @@ O Drawdown Map dos ativos brasileiros usa uma base própria, versionada em `data
 
 | Período | Cotações | Observação |
 |---|---|---|
-| 1995-01-02 a 2020-12-30 | BovDB V2 (CC BY-NC 4.0) | Idêntica ao COTAHIST oficial: 0 divergências nos 122.138 pregões de 2020 e nas amostras de 1997, 2000, 2004 e 2008. |
+| 1995-01-02 a 2020-12-30 | BovDB V2 (CC BY-NC 4.0) + COTAHIST fora do BDI 02 | A BovDB guarda só o BDI 02 (lote padrão) e é idêntica ao COTAHIST oficial nele: 0 divergências em 1,84 milhão de pregões de 1995 a 2020. Os pregões que a B3 classificou em outro BDI do mercado à vista vêm do COTAHIST (`supplement`, dez/2026): META (61) em 1997–2001 (POMO4, RAPT4, RIAA3, CGRA4), recuperação judicial (08), units no 14 em 2006–2007 (EQTL11, TRNA11), FIIs (12) e outros. |
 | 2021-01-04 em diante | COTAHIST anual da B3, baixado manualmente | A BovDB a partir de fev/2021 tem tickers com a série de outro papel (ex.: CXSE3 = CMIN3) e fica fora. |
 | Depois do último COTAHIST | Yahoo Finance | Entra só após a emenda validada (ver abaixo). |
 
@@ -26,6 +26,10 @@ python -m br_history.archive build W/pkg/manifest.json W/pkg.sqlite --public
 ```
 
 `extend` copia sem mudança os anos anteriores. O último ano do pacote só pode ser trocado pelo arquivo anual completo, e cada cotação que o pacote já tinha precisa voltar idêntica; senão o comando falha. As datas-ex do período novo saem da mudança de `DISMES` no COTAHIST, a partir do ano anterior do pacote. Anos mais antigos ficam congelados. Atualização anual: em janeiro, baixe o arquivo completo do ano que terminou, rode `extend`, baixe de novo o livro de eventos e rode a revisão. Como o `end` de todas as regras muda, a promoção usa `--replace-existing`, depois da aprovação do dono.
+
+Os arquivos anuais saem do link direto da B3, `https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A{ano}.ZIP` (de 5 a 100 MB cada). Baixe-os em `files/`, que fica fora do Git, e apague-os depois da promoção: o pacote já guarda o que eles trazem.
+
+Os anos da BovDB foram completados com `python -m br_history.archive supplement database/manifest.json W/pkg files/COTAHIST_A1995.ZIP ... files/COTAHIST_A2020.ZIP`. Para cada ano, ele confere que o BDI 02 oficial bate com a base por ISIN e dia e acrescenta as demais cotações do mercado à vista com o ticker da base para o ISIN (em 1997 a B3 escreve "POM 4" onde a BovDB escreve POMO4). Pula o pregão que o papel já tem e os casos com duas cotações do mesmo papel no dia. As datas-ex desses pregões saem do `DISMES` oficial, e as linhas existentes ficam byte a byte iguais. Os COTAHIST de 1995–2020 foram apagados depois da promoção; o manifesto (`supplement.inputs`) guarda o SHA-256 de cada um.
 
 A versão v2 (dez/2026) foi montada do zero com `package` e a receita `br_history/package_inputs.json`: BovDB V2 até 2020 (`tests/Database_define.db`), COTAHIST 2021–2026 e o COTAHIST 2020 como verificação. Esses arquivos foram apagados depois que o `extend` reproduziu o pacote byte a byte; o manifesto guarda o nome e o SHA-256 de cada um. Para remontar do zero, baixe de novo a BovDB (DOI 10.7910/DVN/TMB4IG) e os COTAHIST da B3. `package` falha se o COTAHIST de verificação divergir em qualquer pregão comum da BovDB. A BovDB grava a data-com (a data-ex é o pregão seguinte).
 
@@ -66,7 +70,7 @@ python -m br_history.workflow fundamentals-seal                                 
 python -m br_history.workflow fundamentals-check PINE4.SA                               # modelo, integridade, CNPJ, Banco Central
 ```
 
-`normalize` recusa um cache sem algum emissor do livro atual, porque o livro é refeito só a partir do cache. `diff-ledger` ignora a data da consulta e mostra o que muda por emissor. `promote` confere os checksums do pacote, exige que a revisão tenha rodado sobre ele e recusa uma revisão que mude um ativo já aprovado (só passa com `--replace-existing`, depois da aprovação do dono). Depois copia o pacote para `database/` e registra a regra e a âncora; um início marcado como `decision` exige `--decision` com a decisão do dono.
+`normalize` recusa um cache sem algum emissor do livro atual, porque o livro é refeito só a partir do cache. `diff-ledger` ignora a data da consulta e mostra o que muda por emissor. `promote` confere os checksums do pacote, exige que a revisão tenha rodado sobre ele e recusa uma revisão que mude um ativo já aprovado (só passa com `--replace-existing`, depois da aprovação do dono). `--keep TICKER` mantém a regra aprovada de um ativo que a revisão propõe mudar, quando o dono recusa a mudança; registre o motivo em `owner_decisions` (ex.: EQPA3 em dez/2026). Depois copia o pacote para `database/` e registra a regra e a âncora; um início marcado como `decision` exige `--decision` com a decisão do dono.
 
 Para os Fundamentals, banco, seguradora, holding ou fundo precisam de uma entrada em `fundamentals/overrides.json`, definida pelo modelo de negócio. A atualização mensal para se algum arquivo do runtime congelado diferir de `fundamentals/freeze/runtime_candidate.json`. Por isso `fundamentals-seal` registra o novo hash do `overrides.json`, e recusa se qualquer outro arquivo congelado tiver mudado. `fundamentals-check` confirma que a atualização mensal vai achar a empresa: o CNPJ pelo cadastro de valores mobiliários da CVM e, para um banco, o conglomerado no IF.data do Banco Central.
 

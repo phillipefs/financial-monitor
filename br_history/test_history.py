@@ -13,6 +13,7 @@ import pandas as pd
 
 from br_history.archive import (
     EVENT_FIELDS, EXDATE_FIELDS, FIELDS, VERSION, build, cached_public_archive, create_package, digest, extend_package,
+    supplement_package,
     parse_cotahist, read_only, write_table,
 )
 from br_history.events import normalize, normalize_record
@@ -106,6 +107,45 @@ class ArchiveTest(unittest.TestCase):
                                             encoding="latin-1")
             with self.assertRaisesRegex(ValueError, "Source check failed"):
                 create_package(config, root / "pkg2")
+
+    def test_supplement_adds_spot_quotes_outside_the_standard_lot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bovdb_fixture(root / "bovdb.db", [("2020-12-28", 10), ("2020-12-29", 10)])
+            (root / "2021.txt").write_text(cotahist_line("2021-01-04", "OLDX3", "BROLDXACNOR1", 9), encoding="latin-1")
+            (root / "inputs.json").write_text(json.dumps([
+                {"id": "bovdb", "kind": "bovdb", "path": "bovdb.db", "until": "2020-12-30",
+                 "publication": "approved", "publication_evidence": "fixture"},
+                {"id": "cotahist", "kind": "cotahist", "paths": ["2021.txt"], "from": "2021-01-01",
+                 "publication": "approved", "publication_evidence": "fixture"},
+            ]), encoding="utf-8")
+            create_package(root / "inputs.json", root / "pkg")
+            base = json.loads((root / "pkg" / "manifest.json").read_text(encoding="utf-8"))
+            # B3 lists the same share under its older code and, for the last session, under BDI 61 (META).
+            (root / "COTAHIST_A2020.TXT").write_text("".join([
+                cotahist_line("2020-12-28", "OLD 3", "BROLDXACNOR1", 10, dismes="100"),
+                cotahist_line("2020-12-29", "OLD 3", "BROLDXACNOR1", 10, dismes="100"),
+                cotahist_line("2020-12-30", "OLD 3", "BROLDXACNOR1", 9, bdi="61", especi="ON  ED", dismes="101"),
+                cotahist_line("2020-12-30", "FUND11", "BRFUNDCTF000", 99, bdi="12"),
+                cotahist_line("2020-12-30", "TWIN3", "BRTWINACNOR1", 5, bdi="61"),
+                cotahist_line("2020-12-30", "TWIN3", "BRTWINACNOR1", 6, bdi="08"),
+            ]), encoding="latin-1")
+            manifest = supplement_package(root / "pkg" / "manifest.json", [root / "COTAHIST_A2020.TXT"], root / "next")
+            self.assertEqual(manifest["files"][1], base["files"][1])
+            self.assertEqual(manifest["checks"][-1]["years"][0] | {}, {"year": "2020", "common": 2, "mismatches": 0,
+                                                                     "only_official": 0, "added": 2, "ambiguous": 2})
+            build(root / "next" / "manifest.json", root / "next.sqlite", public=True)
+            with closing(read_only(root / "next.sqlite")) as db:
+                daily, _ = select_quotes(db, "OLDX3", "BROLDXACNOR1", "2020-01-01", "2021-12-31")
+                exdates = db.execute("SELECT ticker, last_cum, ex, kind FROM exdates").fetchall()
+                funds = db.execute("SELECT ticker, bdi FROM quotes WHERE isin = 'BRFUNDCTF000'").fetchall()
+            self.assertEqual(list(daily.Close), [10, 10, 9, 9])
+            self.assertEqual(exdates, [("OLDX3", "2020-12-29", "2020-12-30", "ED")])
+            self.assertEqual(funds, [("FUND11", "12")])
+            (root / "COTAHIST_A2020.TXT").write_text(
+                cotahist_line("2020-12-28", "OLD 3", "BROLDXACNOR1", 12), encoding="latin-1")
+            with self.assertRaisesRegex(ValueError, "differ from the package in 2020"):
+                supplement_package(root / "pkg" / "manifest.json", [root / "COTAHIST_A2020.TXT"], root / "bad")
 
     def test_extend_needs_only_the_new_annual_file(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -497,6 +537,21 @@ class WorkflowTest(unittest.TestCase):
             preview.write_text(json.dumps(entry))
             with self.assertRaisesRegex(ValueError, "changes approved assets"):
                 promote(package, preview, ["PINE4.SA"], **paths)
+            promote(package, preview, [], keep=["AAA3.SA"], **paths)
+            self.assertEqual(json.loads(registry.read_text())["assets"]["AAA3.SA"]["anchor"], "2007-04-02")
+            # A replaced asset whose new start is a decision needs the owner's words, which are recorded.
+            entry["decisions"] = {"AAA3.SA": "history_start is registered later."}
+            preview.write_text(json.dumps(entry))
+            with self.assertRaisesRegex(ValueError, "owner's decision"):
+                promote(package, preview, [], replace_existing=True, **paths)
+            result = promote(package, preview, [], replace_existing=True, decision="Approved.", today="2026-12-28",
+                             **paths)
+            saved = json.loads(registry.read_text())
+            self.assertEqual(result["replaced"], ["AAA3.SA"])
+            self.assertEqual(saved["assets"]["AAA3.SA"]["anchor"], "2009-01-05")
+            self.assertEqual(json.loads(anchors.read_text())["anchors"]["AAA3"], "2009-01-05")
+            self.assertEqual(saved["owner_decisions"]["assets"]["AAA3.SA"],
+                             "history_start is registered later. Owner, 2026-12-28: Approved.")
 
     def test_seal_records_only_a_changed_overrides_file(self):
         with tempfile.TemporaryDirectory() as folder:

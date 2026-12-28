@@ -436,9 +436,11 @@ class HistoricalPrices:
         return adjust_for_events(daily, events), summary
 
     def archive_identities(self, db, ticker):
+        # Share, unit, fund and BDR classes: B3 reused some tickers for rights or debentures.
         return db.execute("""
             SELECT isin, min(day), max(day) FROM quotes
             WHERE ticker = ? AND isin <> '' AND market = ? AND currency = 'R$'
+              AND substr(isin, 7, 3) IN ('ACN', 'CDA', 'UNT', 'CTF', 'BDR')
               AND trades > 0 AND quantity > 0 AND open > 0 AND high > 0 AND low > 0 AND close > 0
               AND high >= max(open, low, close) AND low <= min(open, high, close)
             GROUP BY isin

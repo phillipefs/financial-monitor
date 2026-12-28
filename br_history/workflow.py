@@ -4,7 +4,7 @@ The add-asset skill (.agents/skills/add-asset) runs them in order:
 
     python -m br_history.workflow yahoo OUT [TICKER ...]
     python -m br_history.workflow diff-ledger OLD_EVENTS NEW_EVENTS --until 2026-12-23
-    python -m br_history.workflow promote PACKAGE PREVIEW [TICKER ...] [--decision TEXT] [--replace-existing]
+    python -m br_history.workflow promote PACKAGE PREVIEW [TICKER ...] [--decision TEXT] [--replace-existing] [--keep TICKER ...]
     python -m br_history.workflow fundamentals-seal
     python -m br_history.workflow fundamentals-check TICKER
 
@@ -88,9 +88,10 @@ def package_files(manifest):
     return {entry["file"]: entry["sha256"] for entry in [*manifest["files"], manifest["exdates"], manifest["events"]]}
 
 
-def promote(package, preview_path, tickers, *, decision=None, replace_existing=False,
+def promote(package, preview_path, tickers, *, decision=None, replace_existing=False, keep=(),
             database=ROOT / "database", registry=ROOT / "br_history" / "approved.json",
             anchors_path=ROOT / "drawdown_anchors.json", today=None):
+    """``keep`` holds approved assets whose current rule stays although the review proposes another."""
     manifest_path = package / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     files = package_files(manifest)
@@ -106,7 +107,7 @@ def promote(package, preview_path, tickers, *, decision=None, replace_existing=F
     lost = [t for t in approved["assets"] if t not in preview["assets"]]
     if lost:
         raise ValueError(f"The review no longer approves {', '.join(lost)}: see its review.csv")
-    changed = [t for t, rule in approved["assets"].items() if not same(rule, preview["assets"][t])]
+    changed = [t for t, rule in approved["assets"].items() if not same(rule, preview["assets"][t]) and t not in keep]
     if changed and not replace_existing:
         raise ValueError(f"The review changes approved assets ({', '.join(changed)}): compare their metrics, "
                          "then promote with --replace-existing once the owner approves")
@@ -114,7 +115,8 @@ def promote(package, preview_path, tickers, *, decision=None, replace_existing=F
     if unknown:
         pending = {t: preview.get("pending", {}).get(t, "not reviewed") for t in unknown}
         raise ValueError(f"Not approved by the review: {pending}")
-    decisions = [t for t in tickers if t in preview.get("decisions", {})]
+    replaced = changed if replace_existing else []
+    decisions = [t for t in [*tickers, *replaced] if t in preview.get("decisions", {})]
     if decisions and not decision:
         raise ValueError(f"{', '.join(decisions)} need the owner's decision (--decision): "
                          + " | ".join(preview["decisions"][t] for t in decisions))
@@ -124,7 +126,7 @@ def promote(package, preview_path, tickers, *, decision=None, replace_existing=F
         if not target.is_file() or digest(target) != digest(package / name):
             shutil.copyfile(package / name, target)
     approved["manifest_sha256"] = preview["manifest_sha256"]
-    for ticker in list(tickers) + (changed if replace_existing else []):
+    for ticker in [*tickers, *replaced]:
         approved["assets"][ticker] = preview["assets"][ticker]
         approved.get("pending", {}).pop(ticker, None)
         approved.get("yahoo_daily", {}).pop(ticker, None)
@@ -135,7 +137,7 @@ def promote(package, preview_path, tickers, *, decision=None, replace_existing=F
     anchors["anchors"] = dict(sorted(anchors["anchors"].items()))
     write_json(registry, approved, 1)
     write_json(anchors_path, anchors, 2)
-    return {"promoted": list(tickers), "replaced": changed if replace_existing else [],
+    return {"promoted": list(tickers), "replaced": replaced,
             "manifest_sha256": approved["manifest_sha256"]}
 
 
@@ -226,6 +228,8 @@ def main():
     move.add_argument("--decision", help="The owner's approval of a start the review marks as a decision")
     move.add_argument("--replace-existing", action="store_true",
                       help="Accept the review's new rules for assets already approved (owner approved)")
+    move.add_argument("--keep", nargs="*", default=[], metavar="TICKER",
+                      help="Approved assets that keep their current rule (owner's choice)")
     commands.add_parser("fundamentals-seal", help="Record a changed fundamentals/overrides.json in the runtime manifest")
     check = commands.add_parser("fundamentals-check", help="Model, integrity, CVM CNPJ and BCB conglomerate of a ticker")
     check.add_argument("ticker")
@@ -255,7 +259,7 @@ def main():
                     print(f"   {change}: " + " ".join(row[1:7]))
     else:
         result = promote(args.package, args.preview, args.tickers, decision=args.decision,
-                         replace_existing=args.replace_existing)
+                         replace_existing=args.replace_existing, keep=args.keep)
         print(json.dumps(result, indent=1))
 
 

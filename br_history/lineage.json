@@ -177,6 +177,13 @@
         "evidence": "Celesc's class B preferred shares (CLSC6, BRCLSCACNPB7, traded daily since 1995) were renamed CLSC4 (BRCLSCACNPR3). Last CLSC6 close R$ 34.10 on 2012-01-19, first CLSC4 open R$ 34.40 on 2012-01-20 (ratio 1.009). Yahoo's CLSC4 history starts on 2012-01-20."
       }
     ],
+    "POMO4.SA": [
+      {
+        "ticker": "POM 5",
+        "until": "1996-07-10",
+        "evidence": "Marcopolo's class B preferred shares (POM 5, BRPOMOACNPB1, 123 sessions in 1995) became its preferred shares POM 4 / POMO4 (BRPOMOACNPR7) in July 1996, per B3's COTAHIST. Last PNB close R$ 216 per thousand shares on 1996-07-10; first PN open and close R$ 216 on 1996-07-15 (ratio 1.000) with similar volume. The PN had 8 sessions in 1995 and none from 1995-07-31 to 1996-07-12."
+      }
+    ],
     "CGAS5.SA": [
       {
         "ticker": "CGAS4",

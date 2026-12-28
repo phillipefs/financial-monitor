@@ -5,10 +5,12 @@ share (divided by the B3 quote factor), plus the ex-dates observed in the source
 reviewed corporate-action ledger. The CI rebuilds the SQLite from the versioned package.
 
 ``package`` builds a version from the original sources (``package_inputs.json``); ``extend`` builds
-the next version from the current package and B3's annual COTAHIST files alone.
+the next version from the current package and B3's annual COTAHIST files alone; ``supplement``
+adds to the BovDB years the spot quotes B3 classified outside the standard-lot BDI.
 """
 
 import argparse
+import collections
 import csv
 import gzip
 import hashlib
@@ -60,6 +62,22 @@ CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 # Rows a check input may have on one side only (ticker relabels such as GTDP4B) before failing.
 CHECK_ONE_SIDED = 0.005
 EX_MARKER = re.compile(r"^E[A-Z]{1,3}$")
+INTEGER_FIELDS = {FIELDS.index(name) for name in ("trades", "quantity", "quote_unit")}
+REAL_FIELDS = {FIELDS.index(name) for name in ("open", "high", "low", "close", "volume")}
+
+
+def typed_quote(row, source=None):
+    """A package CSV row as Python values, to rewrite it unchanged.
+
+    SQLite parses some decimal strings, such as 0.045399999999999996, to a neighbouring double, so
+    a row inserted as text would come back as 0.0454; Python's float() restores the exact value.
+    """
+    out = [None if value == "" and (i in INTEGER_FIELDS or i in REAL_FIELDS)
+           else int(value) if i in INTEGER_FIELDS else float(value) if i in REAL_FIELDS else value
+           for i, value in enumerate(row)]
+    if source:
+        out[FIELDS.index("source")] = source
+    return tuple(out)
 
 
 def digest(path):
@@ -82,7 +100,8 @@ def cotahist_lines(path):
         with zipfile.ZipFile(path) as archive:
             for name in archive.namelist():
                 filename = Path(name).name.upper()
-                if filename.endswith(".TXT") or re.fullmatch(r"COTAHIST\.A\d{4}", filename):
+                # B3 names the inner file COTAHIST.A1997, COTAHIST_A2001 or COTAHIST_A2002.TXT.
+                if filename.endswith(".TXT") or re.fullmatch(r"COTAHIST[._]A\d{4}", filename):
                     with archive.open(name) as stream:
                         yield from io.TextIOWrapper(stream, encoding="latin-1")
     else:
@@ -320,13 +339,9 @@ def extend_package(manifest_path, cotahist_paths, folder, source_id="cotahist"):
             if new_years[0] < years[-1]:
                 raise ValueError(f"Only the package's last year ({years[-1]}) or later years can change")
             replaced = [year for year in new_years if year in years]
-            numeric = {FIELDS.index(name) for name in ("open", "high", "low", "close", "trades", "quantity",
-                                                        "volume", "quote_unit")}
-            stored = lambda row, label: tuple(label if i == 6 else None if i in numeric and v == "" else v
-                                              for i, v in enumerate(row))
             for year in replaced:
                 item = next(f for f in base["files"] if f["year"] == year)
-                insert(db, "check_quotes", [stored(row, "package_check") for row in
+                insert(db, "check_quotes", [typed_quote(row, "package_check") for row in
                                             read_table(manifest_path.parent / item["file"], FIELDS, item["rows"])])
             # Each instrument's last quote before the new rows, however many years back, seeds DISMES.
             latest = {}
@@ -334,7 +349,7 @@ def extend_package(manifest_path, cotahist_paths, folder, source_id="cotahist"):
                 if source["first"][:4] <= item["year"] < new_years[0]:
                     for row in read_table(manifest_path.parent / item["file"], FIELDS, item["rows"]):
                         latest[row[1], row[2]] = row
-            insert(db, "check_quotes", [stored(row, "package_seed") for row in latest.values()])
+            insert(db, "check_quotes", [typed_quote(row, "package_seed") for row in latest.values()])
             db.execute("CREATE INDEX quotes_ticker_day ON quotes(ticker, day)")
             db.execute("CREATE INDEX check_ticker_day ON check_quotes(source, ticker, day)")
             same = " AND ".join(f"b.{name} IS a.{name}" for name in FIELDS if name != "source")
@@ -374,6 +389,130 @@ def extend_package(manifest_path, cotahist_paths, folder, source_id="cotahist"):
              "until": kept[2] or first, "common": kept[0], "mismatches": 0, "added_from": first, "added_until": last}
     manifest = base | {"sources": [source if s["id"] == source_id else s for s in base["sources"]],
                        "checks": [*base.get("checks", []), check], "files": files, "exdates": exdate_file}
+    write_manifest(folder / "manifest.json", manifest)
+    return manifest
+
+
+def supplement_package(manifest_path, cotahist_paths, folder, source_id="cotahist", until="2020-12-31"):
+    """Add B3's spot-market quotes outside the standard-lot BDI (02) to the BovDB years.
+
+    BovDB holds only BDI 02 rows, so it lacks spot trades B3 classified otherwise: META (61) in
+    1997-2001, judicial recovery (08), units under 14 in 2006-2007, funds (12) and others. For each annual
+    COTAHIST file up to ``until`` this checks that its BDI 02 quotes match the package by ISIN and day,
+    then adds the other TPMERC 010 quotes under the package's ticker for the ISIN (1997 rows use the
+    older "POM 4" form). A quote whose instrument already has a row that day, or two such quotes of one
+    instrument on one day, are left out. Ex-dates of the added rows come from DISMES changes in the
+    official series. Existing rows and years without additions stay byte-identical.
+    """
+    base = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for item in [*base["files"], base["exdates"], *([base["events"]] if base.get("events") else [])]:
+        if digest(manifest_path.parent / item["file"]) != item["sha256"]:
+            raise ValueError(f"Checksum mismatch: {item['file']}")
+    def year_of(path):
+        for line in cotahist_lines(path):
+            if line.startswith("01"):
+                return line[2:6]
+        raise ValueError(f"No quotes in {path}")
+
+    # One annual file at a time: all of them together would hold millions of rows.
+    official = {year_of(path): path for path in cotahist_paths}
+    years = [item["year"] for item in base["files"]]
+    if len(official) != len(cotahist_paths) or any(year not in years or year > until[:4] for year in official):
+        raise ValueError("Give one annual COTAHIST file per package year, up to the cut")
+
+    def official_rows(year):
+        rows = (parse_cotahist(line, source_id) for line in cotahist_lines(official[year]))
+        return [row for row in rows if row is not None and row[0][:4] == year and row[0] <= until]
+    # The package's ticker for each ISIN, by year: 1997 COTAHIST rows read "POM 4" where BovDB reads POMO4.
+    names = collections.defaultdict(dict)
+    for item in base["files"]:
+        counts = collections.Counter((row[2], row[1]) for row in read_table(
+            manifest_path.parent / item["file"], FIELDS, item["rows"]) if row[2])
+        for (isin, ticker), _ in counts.most_common():
+            names[isin].setdefault(item["year"], ticker)
+
+    def ticker_for(isin, year, fallback):
+        known = names.get(isin)
+        if not known:
+            return fallback
+        nearest = min(known, key=lambda other: (abs(int(other) - int(year)), other > year))
+        return known[nearest]
+
+    exdates = {tuple(row) for row in read_table(manifest_path.parent / base["exdates"]["file"], EXDATE_FIELDS,
+                                                base["exdates"]["rows"])}
+    marked = {(row[1], row[3]) for row in exdates}
+    previous, checks, files = {}, [], []
+    folder.mkdir(parents=True)
+    for item in base["files"]:
+        year = item["year"]
+        if year not in official:
+            shutil.copyfile(manifest_path.parent / item["file"], folder / item["file"])
+            files.append(dict(item))
+            continue
+        rows = read_table(manifest_path.parent / item["file"], FIELDS, item["rows"])
+        quotes = official_rows(year)
+        held = {(row[0], row[2]) for row in rows if row[2]}
+        ours = {(row[2], row[0]): [float(row[i]) for i in (7, 8, 9, 10, 12)] for row in rows if row[2]}
+        common = mismatches = only_official = 0
+        candidates = collections.defaultdict(list)
+        for row in quotes:
+            if not row[2]:
+                continue
+            if row[4] == "02":
+                mine = ours.get((row[2], row[0]))
+                if mine is None:
+                    only_official += 1
+                    continue
+                common += 1
+                mismatches += not np.allclose(mine, [row[i] for i in (7, 8, 9, 10)] + [float(row[12])],
+                                              rtol=1e-9, atol=1e-9)
+            elif (row[0], row[2]) not in held:
+                candidates[row[0], row[2]].append(row)
+        added = [rows_of_day[0] for rows_of_day in candidates.values() if len(rows_of_day) == 1]
+        checks.append({"year": year, "common": common, "mismatches": mismatches, "only_official": only_official,
+                       "added": len(added), "ambiguous": sum(len(r) for r in candidates.values() if len(r) > 1)})
+        if not common or mismatches:
+            raise ValueError(f"Official BDI 02 quotes differ from the package in {year}: {checks[-1]}")
+        added_days = {(row[0], row[2]) for row in added}
+        # DISMES changes in the official series (every BDI) mark the first ex-right session.
+        for row in sorted(quotes, key=lambda r: (r[2], r[0], r[4])):
+            isin, day, dismes = row[2], row[0], row[16]
+            if not isin:
+                continue
+            last = previous.get(isin)
+            if (last and dismes and last[1] and dismes != last[1] and (day, isin) in added_days
+                    and (isin, day) not in marked):
+                exdates.add((ticker_for(isin, year, row[1]), isin, last[0], day, ex_kind(row[15]), source_id))
+            previous[isin] = (day, dismes)
+        print(f"{year}: {checks[-1]}", flush=True)
+        if not added:
+            shutil.copyfile(manifest_path.parent / item["file"], folder / item["file"])
+            files.append(dict(item))
+            continue
+        new_rows = [typed_quote(row) for row in rows]
+        new_rows += [(row[0], ticker_for(row[2], year, row[1])) + row[2:] for row in added]
+        with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
+            with closing(sqlite3.connect(Path(temp) / "year.sqlite")) as db, db:
+                db.executescript(CREATE)
+                insert(db, "quotes", new_rows)
+                exported, = export_quotes(db, Path(temp) / "out")
+            rebuilt = {tuple(r) for r in read_table(Path(temp) / "out" / exported["file"], FIELDS, exported["rows"])}
+            if not {tuple(r) for r in rows} <= rebuilt:
+                raise ValueError(f"Existing quotes of {year} changed on export")
+            shutil.copyfile(Path(temp) / "out" / exported["file"], folder / exported["file"])
+            files.append(exported)
+    if base.get("events"):
+        shutil.copyfile(manifest_path.parent / base["events"]["file"], folder / base["events"]["file"])
+    exdate_file = write_table(folder / "exdates.csv.gz", EXDATE_FIELDS, sorted(exdates))
+    source = next(s for s in base["sources"] if s["id"] == source_id)
+    source = source | {"supplement": {
+        "description": "Spot-market (TPMERC 010) quotes outside BDI 02 for the BovDB years, which hold BDI 02 only.",
+        "until": until, "rows": sum(check["added"] for check in checks),
+        "inputs": [{"file": Path(p).name, "sha256": digest(p)} for p in cotahist_paths]}}
+    manifest = base | {"sources": [source if s["id"] == source_id else s for s in base["sources"]],
+                       "checks": [*base.get("checks", []), {"id": f"{source_id}_supplement", "against": "package",
+                                                            "years": checks}],
+                       "files": files, "exdates": exdate_file}
     write_manifest(folder / "manifest.json", manifest)
     return manifest
 
@@ -513,8 +652,12 @@ def main():
     extend.add_argument("manifest", type=Path, help="Current package manifest (database/manifest.json)")
     extend.add_argument("folder", type=Path, help="New version folder")
     extend.add_argument("cotahist", type=Path, nargs="+", help="COTAHIST_A<year> .TXT or .ZIP, last year onward")
+    supplement = commands.add_parser("supplement", help="Add spot quotes outside BDI 02 to the BovDB years")
+    supplement.add_argument("manifest", type=Path, help="Current package manifest (database/manifest.json)")
+    supplement.add_argument("folder", type=Path, help="New version folder")
+    supplement.add_argument("cotahist", type=Path, nargs="+", help="COTAHIST_A<year> .TXT or .ZIP up to 2020")
     args = parser.parse_args()
-    if args.command in ("package", "extend"):
+    if args.command in ("package", "extend", "supplement"):
         args.folder.parent.mkdir(parents=True, exist_ok=True)
         if args.folder.exists():
             raise FileExistsError(f"Choose a new version folder: {args.folder}")
@@ -522,8 +665,10 @@ def main():
             folder = Path(temp) / "package"
             if args.command == "package":
                 create_package(args.inputs, folder)
-            else:
+            elif args.command == "extend":
                 extend_package(args.manifest, args.cotahist, folder)
+            else:
+                supplement_package(args.manifest, args.cotahist, folder)
             folder.replace(args.folder)
     else:
         build(args.manifest, args.output, public=args.public)

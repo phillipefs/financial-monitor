@@ -17,6 +17,14 @@
         }
       }
     },
+    "POMO4.SA": {
+      "events": {
+        "1997-02-06": {
+          "cash": 0.0085,
+          "evidence": "B3 lists two Marcopolo dividends with the last cum-right session on 1997-02-05: R$ 1.50 per thousand shares (quotedPerShares 1000, reference close 225 per thousand) and R$ 7.00 marked per share but with the same per-thousand reference close of 225, so also per thousand. Total R$ 8.50 per thousand, R$ 0.0085 per share, 3.8% of the R$ 0.225 close; the PN opened 4.0% lower on 1997-02-06."
+        }
+      }
+    },
     "BRAP4.SA": {
       "events": {
         "2021-12-17": {
