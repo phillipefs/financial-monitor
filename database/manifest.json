@@ -274,7 +274,7 @@
   "events": {
     "file": "events.csv.gz",
     "rows": 13211,
-    "sha256": "d13b034aaf79c4087dc4481c0a815e36d62e1ba2140875a3a907401f196b9476",
+    "sha256": "7614d55c6fbbf2a15d037f1c219f212923b983d4acd6ee508cabb22aa2919653",
     "issuers": [
       "ABCB",
       "ABEV",

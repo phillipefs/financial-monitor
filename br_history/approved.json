@@ -1,6 +1,6 @@
 {
  "version": 2,
- "manifest_sha256": "79122a9a1eb6692fbc908c3766df58ae6efa96097b96ec02234ddc750c719328",
+ "manifest_sha256": "d50f6dc9a400b8337b9b9afef30872a116205b471540b1faf5d1419ca0fa3104",
  "publication_evidence": "Daily quotes: BovDB V2, Souza et al. (2024), DOI 10.7910/DVN/TMB4IG, CC BY-NC 4.0, to 2020-12-30; B3 COTAHIST from 2021, downloaded by the owner. Corporate actions: B3 listed-company data. The owner confirmed personal and noncommercial use and accepted that B3 terms restrict redistribution.",
  "assets": {
   "ABEV3.SA": {

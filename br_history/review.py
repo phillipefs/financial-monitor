@@ -70,6 +70,8 @@ MAX_UNMATCHED = 0.10
 MAX_REFERENCE_MISMATCHES = 3
 # An unadjusted spin-off whose ex-date move exceeds this distorts the drawdown.
 COMPLEX_MOVE = 0.10
+# Installments that move the ex-date adjustment by more than this are checked against the opening gap.
+INSTALLMENT_CHECK = 0.02
 # The ledger may start later than the liquid history by this much before the asset stays on Yahoo.
 LEDGER_DELAY_DAYS = 730
 
@@ -609,6 +611,7 @@ def evaluate(ctx, rule, anchor):
                     if len(event_days) and (abs((event_days - pd.Timestamp(shift["day"])).days) <= 10).any()]
     shifts = [shift for shift in shifts if shift not in yahoo_factor]
     cash_checks = reference_mismatches(db, rule, daily, store.sessions)
+    installment_flags = installment_checks(db, rule, daily, store.sessions, events)
     combined, seam = join_yahoo(archived, ctx["adjusted_yahoo"], store.sessions, archive_traded=summary["traded"])
     weekly = _weekly_bars_from_daily(combined)
     entry = _build_dd_entry(
@@ -631,6 +634,8 @@ def evaluate(ctx, rule, anchor):
         market_moves=" ".join(f"{j['day']} {j['move']:+.0%}" for j in jumps if j not in marked_jumps),
         yahoo_inconsistencies=" ".join(f"{s['day']} {s['shift']:+.1%}" for s in shifts if s not in marked_shifts),
         reference_mismatch_days=" ".join(f"{c['last_cum']}:{c['ratio']:.3f}" for c in cash_checks),
+        installment_gaps=" ".join(f"{c['ex']}:{c['gap']:.1%}/{c['single']:.1%}/{c['full']:.1%}"
+                                  for c in installment_flags),
         rights_issues=summary["rights_issues"],
         cash_events=sum(1 for e in events.values() if e.get("cash", 0) > 0),
         seam_days=seam["tail"]["days"], seam_max_diff=seam["tail"]["max_relative_difference"],
@@ -652,6 +657,9 @@ def evaluate(ctx, rule, anchor):
                         + ", ".join(f"{c['last_cum']} {c['ratio']:.3f}" for c in cash_checks[:6]))
     if len(unmatched) > MAX_UNMATCHED * max(len(later), 1):
         problems.append(f"{len(unmatched)} of {len(later)} exchange cash ex-date marks have no B3 distribution.")
+    if installment_flags:
+        warnings.append("Ex-date opening gaps closer to one installment than to their sum: " + ", ".join(
+            f"{c['ex']} gap {c['gap']:.1%} (one {c['single']:.1%}, all {c['full']:.1%})" for c in installment_flags[:6]))
     if not seam["tail"]["ok"]:
         warnings.append(f"Yahoo seam does not match ({seam['tail']['outliers']} of {seam['tail']['days']} sessions "
                         f"differ by more than 0.1%): the chart keeps the archive until the next package.")
@@ -694,6 +702,41 @@ def complex_actions(db, rule, daily, sessions):
         ratio, _ = nominal_ratio(daily, str(ex.date()))
         if ratio is not None and label != "RESG TOTAL RV":
             found.append({"ex": str(ex.date()), "label": label, "move": ratio - 1})
+    return found
+
+
+def installment_checks(db, rule, daily, sessions, events):
+    """Distributions B3 lists in installments whose ex-date opening gap looks like one installment.
+
+    The ledger adds up identical B3 rows (one per installment). Where the sum moves the adjustment
+    by more than INSTALLMENT_CHECK and the shares traded on the last cum-right session, the opening
+    gap of the ex-date should sit closer to the sum than to a single installment.
+    """
+    extra = {}
+    for spec in rule["b3_events"]:
+        for last_cum, value, source in db.execute("""
+            SELECT last_cum, value, source FROM events WHERE kind = 'cash' AND root = ? AND type_stock = ?
+              AND last_cum BETWEEN ? AND ? AND source LIKE '% installments)'""",
+                                                  (spec["root"], spec["type"], max(spec.get("from", "0000"), rule["start"]),
+                                                   spec.get("until", "9999"))).fetchall():
+            count = int(source.rsplit("(", 1)[1].split()[0])
+            ex = next_session(sessions, last_cum)
+            if ex is not None:
+                key = (str(ex.date()), last_cum)
+                extra[key] = extra.get(key, 0.0) + float(value) * float(spec.get("multiplier", 1)) * (count - 1) / count
+    found = []
+    for (ex, last_cum), surplus in sorted(extra.items()):
+        event = events.get(ex)
+        position = daily.index.searchsorted(pd.Timestamp(ex))
+        if (not event or event.get("origin") != "b3" or event.get("shares", 1) != 1 or position == 0
+                or position >= len(daily) or daily.index[position] != pd.Timestamp(ex)
+                or daily.index[position - 1] != pd.Timestamp(last_cum)):
+            continue
+        previous = float(daily["Close"].iloc[position - 1])
+        full, single = event["cash"] / previous, (event["cash"] - surplus) / previous
+        gap = 1 - float(daily["Open"].iloc[position]) / previous
+        if full - single > INSTALLMENT_CHECK and abs(gap - single) < abs(gap - full):
+            found.append({"ex": ex, "full": full, "single": single, "gap": gap})
     return found
 
 

@@ -5,7 +5,8 @@ into ``events.csv.gz`` next to a package manifest and records its checksum there
 generator reads the ledger from the rebuilt SQLite.
 
 B3 reports the last cum-right session (``lastDatePriorEx``/``lastDatePrior``); the ex-date is
-the next exchange session. Cash values and prior closes follow ``quotedPerShares``.
+the next exchange session. Cash values and prior closes follow ``quotedPerShares``. A distribution
+paid in installments is one row per installment, and the ledger stores their sum.
 """
 
 import argparse
@@ -14,6 +15,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
@@ -90,10 +92,18 @@ def fetch(root, cache):
     return record
 
 
+def installments(count):
+    return f" ({count} installments)" if count > 1 else ""
+
+
 def normalize_record(record):
     root, retrieved = record["root"], record["retrieved"]
     source = "B3 listedCompaniesProxy"
     rows = set()
+    # B3 lists each installment of a distribution as an identical row, without its payment date:
+    # the rows add up (CMIG's December 2023 interest on equity, R$ 0.601 per share, is two rows of
+    # 0.3005). The review checks the sum against the ex-date opening gap.
+    cash = Counter()
     for item in record.get("cash") or []:
         label = (item.get("corporateAction") or "").strip()
         unit = number(item.get("quotedPerShares")) or 1.0
@@ -102,25 +112,33 @@ def normalize_record(record):
         if not last_cum or value is None or value <= 0:
             continue
         prior = number(item.get("closingPricePriorExDate"))
-        rows.add((root, (item.get("typeStock") or "").strip(), "", label,
-                  "cash" if label in CASH_LABELS else "other", last_cum, value / unit, None, unit,
-                  prior / unit if prior else None, iso(item.get("dateApproval")),
-                  f"{source} GetListedCashDividends", retrieved))
+        cash[((item.get("typeStock") or "").strip(), label, last_cum, value / unit, unit,
+              prior / unit if prior else None, iso(item.get("dateApproval")))] += 1
+    for (kind, label, last_cum, value, unit, prior, approved), count in cash.items():
+        rows.add((root, kind, "", label, "cash" if label in CASH_LABELS else "other", last_cum, value * count,
+                  None, unit, prior, approved, f"{source} GetListedCashDividends{installments(count)}", retrieved))
     supplement = record.get("supplement") or {}
-    # The paginated history lags; the supplement lists the last twelve months, per ISIN.
-    known = {(row[1], row[3], row[5], round(row[6], 9)) for row in rows}
+    # The paginated history lags; the supplement lists the last twelve months, per ISIN, with one
+    # item per installment and its payment date.
+    known = {(kind, label, last_cum, round(value, 9)) for kind, label, last_cum, value, *_ in cash}
+    payments = {}
     for item in supplement.get("cashDividends") or []:
         isin = (item.get("isinCode") or "").strip()
         label = (item.get("label") or "").strip()
         value = number(item.get("rate"))
         last_cum = iso(item.get("lastDatePrior"))
-        kind = isin_type(isin)
-        if not (kind and last_cum and value and value > 0):
+        if not (isin_type(isin) and last_cum and value and value > 0):
             continue
+        key = (isin, label, last_cum, value, iso(item.get("approvedOn")))
+        payments.setdefault(key, []).append((item.get("paymentDate") or "").strip())
+    for (isin, label, last_cum, value, approved), dates in payments.items():
+        kind = isin_type(isin)
         if (kind, label, last_cum, round(value, 9)) in known:
             continue
-        rows.add((root, kind, isin, label, "cash" if label in CASH_LABELS else "other", last_cum, value, None,
-                  1.0, None, iso(item.get("approvedOn")), f"{source} GetListedSupplementCompany", retrieved))
+        count = len(set(dates)) if all(dates) else len(dates)
+        rows.add((root, kind, isin, label, "cash" if label in CASH_LABELS else "other", last_cum, value * count,
+                  None, 1.0, None, approved, f"{source} GetListedSupplementCompany{installments(count)}",
+                  retrieved))
     for item in supplement.get("stockDividends") or []:
         label = (item.get("label") or "").strip()
         factor = number(item.get("factor"))

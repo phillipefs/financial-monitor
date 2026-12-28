@@ -173,6 +173,24 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(rows[("CIS RED CAP", "2021-10-01")]["kind"], "other")
         self.assertAlmostEqual(rows[("SUBSCRICAO", "2004-07-12")]["shares"], 0.096)
 
+    def test_installments_of_one_distribution_add_up(self):
+        # CMIG's December 2023 interest on equity: R$ 0.601 per share in two installments, two identical rows.
+        row = {"typeStock": "PN", "valueCash": "0,30051039777", "corporateAction": "JRS CAP PROPRIO",
+               "lastDatePriorEx": "21/12/2023", "closingPricePriorExDate": "11,49", "quotedPerShares": "1",
+               "dateApproval": "14/12/2023"}
+        recent = {"isinCode": "BRCMIGACNPR3", "label": "JRS CAP PROPRIO", "rate": "0,11359686721",
+                  "lastDatePrior": "22/12/2026", "approvedOn": "10/12/2026"}
+        listed = {"isinCode": "BRCMIGACNPR3", "label": "JRS CAP PROPRIO", "rate": "0,30051039777",
+                  "lastDatePrior": "21/12/2023", "approvedOn": "14/12/2023", "paymentDate": "30/06/2024"}
+        record = {"root": "CMIG", "retrieved": "2026-12-27", "cash": [row, dict(row)], "supplement": {
+            "cashDividends": [recent | {"paymentDate": "30/06/2027"}, recent | {"paymentDate": "30/12/2027"},
+                              listed, listed | {"paymentDate": "30/12/2024"}]}}
+        rows = {r[5]: dict(zip(EVENT_FIELDS, r)) for r in normalize_record(record)}
+        self.assertEqual(len(rows), 2)
+        self.assertAlmostEqual(rows["2023-12-21"]["value"], 0.60102079554)
+        self.assertTrue(rows["2023-12-21"]["source"].endswith("GetListedCashDividends (2 installments)"))
+        self.assertAlmostEqual(rows["2026-12-22"]["value"], 0.22719373442)
+
 
 class HistoryTest(unittest.TestCase):
     def test_ex_date_scales_all_price_fields_and_split_volume(self):
