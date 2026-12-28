@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from br_history.archive import (
-    EVENT_FIELDS, EXDATE_FIELDS, FIELDS, VERSION, build, cached_public_archive, create_package, digest,
+    EVENT_FIELDS, EXDATE_FIELDS, FIELDS, VERSION, build, cached_public_archive, create_package, digest, extend_package,
     parse_cotahist, read_only, write_table,
 )
 from br_history.events import normalize, normalize_record
@@ -106,6 +106,53 @@ class ArchiveTest(unittest.TestCase):
                                             encoding="latin-1")
             with self.assertRaisesRegex(ValueError, "Source check failed"):
                 create_package(config, root / "pkg2")
+
+    def test_extend_needs_only_the_new_annual_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bovdb_fixture(root / "bovdb.db", [("2020-12-29", 10), ("2020-12-30", 11)], events=["2020-12-29"])
+            year_2021 = [cotahist_line("2021-01-04", "OLDX3", "BROLDXACNOR1", 11, dismes="100"),
+                         cotahist_line("2021-01-05", "OLDX3", "BROLDXACNOR1", 10, especi="ON  EJ", dismes="101")]
+            (root / "partial.txt").write_text("".join(year_2021), encoding="latin-1")
+            (root / "inputs.json").write_text(json.dumps([
+                {"id": "bovdb", "kind": "bovdb", "path": "bovdb.db", "until": "2020-12-30",
+                 "publication": "approved", "publication_evidence": "fixture"},
+                {"id": "cotahist", "kind": "cotahist", "paths": ["partial.txt"], "from": "2021-01-01",
+                 "publication": "approved", "publication_evidence": "fixture"},
+            ]), encoding="utf-8")
+            create_package(root / "inputs.json", root / "pkg")
+            base = json.loads((root / "pkg" / "manifest.json").read_text(encoding="utf-8"))
+            (root / "bovdb.db").unlink()  # the original sources are no longer needed
+            complete = year_2021 + [cotahist_line("2021-01-06", "OLDX3", "BROLDXACNOR1", 9, especi="ON  ED",
+                                                  dismes="102")]
+            (root / "COTAHIST_A2021.TXT").write_text("".join(complete), encoding="latin-1")
+            (root / "COTAHIST_A2022.TXT").write_text(
+                cotahist_line("2022-01-03", "OLDX3", "BROLDXACNOR1", 9, dismes="102"), encoding="latin-1")
+            manifest = extend_package(root / "pkg" / "manifest.json",
+                                      [root / "COTAHIST_A2021.TXT", root / "COTAHIST_A2022.TXT"], root / "next")
+            self.assertEqual(manifest["files"][0], base["files"][0])
+            self.assertEqual([f["rows"] for f in manifest["files"]], [2, 3, 1])
+            build(root / "next" / "manifest.json", root / "next.sqlite", public=True)
+            with closing(read_only(root / "next.sqlite")) as db:
+                exdates = db.execute("SELECT last_cum, ex, kind, source FROM exdates ORDER BY ex").fetchall()
+            self.assertEqual(exdates, [("2020-12-29", "2020-12-30", "ED", "bovdb"),
+                                       ("2021-01-04", "2021-01-05", "EJ", "cotahist"),
+                                       ("2021-01-05", "2021-01-06", "ED", "cotahist")])
+            self.assertEqual(manifest["sources"][1]["rows"], 4)
+            self.assertEqual(manifest["checks"][-1]["common"], 2)
+            # Up to the package's last session the new file must hold exactly its quotes; older years stay frozen.
+            (root / "COTAHIST_A2021.TXT").write_text(
+                cotahist_line("2021-01-04", "OLDX3", "BROLDXACNOR1", 12, dismes="100") + complete[1], encoding="latin-1")
+            with self.assertRaisesRegex(ValueError, "1 of 2 differ or are missing, 1 are new"):
+                extend_package(root / "pkg" / "manifest.json", [root / "COTAHIST_A2021.TXT"], root / "bad")
+            (root / "COTAHIST_A2021.TXT").write_text(
+                "".join(complete) + cotahist_line("2021-01-05", "NEWX3", "BRNEWXACNOR1", 5), encoding="latin-1")
+            with self.assertRaisesRegex(ValueError, "0 of 2 differ or are missing, 1 are new"):
+                extend_package(root / "pkg" / "manifest.json", [root / "COTAHIST_A2021.TXT"], root / "extra")
+            (root / "COTAHIST_A2020.TXT").write_text(
+                cotahist_line("2020-12-30", "OLDX3", "BROLDXACNOR1", 11), encoding="latin-1")
+            with self.assertRaisesRegex(ValueError, "last year"):
+                extend_package(root / "pkg" / "manifest.json", [root / "COTAHIST_A2020.TXT"], root / "old")
 
     def test_build_verifies_checksums_publication_and_cache(self):
         with tempfile.TemporaryDirectory() as folder:

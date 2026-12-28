@@ -16,16 +16,18 @@ Proventos e eventos vêm da B3 (`GetListedCashDividends` e `GetListedSupplementC
 
 ## Montar o pacote
 
-Os arquivos `COTAHIST_A{ano}.TXT` ficam em `cotahist_download/` (fora do Git) e a BovDB em `tests/Database_define.db`. A receita está em `br_history/package_inputs.json`.
+A versão nova nasce do pacote atual mais o COTAHIST anual (`COTAHIST_A{ano}.TXT` ou `.ZIP`, baixado manualmente do site da B3) do último ano do pacote em diante:
 
 ```sh
-python -m br_history.archive package br_history/package_inputs.json tests/br_history_review/v3pkg
-python -m br_history.events fetch tests/br_history_review/b3_events ABEV BBAS ...   # raízes dos emissores
-python -m br_history.events normalize tests/br_history_review/b3_events tests/br_history_review/v3pkg/manifest.json
-python -m br_history.archive build tests/br_history_review/v3pkg/manifest.json tests/br_history_review/v3.sqlite
+python -m br_history.archive extend database/manifest.json W/pkg COTAHIST_A2026.TXT [COTAHIST_A2027.TXT ...]
+python -m br_history.events fetch W/b3_events --issuers-from database/manifest.json
+python -m br_history.events normalize W/b3_events W/pkg/manifest.json
+python -m br_history.archive build W/pkg/manifest.json W/pkg.sqlite --public
 ```
 
-`package` falha se o COTAHIST de verificação (2020) divergir em qualquer pregão comum da BovDB. Ele registra as datas-ex de cada papel: a BovDB grava a data-com (a data-ex é o pregão seguinte) e, no COTAHIST, a mudança de `DISMES` marca o primeiro pregão ex. Atualização anual: baixe o novo arquivo do ano, inclua-o na receita, gere uma nova versão do pacote e do livro de eventos e rode a revisão.
+`extend` copia sem mudança os anos anteriores. O último ano do pacote só pode ser trocado pelo arquivo anual completo, e cada cotação que o pacote já tinha precisa voltar idêntica; senão o comando falha. As datas-ex do período novo saem da mudança de `DISMES` no COTAHIST, a partir do ano anterior do pacote. Anos mais antigos ficam congelados. Atualização anual: em janeiro, baixe o arquivo completo do ano que terminou, rode `extend`, baixe de novo o livro de eventos e rode a revisão. Como o `end` de todas as regras muda, a promoção usa `--replace-existing`, depois da aprovação do dono.
+
+A versão v2 (dez/2026) foi montada do zero com `package` e a receita `br_history/package_inputs.json`: BovDB V2 até 2020 (`tests/Database_define.db`), COTAHIST 2021–2026 e o COTAHIST 2020 como verificação. Esses arquivos foram apagados depois que o `extend` reproduziu o pacote byte a byte; o manifesto guarda o nome e o SHA-256 de cada um. Para remontar do zero, baixe de novo a BovDB (DOI 10.7910/DVN/TMB4IG) e os COTAHIST da B3. `package` falha se o COTAHIST de verificação divergir em qualquer pregão comum da BovDB. A BovDB grava a data-com (a data-ex é o pregão seguinte).
 
 ## Revisão por ativo
 

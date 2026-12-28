@@ -3,6 +3,9 @@
 Package v2 holds standard-lot (TPMERC 010) daily quotes of every instrument, with prices per
 share (divided by the B3 quote factor), plus the ex-dates observed in the sources and the
 reviewed corporate-action ledger. The CI rebuilds the SQLite from the versioned package.
+
+``package`` builds a version from the original sources (``package_inputs.json``); ``extend`` builds
+the next version from the current package and B3's annual COTAHIST files alone.
 """
 
 import argparse
@@ -12,6 +15,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -287,6 +291,93 @@ def create_package(config, folder):
     write_manifest(folder / "manifest.json", manifest)
 
 
+def extend_package(manifest_path, cotahist_paths, folder, source_id="cotahist"):
+    """A new package version from the current one and B3's annual COTAHIST files of its last year onward.
+
+    Earlier years are copied unchanged, so the original sources (BovDB, older COTAHIST files) are not
+    needed. The package's last year may be replaced by its complete annual file only if the file holds
+    exactly the package's quotes up to the package's last session. The package's ex-dates are kept; the
+    new rows add those found by DISMES changes against each instrument's last earlier quote (an
+    instrument without a COTAHIST quote since 2020, where BovDB has no DISMES, gets none).
+    """
+    base = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for item in [*base["files"], base["exdates"], *([base["events"]] if base.get("events") else [])]:
+        if digest(manifest_path.parent / item["file"]) != item["sha256"]:
+            raise ValueError(f"Checksum mismatch: {item['file']}")
+    source = next((s for s in base["sources"] if s["id"] == source_id), None)
+    if source is None or source["kind"] != "cotahist":
+        raise ValueError(f"The package has no COTAHIST source {source_id}")
+    years = [item["year"] for item in base["files"]]
+    folder.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
+        with closing(sqlite3.connect(Path(temp) / "extend.sqlite")) as db, db:
+            db.executescript(CREATE)
+            db.execute("CREATE TABLE check_quotes AS SELECT * FROM quotes WHERE 0")
+            entry = {"id": source_id, "kind": "cotahist", "paths": [str(Path(p).resolve()) for p in cotahist_paths]}
+            if not insert(db, "quotes", input_rows(Path("."), entry)):
+                raise ValueError("No standard-lot rows in the COTAHIST files")
+            new_years = sorted(row[0] for row in db.execute("SELECT DISTINCT substr(day, 1, 4) FROM quotes"))
+            if new_years[0] < years[-1]:
+                raise ValueError(f"Only the package's last year ({years[-1]}) or later years can change")
+            replaced = [year for year in new_years if year in years]
+            numeric = {FIELDS.index(name) for name in ("open", "high", "low", "close", "trades", "quantity",
+                                                        "volume", "quote_unit")}
+            stored = lambda row, label: tuple(label if i == 6 else None if i in numeric and v == "" else v
+                                              for i, v in enumerate(row))
+            for year in replaced:
+                item = next(f for f in base["files"] if f["year"] == year)
+                insert(db, "check_quotes", [stored(row, "package_check") for row in
+                                            read_table(manifest_path.parent / item["file"], FIELDS, item["rows"])])
+            # Each instrument's last quote before the new rows, however many years back, seeds DISMES.
+            latest = {}
+            for item in base["files"]:  # earlier sources have no DISMES
+                if source["first"][:4] <= item["year"] < new_years[0]:
+                    for row in read_table(manifest_path.parent / item["file"], FIELDS, item["rows"]):
+                        latest[row[1], row[2]] = row
+            insert(db, "check_quotes", [stored(row, "package_seed") for row in latest.values()])
+            db.execute("CREATE INDEX quotes_ticker_day ON quotes(ticker, day)")
+            db.execute("CREATE INDEX check_ticker_day ON check_quotes(source, ticker, day)")
+            same = " AND ".join(f"b.{name} IS a.{name}" for name in FIELDS if name != "source")
+            kept = db.execute("SELECT count(*), min(day), max(day) FROM check_quotes WHERE source = 'package_check'"
+                              ).fetchone()
+            missing = db.execute(f"""
+                SELECT count(*) FROM check_quotes a WHERE a.source = 'package_check'
+                  AND NOT EXISTS (SELECT 1 FROM quotes b WHERE b.day = a.day AND b.ticker = a.ticker AND {same})
+            """).fetchone()[0]
+            added = db.execute(f"""
+                SELECT count(*) FROM quotes a WHERE a.day BETWEEN ? AND ?
+                  AND NOT EXISTS (SELECT 1 FROM check_quotes b WHERE b.source = 'package_check'
+                                  AND b.day = a.day AND b.ticker = a.ticker AND {same})
+            """, (kept[1], kept[2])).fetchone()[0] if kept[0] else 0
+            if missing or added:
+                raise ValueError(f"The new COTAHIST differs from the archived quotes of {', '.join(replaced)} up to "
+                                 f"{kept[2]}: {missing} of {kept[0]} differ or are missing, {added} are new")
+            new_rows, first, last = db.execute("SELECT count(*), min(day), max(day) FROM quotes").fetchone()
+            print(f"{source_id}: {new_rows:,} rows ({first} to {last}); {kept[0]:,} archived quotes of "
+                  f"{', '.join(replaced) or 'no year'} found unchanged", flush=True)
+            exdates = [tuple(row) for row in read_table(manifest_path.parent / base["exdates"]["file"],
+                                                        EXDATE_FIELDS, base["exdates"]["rows"])]
+            exdates += cotahist_exdates(db, [source_id], ["package_seed"])
+            files = [dict(item) for item in base["files"] if item["year"] < new_years[0]]
+            for item in files:
+                shutil.copyfile(manifest_path.parent / item["file"], folder / item["file"])
+            files += export_quotes(db, folder)
+            exdate_file = write_table(folder / "exdates.csv.gz", EXDATE_FIELDS, sorted(set(exdates)))
+    if base.get("events"):
+        shutil.copyfile(manifest_path.parent / base["events"]["file"], folder / base["events"]["file"])
+    names = {Path(path).name for path in cotahist_paths}
+    inputs = [item for item in source["inputs"] if item["file"] not in names]
+    inputs += [{"file": Path(path).name, "sha256": digest(path)} for path in cotahist_paths]
+    source = source | {"inputs": sorted(inputs, key=lambda item: item["file"]), "last": last,
+                       "rows": sum(f["rows"] for f in files if f["year"] >= source["first"][:4])}
+    check = {"id": f"{source_id}_extend_{'_'.join(new_years)}", "against": "package", "from": kept[1] or first,
+             "until": kept[2] or first, "common": kept[0], "mismatches": 0, "added_from": first, "added_until": last}
+    manifest = base | {"sources": [source if s["id"] == source_id else s for s in base["sources"]],
+                       "checks": [*base.get("checks", []), check], "files": files, "exdates": exdate_file}
+    write_manifest(folder / "manifest.json", manifest)
+    return manifest
+
+
 def write_manifest(path, manifest):
     path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
@@ -418,14 +509,21 @@ def main():
     rebuild.add_argument("manifest", type=Path)
     rebuild.add_argument("output", type=Path)
     rebuild.add_argument("--public", action="store_true")
+    extend = commands.add_parser("extend", help="New version from the current package and annual COTAHIST files")
+    extend.add_argument("manifest", type=Path, help="Current package manifest (database/manifest.json)")
+    extend.add_argument("folder", type=Path, help="New version folder")
+    extend.add_argument("cotahist", type=Path, nargs="+", help="COTAHIST_A<year> .TXT or .ZIP, last year onward")
     args = parser.parse_args()
-    if args.command == "package":
+    if args.command in ("package", "extend"):
         args.folder.parent.mkdir(parents=True, exist_ok=True)
         if args.folder.exists():
             raise FileExistsError(f"Choose a new version folder: {args.folder}")
         with tempfile.TemporaryDirectory(dir=args.folder.parent) as temp:
             folder = Path(temp) / "package"
-            create_package(args.inputs, folder)
+            if args.command == "package":
+                create_package(args.inputs, folder)
+            else:
+                extend_package(args.manifest, args.cotahist, folder)
             folder.replace(args.folder)
     else:
         build(args.manifest, args.output, public=args.public)
