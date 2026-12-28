@@ -491,6 +491,8 @@ def review_asset(store, db, asset, curated, yahoo_folder, baseline, as_of):
     rule.update(b3_events=cash_specs(db, segments),
                 share_events={day: event for day, event in accepted.items() if day not in conversions})
     ledger = store.ledger(db, rule, daily.index[0], daily.index[-1])
+    # Reviewed distributions from the issuer's own records cover marks B3's ledger lacks (ITSA4 in 1995).
+    ledger |= {day: {"cash": float(event["cash"])} for day, event in reviewed.get("events", {}).items()}
     marks = ledger_coverage(db, segments, ledger, pd.Timestamp(liquid), daily.index[-1], daily.index)
     covered = coverage_start(marks)
     anchor = monday_on_or_after(daily.index, max(pd.Timestamp(liquid), covered or pd.Timestamp(liquid)))
@@ -606,6 +608,11 @@ def evaluate(ctx, rule, anchor):
             rule["events"][day] = {"cash": float(event["cash"]), "evidence": "Reviewed: " + event["evidence"]}
     if not rule["events"]:
         rule.pop("events")
+    rights = {day: {"ratio": float(item["ratio"]), "price": float(item["price"]), "evidence": item["evidence"]}
+              for day, item in REVIEWED.get(ctx["asset"]["ticker"], {}).get("rights", {}).items()
+              if pd.Timestamp(anchor) < pd.Timestamp(day) <= daily.index[-1]}
+    if rights:
+        rule["rights"] = rights
     archived, summary = store.archived_rule(db, rule)
     events = store.ledger(db, rule, archived.index[0], archived.index[-1])
     jumps = unexplained_jumps(daily, accepted, anchor)

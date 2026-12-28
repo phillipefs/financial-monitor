@@ -338,6 +338,7 @@ class HistoricalPrices:
         ``share_events``: B3 and Yahoo disagree often enough that each split, reverse split or
         bonus is confirmed against the nominal price before it enters the registry.
         ``events`` replaces an ex-date's cash and ``drop_events`` removes ledger cash.
+        ``rights`` adds reviewed rights issues the ledger lacks, like B3's subscriptions.
         """
         events = {}
         for spec in rule.get("b3_events", []):
@@ -380,8 +381,13 @@ class HistoricalPrices:
                     ratio, price = max(per_share), float(price) * shares_per_unit
             if ex is not None and price and ratio and day_in(ex, rule):
                 group = events.setdefault(str(ex.date()), {"cash": 0.0, "origin": "b3"})
-                group.setdefault("rights", []).append((float(ratio), float(price), f"{label} {isin} "
+                group.setdefault("rights", []).append((float(ratio), float(price), f"B3 rights issue {label} {isin} "
                                                        f"{ratio:.2%} at R$ {price:g}"))
+        for day, item in rule.get("rights", {}).items():
+            if day_in(pd.Timestamp(day), rule):
+                group = events.setdefault(day, {"cash": 0.0, "origin": "reviewed"})
+                group.setdefault("rights", []).append((float(item["ratio"]), float(item["price"]),
+                                                       "Reviewed rights issue: " + item["evidence"]))
         for day, event in rule.get("share_events", {}).items():
             group = events.setdefault(day, {"cash": 0.0, "origin": "reviewed"})
             group["shares"] = float(event["shares"])
@@ -414,13 +420,17 @@ class HistoricalPrices:
                 event.pop("prior_close", None)
         for day, event in list(events.items()):
             # Rights below the cum-right close are worth their discount; others are not taken up.
+            # The ratio applies to the position after a share event of the same ex-date (Itausa's
+            # bonus and subscription of 2007-2009 and 2012): a holder of one old share subscribes
+            # ratio * shares new ones.
             for ratio, price, text in event.pop("rights", []):
                 position = daily.index.searchsorted(pd.Timestamp(day))
-                if 0 < position and price < daily["Close"].iloc[position - 1]:
-                    event["cash"] = event.get("cash", 0.0) - ratio * price
-                    event["shares"] = event.get("shares", 1.0) * (1 + ratio)
+                held = event.get("shares", 1.0)
+                if 0 < position and price < daily["Close"].iloc[position - 1] / held:
+                    event["cash"] = event.get("cash", 0.0) - ratio * price * held
+                    event["shares"] = held * (1 + ratio)
                     event["subscription"] = True
-                    event["evidence"] = "; ".join(filter(None, [event.get("evidence"), "B3 rights issue " + text]))
+                    event["evidence"] = "; ".join(filter(None, [event.get("evidence"), text]))
             if not event.get("evidence"):
                 events.pop(day)
         for day, event in conversions.items():

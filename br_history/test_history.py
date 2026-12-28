@@ -419,6 +419,44 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual(summary["source_counts"], {"s": 320})
             self.assertEqual(history.coverage("NEWX3.SA"), (str(days[0].date()), ""))
 
+    def test_reviewed_rights_after_a_bonus_of_the_same_day(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            days = pd.bdate_range("2012-01-02", periods=300)
+            rows = [[str(day.date()), "BONX4", "BRBONXACNPR1", "010", "02", "R$", "s", *[11.0 if i < 150 else 10.0] * 4,
+                     5, 100, 1000, 1, "PN", "1"] for i, day in enumerate(days)]
+            files = []
+            for year in ("2012", "2013"):
+                partition = root / f"{year}.csv.gz"
+                part = [row for row in rows if row[0].startswith(year)]
+                with gzip.open(partition, "wt", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(FIELDS)
+                    writer.writerows(part)
+                files.append({"file": partition.name, "rows": len(part), "year": year, "sha256": digest(partition)})
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "version": VERSION, "sources": [{"id": "s", "publication": "local_review"}], "files": files,
+                "exdates": write_table(root / "exdates.csv.gz", EXDATE_FIELDS, []),
+                "events": write_table(root / "events.csv.gz", EVENT_FIELDS, []),
+            }), encoding="utf-8")
+            build(manifest, root / "quotes.sqlite")
+            anchor = str((days[0] - pd.Timedelta(days=days[0].weekday())).date())
+            bonus, later = str(days[150].date()), str(days[250].date())
+            registry = {"version": VERSION, "manifest_sha256": digest(manifest), "assets": {"BONX4.SA": {
+                "start": anchor, "end": str(days[-1].date()), "anchor": anchor, "review": "fixture",
+                "lineage": [{"ticker": "BONX4", "isin": "BRBONXACNPR1"}], "b3_events": [],
+                "share_events": {bonus: {"shares": 1.1, "evidence": "10% bonus"}},
+                "rights": {bonus: {"ratio": 0.1, "price": 5.0, "evidence": "10% of the post-bonus position at R$ 5"},
+                           later: {"ratio": 0.1, "price": 12.0, "evidence": "above the close: not taken up"}},
+            }}}
+            daily, summary = HistoricalPrices(root / "quotes.sqlite", registry).cache["BONX4.SA"]
+            # One old share becomes 1.1, then subscribes 0.11 more at R$ 5:
+            # (11 + 1.1 * 0.1 * 5) / (1.1 * 1.1 * 11) per old share.
+            self.assertAlmostEqual(daily.Close.iloc[0], 11 * (1 + 0.55 / 11) / 1.21)
+            self.assertEqual(daily.Close.iloc[-1], 10)
+            self.assertEqual(summary["rights_issues"], 1)
+
 
 class ReviewTest(unittest.TestCase):
     def test_liquidity_anchor_and_simple_ratios(self):
