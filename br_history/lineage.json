@@ -197,6 +197,13 @@
         "until": "2008-04-04",
         "evidence": "Equatorial's units (EQTL11) were replaced by its common shares. Last EQTL11 close R$ 17.40 on 2008-04-04, first EQTL3 open R$ 17.85 on 2008-04-07 (ratio 1.026): one common share per unit. The archive carries EQTL11 from 2007-08-01; Yahoo's EQTL3 history starts on 2008-04-07."
       }
+    ],
+    "KLBN4.SA": [
+      {
+        "ticker": "KLAB4",
+        "until": "2001-12-28",
+        "evidence": "Klabin S.A. (KLBN, CVM 12653) merged IKPC - Industrias Klabin de Papel e Celulose (KLAB, CVM 7420) on 2001-12-28 (DFP 2001 note 1; CVM decision of 2002-07-16). IKPC's 316,936,448 ON and 600,757,948 PN became Klabin S.A. shares of the same class one for one: Klabin S.A. had 317,049,392 ON and 601,750,949 PN at 2001-12-31, the difference being Riocell's remaining minority. 'Ate o dia 28 de dezembro de 2001 foram negociadas na BOVESPA as acoes de IKPC, e a partir de 2 de janeiro de 2002 as acoes de Klabin S.A.' (DFP 2001 management report). Last KLAB4 close R$ 0.98 on 2001-12-28; first KLBN4 open R$ 1.05 on 2002-01-02."
+      }
     ]
   }
 }

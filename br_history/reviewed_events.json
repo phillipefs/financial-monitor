@@ -296,6 +296,56 @@
           "evidence": "Capital return of R$ 93,000,000 paid in kind: '0,0161245 ação ordinária da Perdigão para cada ação de qualquer espécie da WEG', record date 2006-06-23, ex from 2006-06-26, credited 2006-06-29 (Fato Relevante 2006-03-16, CVM IPE 82888; AGE 2006-04-20, IPE 86641; Aviso 2006-06-21, IPE 92441). Valued at PRGA3's close of R$ 19.89 on 2006-06-23: R$ 0.32072 per WEG share. The exchange marks it (EB) on 2006-06-26; B3's ledger and Yahoo do not list it, and the share count did not change."
         }
       }
+    },
+    "KLBN4.SA": {
+      "share_events": {
+        "1995-10-19": {
+          "shares": 1.25,
+          "evidence": "IKPC's 25% bonus (1 new share per 4): its 1995 equity statement (DFP 1997) raises capital from R$ 499,895 to 605,065 thousand by capitalising R$ 105,170 thousand of reserves, and the share counts behind the IAN dividend totals go from about 430.56 million to 538,172,781 PN (x1.24995) and 220.53 to 275,689,115 ON (x1.25010). The exchange marks the bonus (EB) on 1995-10-19, when KLAB4 goes from R$ 1.24 to R$ 0.99 (x0.798) with a dividend of R$ 0.024 the same day. Neither B3's ledger nor Yahoo lists it."
+        }
+      },
+      "events": {
+        "1995-10-19": {
+          "cash": 0.02396905,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997: PN dividend R$ 0.02396905 per share approved at the AGE of 1995-10-18 from the special dividend reserve, paid from 1995-10-20; it is per share before the bonus of the same day. No interest on equity in these years. The exchange marks the ex-date (ED) on 1995-10-19. B3's ledger has no IKPC distribution."
+        },
+        "1996-04-25": {
+          "cash": 0.01800059,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997 and 1998: PN dividend R$ 0.01800059 approved at the AGO of 1996-04-24, paid from 1996-04-26. No interest on equity in these years. The exchange marks the ex-date (ED) on 1996-04-25. B3's ledger has no IKPC distribution."
+        },
+        "1996-10-09": {
+          "cash": 0.013,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997 to 1999: PN dividend R$ 0.013 approved on 1996-10-08, paid from 1996-10-14. No interest on equity in these years. The exchange marks the ex-date (ED) on 1996-10-09. B3's ledger has no IKPC distribution."
+        },
+        "1997-04-24": {
+          "cash": 0.01106,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997 to 1999: PN dividend R$ 0.01106 approved at the AGO of 1997-04-23, paid from 1997-04-25. No interest on equity in these years. The exchange marks the ex-date (ED) on 1997-04-24. B3's ledger has no IKPC distribution."
+        },
+        "1997-10-13": {
+          "cash": 0.00385,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997 to 1999 and DFP 1997 note 9(d): PN interim dividend 'R$ 3,85 por lote de 1.000 acoes preferenciais' approved on 1997-10-10, paid from 1997-10-20. No interest on equity in these years. The exchange marks the ex-date (ED) on 1997-10-13. B3's ledger has no IKPC distribution."
+        },
+        "1998-04-27": {
+          "cash": 0.0033,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1997 to 2000: PN dividend 'R$ 3,30 por lote de mil' approved at the AGO of 1998-04-24, paid from 1998-04-29. No interest on equity in these years. The exchange marks the ex-date (ED) on 1998-04-27. B3's ledger has no IKPC distribution."
+        },
+        "1999-10-11": {
+          "cash": 0.01063,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1999 and DFP 1999 notes: PN interim dividend 'R$ 10,63 por lote de mil' approved on 1999-10-08, paid from 1999-10-20. No interest on equity in these years. The exchange marks the ex-date (ED) on 1999-10-11. B3's ledger has no IKPC distribution."
+        },
+        "2000-04-27": {
+          "cash": 0.02022,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1999 and 2000, ITRs of 2000: PN dividend R$ 0.02022 approved at the AGO of 2000-04-26, paid from 2000-05-10. No interest on equity in these years. The exchange marks the ex-date (ED) on 2000-04-27. B3's ledger has no IKPC distribution."
+        },
+        "2000-10-13": {
+          "cash": 0.03305,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 1999 and 2000, DFP 2000 note 12(e): PN interim dividend 'R$ 33,05 por lote de mil' approved on 2000-10-04, paid from 2000-10-25. No interest on equity in these years. The exchange marks the ex-date (ED) on 2000-10-13. B3's ledger has no IKPC distribution."
+        },
+        "2001-04-19": {
+          "cash": 0.02531,
+          "evidence": "IKPC's IAN (CVM 7420), item 06.01, 2000, ITRs of 2001: PN dividend R$ 0.02531 approved at the AGO/E of 2001-04-18, paid from 2001-05-03. No interest on equity in these years. The exchange marks the ex-date (ED) on 2001-04-19. B3's ledger has no IKPC distribution."
+        }
+      }
     }
   }
 }
