@@ -36,6 +36,9 @@ from finance_stocks import (
 from onchain import coinmetrics_weekly_price_series
 from br_history.archive import cached_public_archive
 from br_history.history import HistoricalPrices, yahoo_daily, yahoo_traded_close
+import profitability
+from profitability.cdi import fetch_cdi
+from profitability.walkforward import chart_window_cagr
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
@@ -1071,7 +1074,7 @@ RESEARCH_V2_SCRIPT = r"""
     th.tabIndex=0;
     th.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();th.click();}});
   });
-  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!document.body.matches('.backtest-open,.data-contract-open')){document.querySelector('a[href="#matrix"]').click();searchInput.blur();}});
+  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!document.body.matches('.backtest-open,.data-contract-open,.profit-open')){document.querySelector('a[href="#matrix"]').click();searchInput.blur();}});
   function setSummary(item, count, singular, plural) {
     if(!item) return;
     item.textContent = `${count} ${count === 1 ? singular : plural}`;
@@ -2163,7 +2166,7 @@ RESEARCH_V3_SCRIPT = r"""
 
   const navLinks = Array.prototype.slice.call(document.querySelectorAll('.v2nav-link'));
   const navTargets = navLinks
-    .filter(function(link){ return !link.hasAttribute('data-contract-tab') && !link.hasAttribute('data-backtest-tab'); })
+    .filter(function(link){ return !link.hasAttribute('data-contract-tab') && !link.hasAttribute('data-backtest-tab') && !link.hasAttribute('data-profit-tab'); })
     .map(function(link){ return document.querySelector(link.getAttribute('href')); })
     .filter(Boolean);
   function targetTop(el){ return el.getBoundingClientRect().top + window.scrollY; }
@@ -2177,6 +2180,12 @@ RESEARCH_V3_SCRIPT = r"""
     if(document.body.classList.contains('backtest-open')){
       navLinks.forEach(function(link){
         link.classList.toggle('active', link.hasAttribute('data-backtest-tab'));
+      });
+      return;
+    }
+    if(document.body.classList.contains('profit-open')){
+      navLinks.forEach(function(link){
+        link.classList.toggle('active', link.hasAttribute('data-profit-tab'));
       });
       return;
     }
@@ -2553,6 +2562,12 @@ svg.ddr-spk{display:block;flex:1;min-width:0;width:100%;height:28px;overflow:vis
 """
 
 
+DD_RESULTS_FORMAT = r"""
+  function erPct(v){ const r=Math.round(v); return (r>0?"+":r<0?"−":"")+Math.abs(r)+"%"; }
+  const erEdge=v=>(v>=0.05?"+":v<=-0.05?"−":"")+Math.abs(v).toFixed(1)+" pp";
+  const chartCagrText=v=>v==null?"—":(v>0?"+":"")+v.toFixed(1)+"%";
+"""
+
 DRAWDOWN_SCRIPT = r"""
 (function(){
   "use strict";
@@ -2827,10 +2842,11 @@ DRAWDOWN_SCRIPT = r"""
     const p=A.p.slice(i0), n=p.length, dd=ddOf(p);
     let mi=0; for(let i=1;i<n;i++) if(dd[i]<dd[mi]) mi=i;
     const sorted=dd.slice().sort((x,y)=>x-y), yrs=(n-1)*7/365.25;
+    const rawCagr=(Math.pow(p[n-1]/p[0],1/yrs)-1)*100;
     const st=Object.assign({},A.st,{cd:jsRound1(dd[n-1]),md:jsRound1(dd[mi]),mdd:monthYear(dateAt(i0+mi)),
       p75:jsRound1(dashQ(sorted,.25)),p90:jsRound1(dashQ(sorted,.10)),p95:jsRound1(dashQ(sorted,.05)),
-      uw:Math.round(dd.filter(v=>v<-0.1).length/n*100),cagr:jsRound1((Math.pow(p[n-1]/p[0],1/yrs)-1)*100)});
-    return Object.assign({},A,{p,st,years:jsRound1(yrs),win:years,i0});
+      uw:Math.round(dd.filter(v=>v<-0.1).length/n*100),cagr:jsRound1(rawCagr)});
+    return Object.assign({},A,{p,st,years:jsRound1(yrs),win:years,i0,rawCagr});
   }
 
   /* ---- state ---- */
@@ -2851,8 +2867,7 @@ DRAWDOWN_SCRIPT = r"""
     open:"Uses the next week's observed opening price when available. Fallback prices and proxies are labeled.",
     line:"Theoretical execution: pays the line's price (running high × line), as a limit order resting on the line would. Not guaranteed, because the signal waits for the weekly close."};
 
-  function erPct(v){ const r=Math.round(v); return (r>0?"+":r<0?"−":"")+Math.abs(r)+"%"; }
-  const pp=v=>(v>=0.05?"+":v<=-0.05?"−":"")+Math.abs(v).toFixed(1)+" pp";
+""" + DD_RESULTS_FORMAT + r"""
   const gapTxt=m=>m==null?"—":m<24?m.toFixed(1)+" mo":(m/12).toFixed(1)+" yr";
   function erSpark(path,id){
     const valid=path.filter(v=>v!=null), W=200,H=38,w=path.length-1,lo=Math.min(0,...valid),hi=Math.max(0,...valid);
@@ -2909,7 +2924,7 @@ DRAWDOWN_SCRIPT = r"""
         '<div class="ddr-kvs">'+kv("Avg total return",erPct(c.end),c.end<0?"neg":"up")+kv("Avg peak gain",erPct(c.up),"up")+'</div>'+
         '<div class="ddr-meter'+(c.win<50?' lo':'')+'"><span>Win rate</span><div class="ddr-bar"><i style="width:'+c.win.toFixed(1)+'%"></i></div><b>'+Math.round(c.win)+'%</b></div>'+
         '<div class="pm-sub"><span>'+(isB?c.n+' weeks':c.n+' of '+tot+' fills completed')+'</span>'+excluded+
-        (ex==null?'':'<span class="'+(ex>=0?'pos':'neg')+'" title="Avg per-year return minus buying in any week of the same period">'+pp(ex)+'/yr vs any week</span>')+'</div></div>';
+        (ex==null?'':'<span class="'+(ex>=0?'pos':'neg')+'" title="Avg per-year return minus buying in any week of the same period">'+erEdge(ex)+'/yr vs any week</span>')+'</div></div>';
     };
     ER_Z.forEach(z=>{ const q=R.zones[z], zc='ddr-z'+z.slice(1);
       g+='<div class="ddr-zone '+zc+'"><div><h5><b>'+z+'</b><small>'+q.total+' signal'+(q.total===1?'':'s')+'</small></h5>'+
@@ -3017,9 +3032,9 @@ DRAWDOWN_SCRIPT = r"""
         chip("Worst drawdown",fmtPct(md),"neg",mdd)+
         chip("P95 · "+pctTag,ready?fmtPct(lines.p95):"—","",!ready?"Insufficient calibration history":pit?weekOf(lines.applies):"")+
         chip("Time underwater",Math.round(uw)+"%","")+
-        chip("CAGR · 5Y",s.c5!=null?fmtPct(s.c5):"—",s.c5==null?"":s.c5>=0?"pos":"neg")+
-        chip("CAGR · 10Y",s.c10!=null?fmtPct(s.c10):"—",s.c10==null?"":s.c10>=0?"pos":"neg")+
-        chip("CAGR · "+tag,fmtPct(s.cagr),s.cagr>=0?"pos":"neg")+
+        chip("CAGR · 5Y",chartCagrText(s.c5),s.c5==null?"":s.c5>=0?"pos":"neg")+
+        chip("CAGR · 10Y",chartCagrText(s.c10),s.c10==null?"":s.c10>=0?"pos":"neg")+
+        chip("CAGR · "+tag,chartCagrText(s.cagr),s.cagr>=0?"pos":"neg")+
       '</div></div>'+
       '<section class="map-plot"><div class="map-label"><h4>Drawdown from the peak</h4>'+ctlBar("chart")+'</div>'+
       '<div id="ddMain"></div>'+ddLegend(athNow,cp[n-1],lines,pctTag)+
@@ -3230,6 +3245,17 @@ DRAWDOWN_SCRIPT = r"""
   }
 
   /* ---- delegated icon click (capture: beat the row-expand handler) ---- */
+  document.addEventListener("fm:entry-results",e=>{
+    const key=e.detail;
+    if(!DATA[key]) return;
+    setView("results"); S.win=0; S.meth=S.mr="WF"; S.ex="open";
+    open(key);
+  });
+  document.addEventListener("fm:cagr-window",e=>{
+    const {key,years}=e.detail;
+    if(!DATA[key]||!WINDOWS.some(w=>w[0]===years)) return;
+    setView("chart"); S.win=years; open(key);
+  });
   document.addEventListener("click",function(e){
     const b=e.target.closest && e.target.closest(".dd-ico");
     if(!b) return;
@@ -4060,6 +4086,1284 @@ BACKTEST_RESULTS_SCRIPT = r"""
   if(search)search.addEventListener('input',function(){
     if(document.body.classList.contains('backtest-open'))applyFilters();
   });
+})();
+"""
+
+
+PROFITABILITY_CSS = r"""
+/* ===== PROFITABILITY SCORE (Any week + Walk-Forward P90/P95 rankings; rendered from PROF_DATA) ===== */
+.research-v2.profile-field-v3 .profit-board{max-width:1420px;margin:20px auto 0;padding:0 clamp(16px,3vw,34px)}
+body.research-v2.profile-field-v3:not(.profit-open) .profit-board{display:none}
+body.research-v2.profile-field-v3.profit-open .executive-board,
+body.research-v2.profile-field-v3.profit-open .desk-highlights,
+body.research-v2.profile-field-v3.profit-open .main,
+body.research-v2.profile-field-v3.profit-open .footer{display:none!important}
+body.research-v2.profile-field-v3.profit-open .profit-board{
+  display:block;min-height:calc(100vh - var(--chrome-h,118px));padding-top:28px;padding-bottom:42px;
+}
+/* header: title, view description, the not-a-forecast notice, compact indicators and the methodology button */
+.research-v2.profile-field-v3 .pfs-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 20px;padding:16px 22px 14px;border-bottom:1px solid var(--rm-line-soft)}
+.research-v2.profile-field-v3 .pfs-hero h2{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0;color:var(--rm-text);font-size:1.6rem;font-weight:800;letter-spacing:-.01em;line-height:1.1}
+.research-v2.profile-field-v3 .pfs-ver{padding:2px 7px;border:1px solid var(--rm-line);border-radius:6px;color:var(--rm-dim);font-family:var(--mono);font-size:.66rem;font-weight:700;letter-spacing:.03em;cursor:help}
+.research-v2.profile-field-v3 .pfs-lede{max-width:660px;margin:6px 0 0;color:var(--rm-muted);font-size:.84rem;line-height:1.45}
+.research-v2.profile-field-v3 .pfs-nf{display:inline-flex;align-items:center;gap:6px;margin:9px 0 0;padding:3px 10px;border:1px solid rgba(240,160,75,.38);border-radius:999px;background:rgba(240,160,75,.07);color:#f4b673;font-size:.7rem;font-weight:700;line-height:1.4;cursor:help}
+.research-v2.profile-field-v3 .pfs-kpis{display:flex;gap:1px;overflow:hidden;border:1px solid var(--rm-line-soft);border-radius:10px;background:var(--rm-line-soft)}
+.research-v2.profile-field-v3 .pfs-kpi{min-width:128px;max-width:200px;padding:9px 14px;background:#0d151d;cursor:help}
+.research-v2.profile-field-v3 .pfs-kpi strong{display:block;color:var(--rm-text);font-family:var(--mono);font-size:1.3rem;font-weight:800;line-height:1}
+.research-v2.profile-field-v3 .pfs-kpi.is-info strong{color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-kpi.is-ok strong{color:var(--rm-green)}
+.research-v2.profile-field-v3 .pfs-kpi span{display:block;margin-top:6px;color:var(--rm-muted);font-size:.64rem;font-weight:800;letter-spacing:.04em;line-height:1.3;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-kpi em{display:block;margin-top:3px;color:var(--rm-dim);font-size:.66rem;font-style:normal;font-weight:700;line-height:1.3}
+.research-v2.profile-field-v3 .pfs-info{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rm-line);border-radius:9px;background:rgba(67,215,232,.06);color:var(--rm-cyan);cursor:pointer;font-size:.74rem;font-weight:800;padding:8px 12px;white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-info:hover{border-color:rgba(67,215,232,.5);background:rgba(67,215,232,.13)}
+.research-v2.profile-field-v3 .pfs-info b{display:inline-grid;place-items:center;width:16px;height:16px;border:1.5px solid currentColor;border-radius:50%;font-family:Georgia,serif;font-size:.66rem;font-style:italic;line-height:1}
+.research-v2.profile-field-v3 .pfs-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:8px 22px;border-bottom:1px solid var(--rm-line-soft);background:rgba(7,9,11,.2);color:var(--rm-muted);font-size:.72rem}
+.research-v2.profile-field-v3 .pfs-meta>span{cursor:help}
+.research-v2.profile-field-v3 .pfs-meta i{margin-right:7px;color:var(--rm-dim);font-family:var(--mono);font-size:.62rem;font-style:normal;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-meta b{color:var(--rm-text);font-family:var(--mono);font-size:.72rem}
+/* controls: one row of labelled segments of the same height */
+.research-v2.profile-field-v3 .pfs-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 22px}
+.research-v2.profile-field-v3 .pfs-seg{display:inline-flex;align-items:center;gap:2px;height:36px;padding:3px;border:1px solid var(--rm-line);border-radius:10px;background:#0b131a;box-sizing:border-box}
+.research-v2.profile-field-v3 .pfs-seg>span{padding:0 6px 0 5px;color:var(--rm-dim);font-family:var(--mono);font-size:.64rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-seg button{height:100%;border:0;border-radius:7px;background:transparent;color:var(--rm-muted);cursor:pointer;font-size:.74rem;font-weight:800;padding:0 9px}
+.research-v2.profile-field-v3 .pfs-seg button:hover{color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-seg button.on{background:rgba(67,215,232,.15);color:var(--rm-cyan);box-shadow:inset 0 0 0 1px rgba(67,215,232,.3)}
+.research-v2.profile-field-v3 .pfs-sector{height:100%;max-width:190px;border:0;border-radius:7px;background:transparent;color:var(--rm-text);font-size:.74rem;font-weight:700;padding:0 6px;cursor:pointer}
+.research-v2.profile-field-v3 .pfs-sector option{background:#0c151c;color:#edf4f6}
+/* filters: aligned rows (label, chips, action) */
+.research-v2.profile-field-v3 .pfs-filters{display:grid;gap:8px;padding:10px 22px 0;border-top:1px solid var(--rm-line-soft)}
+.research-v2.profile-field-v3 .pfs-chips{display:grid;grid-template-columns:168px minmax(0,1fr) auto;grid-template-areas:"l c m";align-items:start;gap:6px 10px}
+.research-v2.profile-field-v3 .pfs-chips>b{grid-area:l;padding-top:8px;color:var(--rm-dim);font-family:var(--mono);font-size:.64rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-chips>b small{display:block;margin-top:2px;color:var(--rm-cyan);font-size:.62rem;letter-spacing:.04em;text-transform:none}
+.research-v2.profile-field-v3 .pfs-cl{grid-area:c;display:flex;flex-wrap:wrap;gap:6px}
+.research-v2.profile-field-v3 .pfs-fbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rm-line);border-radius:999px;background:transparent;color:var(--rm-muted);cursor:pointer;font-size:.7rem;font-weight:800;padding:6px 12px;line-height:1.2}
+.research-v2.profile-field-v3 .pfs-fbtn .fc{color:var(--rm-dim);font-family:var(--mono)}
+.research-v2.profile-field-v3 .pfs-fbtn:hover{border-color:rgba(67,215,232,.45);color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-fbtn.on{border-color:rgba(67,215,232,.75);background:rgba(67,215,232,.16);color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-fbtn.on .fc{color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-fbtn[disabled]{opacity:.45;cursor:default}
+/* badge chips take their badge's color; the state shows in the background, the border and a glyph (not color alone) */
+.research-v2.profile-field-v3 .pfs-bchip{--c:156,171,185;border-color:rgba(var(--c),.34);background:rgba(var(--c),.045);color:rgb(var(--c))}
+.research-v2.profile-field-v3 .pfs-bchip .fc{color:rgba(var(--c),.78)}
+.research-v2.profile-field-v3 .pfs-bchip:hover{border-color:rgba(var(--c),.62);color:rgb(var(--c))}
+.research-v2.profile-field-v3 .pfs-gl{display:inline-grid;place-items:center;width:12px;font-size:.72rem;font-style:normal;line-height:1}
+.research-v2.profile-field-v3 .pfs-gl:empty::before{content:"";width:7px;height:7px;border-radius:50%;background:rgb(var(--c))}
+.research-v2.profile-field-v3 .pfs-bchip.req{border-color:rgba(var(--c),.8);background:rgba(var(--c),.18);color:#f4f8fb}
+.research-v2.profile-field-v3 .pfs-bchip.req .pfs-gl{color:rgb(var(--c))}
+.research-v2.profile-field-v3 .pfs-bchip.req .fc{color:rgba(244,248,251,.78)}
+.research-v2.profile-field-v3 .pfs-bchip.exc{border-style:dashed;border-color:rgba(var(--c),.62);background:#0b1117;color:rgba(var(--c),.82);text-decoration:line-through}
+.research-v2.profile-field-v3 .pfs-bchip.c-elite{--c:255,213,107}
+.research-v2.profile-field-v3 .pfs-bchip.c-highly_profitable,.research-v2.profile-field-v3 .pfs-bchip.c-low_risk{--c:53,208,143}
+.research-v2.profile-field-v3 .pfs-bchip.c-highly_consistent{--c:111,168,255}
+.research-v2.profile-field-v3 .pfs-bchip.c-low_profitability,.research-v2.profile-field-v3 .pfs-bchip.c-high_risk{--c:240,111,104}
+.research-v2.profile-field-v3 .pfs-bchip.c-xloss,.research-v2.profile-field-v3 .pfs-bchip.c-prolonged_p95{--c:255,100,114}
+.research-v2.profile-field-v3 .pfs-bchip.c-fast_recovery,.research-v2.profile-field-v3 .pfs-bchip.c-fast_exit{--c:180,154,250}
+.research-v2.profile-field-v3 .pfs-bchip.c-efficient_timing{--c:241,188,75}
+.research-v2.profile-field-v3 .pfs-bchip.c-dq{--c:240,160,75}
+.research-v2.profile-field-v3 .pfs-morebtn{grid-area:m;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rm-line);border-radius:9px;background:#0b131a;color:var(--rm-muted);cursor:pointer;font-size:.72rem;font-weight:800;padding:6px 11px;white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-morebtn:hover,.research-v2.profile-field-v3 .pfs-morebtn[aria-expanded="true"]{border-color:rgba(67,215,232,.5);color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-morebtn b{color:var(--rm-cyan);font-family:var(--mono)}
+.research-v2.profile-field-v3 .pfs-morebtn b:empty{display:none}
+.research-v2.profile-field-v3 .pfs-morebtn::after{content:"\25be";color:var(--rm-dim)}
+.research-v2.profile-field-v3 .pfs-morebtn[aria-expanded="true"]::after{content:"\25b4"}
+.research-v2.profile-field-v3 .pfs-more{border:1px solid var(--rm-line-soft);border-radius:var(--radius-sm);background:rgba(7,9,11,.22)}
+.research-v2.profile-field-v3 .pfs-more[hidden]{display:none}
+.research-v2.profile-field-v3 .pfs-mins{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px;padding:12px}
+.research-v2.profile-field-v3 .pfs-mins label{display:grid;gap:4px;color:var(--rm-dim);font-size:.68rem;font-weight:800}
+.research-v2.profile-field-v3 .pfs-mins input,.research-v2.profile-field-v3 .pfs-mins select{width:100%;border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);font-family:var(--mono);font-size:.76rem;padding:6px 8px}
+.research-v2.profile-field-v3 .pfs-readout{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 22px 0;color:var(--rm-muted);font-size:.74rem}
+.research-v2.profile-field-v3 .pfs-readout b{color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-clear{border:1px solid var(--rm-line);border-radius:999px;background:transparent;color:var(--rm-muted);cursor:pointer;font-size:.68rem;font-weight:800;padding:4px 10px}
+.research-v2.profile-field-v3 .pfs-clear:hover{color:var(--rm-text);border-color:rgba(67,215,232,.45)}
+.research-v2.profile-field-v3 .pfs-table.is-hist{min-width:640px}
+.research-v2.profile-field-v3 .pfs-table.is-entry{min-width:740px}
+.research-v2.profile-field-v3 .pfs-table.is-entry.is-cmp{min-width:700px}
+.research-v2.profile-field-v3 .pfs-clear:disabled{opacity:.48;cursor:default}
+.research-v2.profile-field-v3 .pfs-table.is-entry .pfs-unmeasured{font-size:.75rem;font-weight:600;line-height:1.35;color:var(--rm-muted);white-space:normal}
+.research-v2.profile-field-v3 .pfs-readout{padding-bottom:10px}
+.research-v2.profile-field-v3 .pfs-market th{padding:10px;text-align:left;color:var(--rm-text);background:var(--rm-surface-2)}
+.research-v2.profile-field-v3 .pfs-market small{margin-left:8px;color:var(--rm-muted);font-weight:500}
+.pfs-sector-wrap,.pfs-profile-list{display:flex;gap:7px;flex-wrap:wrap}
+.pfs-extra{padding:2px 4px;border:0;background:transparent;color:var(--rm-muted);font:inherit;cursor:pointer}
+/* Both Markets: the asset's market and local currency */
+.research-v2.profile-field-v3 .pfs-asset .pfs-mkt{display:inline-block;max-width:none;margin-left:6px;padding:0 5px;border:1px solid var(--rm-line);border-radius:5px;color:var(--rm-muted);font-family:var(--mono);font-size:.62rem;font-weight:800;letter-spacing:.03em;line-height:1.5;vertical-align:middle;cursor:help}
+/* Entry Performance: one value per column, as in Historical Profitability */
+.research-v2.profile-field-v3 .pfs-of{color:var(--rm-dim);font-size:.74rem;font-weight:600}
+.research-v2.profile-field-v3 .pfs-meter{display:inline-flex;align-items:center;gap:2px;margin-left:7px;vertical-align:-1px;cursor:help}
+.research-v2.profile-field-v3 .pfs-meter i{display:block;width:5px;height:11px;border:1px solid currentColor;border-radius:2px;opacity:.85}
+.research-v2.profile-field-v3 .pfs-meter.l1{color:#e0905a}
+.research-v2.profile-field-v3 .pfs-meter.l2{color:var(--rm-yellow)}
+.research-v2.profile-field-v3 .pfs-meter.l3{color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-meter.l1 i:nth-child(-n+1),.research-v2.profile-field-v3 .pfs-meter.l2 i:nth-child(-n+2),.research-v2.profile-field-v3 .pfs-meter.l3 i{background:currentColor}
+.research-v2.profile-field-v3 .pfs-mk{display:inline-block;margin-left:6px;padding:0 5px;border:1px dashed;border-radius:5px;font-family:var(--mono);font-size:.62rem;font-weight:800;line-height:1.5;vertical-align:1px;white-space:nowrap;cursor:help}
+.research-v2.profile-field-v3 .pfs-mk.xl{color:var(--rm-red);border-color:rgba(240,111,104,.55)}
+.research-v2.profile-field-v3 .pfs-mk.path{color:var(--rm-yellow);border-color:rgba(241,188,75,.45)}
+.research-v2.profile-field-v3 .pfs-table.is-entry .btb-sub .pfs-meter{margin-left:4px;vertical-align:-2px}
+.research-v2.profile-field-v3 .pfs-table.is-entry .btb-sub .pfs-tag{display:inline-block;margin:0 0 0 5px}
+.research-v2.profile-field-v3 .pfs-table .pfs-badge{padding:0 7px;line-height:1.3}
+/* 1.2.0: provisional badges (Prov.), Eligible only, and why a zone has no badge */
+.pfs-badge .pfs-prov{margin-left:3px;padding-left:5px;border-left:1px solid currentColor;font-family:var(--mono);font-size:.62rem;font-weight:800;letter-spacing:.02em;opacity:.9}
+.research-v2.profile-field-v3 .pfs-legend .pfs-prov-key{display:inline-block;margin:0 4px 0 0;padding:0 6px;border:1px solid var(--rm-line);border-left-width:1px;border-radius:999px;color:var(--rm-muted);font-family:var(--mono);font-size:.62rem;font-weight:800}
+.research-v2.profile-field-v3 .pfs-table .pfs-badge.is-dim{opacity:.38}
+.research-v2.profile-field-v3 .pfs-cls{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.66rem;font-weight:700;line-height:1.35;white-space:nowrap;cursor:help}
+.research-v2.profile-field-v3 .pfs-cls.nm{border:1px dashed rgba(156,171,185,.45);color:var(--rm-muted)}
+.research-v2.profile-field-v3 .pfs-cls.dq{border:1px solid rgba(240,160,75,.55);background:rgba(240,160,75,.08);color:#f0a04b}
+.research-v2.profile-field-v3 .pfs-cls.ins{border:1px dotted rgba(156,171,185,.4);color:var(--rm-dim)}
+.research-v2.profile-field-v3 .pfs-cls.out{border:1px solid rgba(240,111,104,.35);color:var(--rm-red)}
+.research-v2.profile-field-v3 .pfs-bchip .fp{color:rgba(var(--c),.62);font-family:var(--mono);font-size:.64rem;font-weight:700}
+.research-v2.profile-field-v3 .pfs-bchip.req .fp{color:rgba(244,248,251,.62)}
+.research-v2.profile-field-v3 .pfs-eonly{border-style:dashed}
+.research-v2.profile-field-v3 .pfs-eonly.on{border-style:solid;border-color:rgba(67,215,232,.75);background:rgba(67,215,232,.16);color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-eonly .pfs-gl:empty::before{background:transparent;border:1px solid currentColor;width:8px;height:8px;border-radius:2px}
+.pfs-tierlbl{display:inline-block;margin-right:6px;padding:0 6px;border:1px solid var(--fd-line,#263241);border-radius:5px;color:var(--fd-muted,#9cabb9);font:700 .66rem var(--mono)}
+.pfs-tierlbl.prov{border-style:dashed}
+.pfs-state.dq{color:#f0a04b;border-color:#f0a04b66}
+.research-v2.profile-field-v3 .pfs-table.is-entry .btb-num.warn{font-family:inherit;font-size:.72rem}
+.research-v2.profile-field-v3 .pfs-table.is-entry td.pfs-nw{white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-table.is-entry td.pfs-asset{min-width:150px}
+.research-v2.profile-field-v3 .pfs-table.is-entry.is-cmp .btb-sub,.research-v2.profile-field-v3 .pfs-table.is-entry.is-cmp .pfs-why .pfs-reason{white-space:normal}
+.research-v2.profile-field-v3 .pfs-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:7px 22px 0;color:var(--rm-dim);font-size:.68rem;font-weight:700}
+.research-v2.profile-field-v3 .pfs-legend:empty{display:none}
+.research-v2.profile-field-v3 .pfs-legend b{margin-right:6px;color:var(--rm-muted);font-family:var(--mono);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-legend .pfs-meter{margin:0 6px 0 0}
+.research-v2.profile-field-v3 .pfs-legend .pfs-mk{margin:0 4px 0 0}
+.research-v2.profile-field-v3 .pfs-legend .pfs-tag{margin-right:4px}
+.research-v2.profile-field-v3 .pfs-table tr.pfs-band td{padding:5px 12px;background:rgba(255,255,255,.025);color:var(--rm-muted);font-family:var(--mono);font-size:.62rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.research-v2.profile-field-v3 .pfs-table tr.pfs-band td em{margin-left:8px;color:var(--rm-dim);font-style:normal}
+.research-v2.profile-field-v3 .pfs-table tr.pfs-band[data-band="2"] td{color:#f4bd85}
+.research-v2.profile-field-v3 .pfs-table thead th.pfs-zh{text-align:center;color:var(--rm-text);letter-spacing:.04em}
+.research-v2.profile-field-v3 .pfs-table th,.research-v2.profile-field-v3 .pfs-table td{padding-left:9px;padding-right:9px;vertical-align:middle}
+.research-v2.profile-field-v3 .pfs-table th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-table th[data-sort]:hover{color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-table th.is-desc::after{content:" \2193";color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-table th.is-asc::after{content:" \2191";color:var(--rm-cyan)}
+.research-v2.profile-field-v3 .pfs-table th.grp{border-left:1px solid var(--rm-line-soft)}
+.research-v2.profile-field-v3 .pfs-table td.grp{border-left:1px solid var(--rm-line-soft)}
+.research-v2.profile-field-v3 .pfs-row{cursor:pointer}
+.research-v2.profile-field-v3 .pfs-row:hover td{background:rgba(67,215,232,.035)}
+.research-v2.profile-field-v3 .pfs-row.is-out td{opacity:.72}
+.research-v2.profile-field-v3 .pfs-rank{font-family:var(--mono);font-size:.82rem;font-weight:800;color:var(--rm-dim);white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-asset{min-width:170px}
+.research-v2.profile-field-v3 .pfs-asset b{display:block;color:var(--rm-text);font-family:var(--mono);font-size:.84rem}
+.research-v2.profile-field-v3 .pfs-asset span{display:block;max-width:200px;overflow:hidden;color:var(--rm-muted);font-size:.72rem;text-overflow:ellipsis;white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-score{display:grid;gap:4px;min-width:84px}
+.research-v2.profile-field-v3 .pfs-score strong{font-family:var(--mono);font-size:1rem;font-weight:800;color:var(--rm-text)}
+.research-v2.profile-field-v3 .pfs-score.hi strong{color:var(--rm-green)}
+.research-v2.profile-field-v3 .pfs-score.lo strong{color:var(--rm-red)}
+.research-v2.profile-field-v3 .pfs-score i{display:block;height:4px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+.research-v2.profile-field-v3 .pfs-score i::before{content:"";display:block;height:100%;width:var(--w,0%);background:var(--c,var(--rm-cyan));border-radius:3px}
+.research-v2.profile-field-v3 .pfs-score.na strong{color:var(--rm-dim);font-weight:600}
+.research-v2.profile-field-v3 .pfs-tag{display:inline-block;width:max-content;padding:1px 6px;border-radius:5px;border:1px solid var(--rm-line);color:var(--rm-dim);font-family:var(--mono);font-size:.62rem;font-weight:800;white-space:nowrap}
+.research-v2.profile-field-v3 .pfs-tag.prov{color:var(--rm-yellow);border-color:rgba(241,188,75,.4)}
+.research-v2.profile-field-v3 .pfs-tag.part{color:var(--rm-blue);border-color:rgba(111,168,255,.4)}
+.research-v2.profile-field-v3 .pfs-tag.info{color:var(--rm-cyan);border-color:rgba(67,215,232,.35)}
+.research-v2.profile-field-v3 .pfs-tag.out{color:var(--rm-red);border-color:rgba(240,111,104,.4)}
+/* Classification: one badge under the other, no minimum width */
+.research-v2.profile-field-v3 .pfs-badges{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.pfs-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid;font-size:.66rem;font-weight:800;white-space:nowrap;line-height:1.3}
+.pfs-badge small{font-family:var(--mono);font-size:.62rem;opacity:.85}
+.pfs-badge.elite{color:#ffd56b;border-color:rgba(255,213,107,.5);background:linear-gradient(90deg,rgba(255,213,107,.16),rgba(67,215,232,.10))}
+.pfs-badge.highly_profitable{color:#35d08f;border-color:rgba(53,208,143,.45);background:rgba(53,208,143,.10)}
+.pfs-badge.highly_consistent{color:#6fa8ff;border-color:rgba(111,168,255,.45);background:rgba(111,168,255,.10)}
+.pfs-badge.low_risk{color:#35d08f;border-color:rgba(53,208,143,.45);background:rgba(53,208,143,.10)}
+.pfs-badge.fast_recovery,.pfs-badge.fast_exit{color:#b49afa;border-color:rgba(180,154,250,.45);background:rgba(180,154,250,.10)}
+.pfs-badge.efficient_timing{color:#f1bc4b;border-color:rgba(241,188,75,.45);background:rgba(241,188,75,.10)}
+.pfs-badge.high_risk,.pfs-badge.prolonged_p95{color:#f06f68;border-color:rgba(240,111,104,.5);background:rgba(240,111,104,.10)}
+.pfs-badge.low_profitability{color:#f06f68;border-color:rgba(240,111,104,.5);background:rgba(240,111,104,.10)}
+.pfs-badge.alert{color:#f06f68;border-color:rgba(240,111,104,.5);border-style:dashed;background:transparent}
+.research-v2.profile-field-v3 .pfs-open{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--rm-line);border-radius:8px;background:rgba(67,215,232,.06);color:var(--rm-cyan);cursor:pointer}
+.research-v2.profile-field-v3 .pfs-open svg{width:16px;height:16px}
+.research-v2.profile-field-v3 .pfs-open:hover{border-color:rgba(67,215,232,.5);background:rgba(67,215,232,.14)}
+.research-v2.profile-field-v3 .pfs-empty{padding:30px;text-align:center;color:var(--rm-muted)}
+/* methodology dialog (header button) */
+.pfs-modal.pfs-mmodal{width:min(640px,94vw)}
+.pfs-mmodal .fd-title .nm{font-size:1.05rem}
+.research-v2.profile-field-v3 .pfs-method-body{display:grid;gap:14px;padding:16px 20px 18px;color:var(--rm-muted);font-size:.85rem;line-height:1.5}
+.pfs-rules{margin:0}.pfs-rules dt{margin-top:8px;color:var(--fd-text);font-weight:700}.pfs-rules dd{margin:0}
+.pfs-modal summary{color:var(--fd-cyan);cursor:pointer;font-size:.82rem;font-weight:700}
+.pfs-summary,.pfs-technical{grid-column:1/-1;min-width:0;padding:12px}
+.pfs-summary h3{margin:0;font-size:1.15rem}.pfs-summary p,.pfs-summary small{color:var(--fd-muted)}
+.pfs-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:14px 0;padding:12px 0;border-block:1px solid var(--fd-line)}
+.pfs-summary dt{color:var(--fd-muted);font-size:.8rem}.pfs-summary dd{margin:4px 0;color:var(--fd-text);font:700 1.35rem var(--mono);font-variant-numeric:tabular-nums}
+.pfs-summary .pfs-profile-list{margin-top:8px}.pfs-technical .fd-box{margin-top:12px}
+.research-v2.profile-field-v3 .pfs-method-body h4{margin:6px 0 4px;color:var(--rm-text);font-size:.76rem}
+.research-v2.profile-field-v3 .pfs-method-body code{color:var(--rm-text);font-family:var(--mono);font-size:.74rem}
+.research-v2.profile-field-v3 .pfs-method-body ul{margin:0;padding-left:18px}
+.research-v2.profile-field-v3 .pfs-why{color:var(--rm-dim)}
+.research-v2.profile-field-v3 .pfs-reason{display:inline-block;padding:3px 9px;border:1px dashed var(--rm-line);border-radius:7px;color:var(--rm-muted);font-size:.7rem;font-weight:700;white-space:nowrap;cursor:help}
+.research-v2.profile-field-v3 .pfs-reason.info{color:var(--rm-cyan);border-color:rgba(67,215,232,.35)}
+.research-v2.profile-field-v3 .pfs-reason.data{color:#f0a04b;border-color:rgba(240,160,75,.55)}
+.research-v2.profile-field-v3 .pfs-reason.crit{color:var(--rm-red);border-color:rgba(240,111,104,.5)}
+.research-v2.profile-field-v3 .pfs-reason.out{color:var(--rm-red);border-color:rgba(240,111,104,.35);border-style:solid}
+.research-v2.profile-field-v3 .pfs-tag.elig{color:var(--rm-cyan);border-color:rgba(67,215,232,.35)}
+.research-v2.profile-field-v3 .pfs-tag.small{color:#e0905a;border-color:rgba(224,144,90,.4)}
+/* data-quality flags are amber; critical data stays red */
+.research-v2.profile-field-v3 .pfs-tag.data{color:#f0a04b;border-color:rgba(240,160,75,.55);background:rgba(240,160,75,.08)}
+.research-v2.profile-field-v3 .pfs-tag.crit{color:var(--rm-red);border-color:rgba(240,111,104,.55);background:rgba(240,111,104,.08)}
+.research-v2.profile-field-v3 .pfs-tag.warn{color:var(--rm-yellow);border-color:rgba(241,188,75,.4)}
+.research-v2.profile-field-v3 td>.pfs-tag{display:block;margin-top:3px}
+.research-v2.profile-field-v3 .pfs-asset .pfs-tag{display:inline-block;max-width:none;margin:3px 4px 0 0;font-size:.62rem}
+.research-v2.profile-field-v3 .btb-num.flag{opacity:.62;text-decoration:underline dotted rgba(240,160,75,.85);text-underline-offset:3px}
+.research-v2.profile-field-v3 .pfs-risk{margin-left:5px;color:var(--rm-red);cursor:help;font-size:.8rem}
+.research-v2.profile-field-v3 .pfs-note{color:var(--rm-dim);font-size:.7rem;border:1px dashed var(--rm-line);border-radius:999px;padding:3px 9px;cursor:help}
+.research-v2.profile-field-v3 .pfs-error{margin:22px;padding:14px;border:1px solid rgba(240,111,104,.4);border-radius:var(--radius-sm);color:#ffd0d5;background:rgba(240,111,104,.07)}
+/* details dialog: the Fundamentals dialog's look (fd-* classes are shared) */
+.pfs-modal{
+  --fd-line:rgba(155,187,216,.13);--fd-text:#e8edf5;--fd-muted:#a8b7ca;--fd-dim:#8597b0;--fd-gold:#e9b949;
+  --fd-red:#ff6472;--fd-green:#2ee6a6;--fd-cyan:#26d0e8;--fd-blue:#7aa2ff;--fd-yellow:#ffca46;
+  margin:auto;inset:0;position:fixed;width:min(820px,96vw);max-width:none;max-height:94vh;max-height:94dvh;padding:0;
+  border:0;border-radius:17px;background:#070d14;color:var(--fd-text);overflow:auto;overscroll-behavior:contain;
+  font-family:Inter,"Segoe UI",sans-serif;scrollbar-width:thin;scrollbar-color:#32414d transparent
+}
+body:has(.pfs-modal[open]){overflow:hidden}
+.pfs-modal::backdrop{background:rgba(4,7,11,.66);backdrop-filter:blur(4px)}
+.pfs-modal .fd-kicker{color:var(--fd-cyan)}
+.pfs-modal .fd-title .tk{color:var(--fd-cyan);background:#26d0e818}
+.pfs-acts{display:flex;flex-wrap:wrap;gap:6px}
+.pfs-act{border:1px solid var(--fd-line);border-radius:8px;background:#26d0e80d;color:var(--fd-cyan);cursor:pointer;font-size:.74rem;font-weight:800;padding:6px 10px}
+.pfs-act:hover{border-color:#26d0e866}
+.pfs-big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pfs-big strong{font:800 2rem/1 var(--mono);color:#fff}
+.pfs-big span{color:var(--fd-muted);font-size:.8rem}
+.pfs-modal .fd-table{min-width:680px}
+.pfs-modal .fd-table td.v{text-align:right}
+.pfs-modal .fd-table th.r{text-align:right}
+.pfs-modal .fd-table tr.tot td{border-top:1px solid var(--fd-line);color:#fff;font-weight:800}
+.pfs-modal .pos{color:var(--fd-green)}
+.pfs-modal .neg{color:var(--fd-red)}
+.pfs-state{display:inline-block;min-width:92px;padding:2px 7px;border-radius:6px;border:1px solid;font:800 .66rem var(--mono);text-align:center;text-transform:uppercase}
+.pfs-state.pass{color:var(--fd-green);border-color:#2ee6a655;background:#2ee6a610}
+.pfs-state.fail{color:var(--fd-muted);border-color:#8597b055}
+.pfs-state.na{color:var(--fd-dim);border-color:#8597b033;border-style:dashed}
+.pfs-checks{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:.76rem;color:#c9d4e2}
+.pfs-checks li b{font-family:var(--mono)}
+.pfs-checks li.ok::before{content:"\2713  ";color:var(--fd-green)}
+.pfs-checks li.no::before{content:"\2717  ";color:var(--fd-red)}
+.pfs-bgroups{display:grid;gap:6px;margin-bottom:4px}
+.pfs-bgroup{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.pfs-bgroup>span{min-width:130px;color:var(--fd-dim);font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.pfs-bgroup em{color:var(--fd-dim);font-size:.72rem}
+.pfs-modal .fd-table tr.pfs-subhead td{color:var(--fd-cyan);font:800 .68rem var(--mono);text-transform:uppercase;letter-spacing:.05em;padding-top:12px}
+.pfs-signals{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.pfs-signals span{padding:2px 6px;border:1px solid var(--fd-line);border-radius:5px;font:700 .66rem var(--mono);color:var(--fd-muted)}
+@media(max-width:1100px){
+  .research-v2.profile-field-v3 .pfs-table th[data-sort]{white-space:normal}
+  .research-v2.profile-field-v3 .pfs-table .pfs-badge{white-space:normal;flex-wrap:wrap}
+  .research-v2.profile-field-v3 .pfs-table.is-entry .pfs-reason{white-space:normal}
+  .research-v2.profile-field-v3 .pfs-hero{grid-template-columns:minmax(0,1fr) auto}
+  .research-v2.profile-field-v3 .pfs-kpis{grid-column:1/-1;grid-row:2}
+  .research-v2.profile-field-v3 .pfs-kpi{flex:1 1 0;max-width:none}
+}
+@media(max-width:760px){
+  /* phone: the methodology button sits in the title row; one column below it */
+  .research-v2.profile-field-v3 .pfs-hero{grid-template-columns:1fr;gap:12px;padding:14px 14px 12px}
+  .research-v2.profile-field-v3 .pfs-hero h2{min-height:32px;padding-right:128px;font-size:1.35rem}
+  .research-v2.profile-field-v3 .pfs-info{position:absolute;top:14px;right:14px;padding:6px 9px}
+  .research-v2.profile-field-v3 .pfs-kpis{grid-row:auto}
+  .research-v2.profile-field-v3 .pfs-lede{font-size:.8rem}
+  .research-v2.profile-field-v3 .pfs-nf{margin-top:7px}
+  .research-v2.profile-field-v3 .pfs-bar{gap:8px}
+  .research-v2.profile-field-v3 .pfs-seg{height:auto;min-height:36px}
+  .research-v2.profile-field-v3 .pfs-seg>span{padding:0 5px 0 4px}
+  .research-v2.profile-field-v3 .pfs-seg button{min-height:28px;padding:4px 6px;font-size:.72rem;line-height:1.2}
+  .research-v2.profile-field-v3 .pfs-seg>span{padding:0 4px 0 3px}
+  /* chips, metadata and legend: one row each that scrolls sideways (the fade shows there is more) */
+  .research-v2.profile-field-v3 .pfs-cl,.research-v2.profile-field-v3 .pfs-meta,.research-v2.profile-field-v3 .pfs-legend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  .research-v2.profile-field-v3 .pfs-cl{padding-right:28px}
+  .research-v2.profile-field-v3 .pfs-meta>span,.research-v2.profile-field-v3 .pfs-legend>span,.research-v2.profile-field-v3 .pfs-cl>button{flex:none;white-space:nowrap}
+  .research-v2.profile-field-v3 .pfs-meta::-webkit-scrollbar,.research-v2.profile-field-v3 .pfs-cl::-webkit-scrollbar,.research-v2.profile-field-v3 .pfs-legend::-webkit-scrollbar{display:none}
+  .research-v2.profile-field-v3 .pfs-meta>span:last-child,.research-v2.profile-field-v3 .pfs-legend>span:last-child{padding-right:28px}
+  .research-v2.profile-field-v3 .pfs-kpi{min-width:0;padding:9px 10px}
+  .research-v2.profile-field-v3 .pfs-kpi strong{font-size:1.15rem}
+  .research-v2.profile-field-v3 .pfs-meta{padding:8px 14px}
+  .research-v2.profile-field-v3 .pfs-filters{padding:12px 14px 0}
+  .research-v2.profile-field-v3 .pfs-chips{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l m" "c c"}
+  .research-v2.profile-field-v3 .pfs-chips>b{padding-top:6px}
+  .research-v2.profile-field-v3 .pfs-sector{max-width:150px}
+  /* Entry Performance: the table scrolls inside its frame, as Historical Profitability; Asset stays in view */
+  .research-v2.profile-field-v3 .pfs-table.is-entry td.pfs-asset,.research-v2.profile-field-v3 .pfs-table.is-entry thead th:first-child{position:sticky;left:0;z-index:2;background:var(--rm-surface-2);box-shadow:1px 0 0 var(--rm-line-soft)}
+  .research-v2.profile-field-v3 .pfs-table.is-entry thead th:first-child{z-index:3}
+  .research-v2.profile-field-v3 .pfs-table.is-entry td.pfs-asset{min-width:118px;max-width:132px}
+  .research-v2.profile-field-v3 .pfs-table.is-entry td.pfs-asset span{max-width:118px}
+  .research-v2.profile-field-v3 .pfs-legend{padding-left:14px;padding-right:14px}
+  .research-v2.profile-field-v3 .pfs-table.is-entry tr.pfs-band td>span{position:sticky;left:12px}
+  .research-v2.profile-field-v3 .pfs-bar,.research-v2.profile-field-v3 .pfs-readout{padding-left:14px;padding-right:14px}
+  .research-v2.profile-field-v3 .pfs-method-body{grid-template-columns:1fr;padding:12px 13px 14px}
+  .pfs-modal .fd-table{min-width:0}
+  .pfs-modal .fd-table th,.pfs-modal .fd-table td{padding:7px 5px}
+}
+"""
+
+
+PROFITABILITY_SCRIPT = r"""
+(function(){
+  "use strict";
+  /* Profitability board, two views of PROF_DATA (generator, profitability/engine.py): Historical Profitability
+     (buy-and-hold ranking inside a history group) and Entry Performance (Walk-Forward P90/P95 Results means
+     per horizon). This script only renders, filters and sorts: filters hide rows and never change a score, a rank
+     or a normalization group. Market, universe (history group), sector and search are shared by both views; badge
+     and value filters belong to one view and never apply to the other. */
+  const board=document.getElementById("profitability"), tab=document.querySelector("[data-profit-tab]");
+  if(!board||!tab) return;
+  const D=window.PROF_DATA||{}, A=D.assets||{}, CFG=D.cfg||{}, MK=D.markets||{};
+  const navLinks=Array.prototype.slice.call(document.querySelectorAll(".v2nav-link"));
+  const search=document.getElementById("globalSearch");
+  const normalPlaceholder=search?search.getAttribute("placeholder"):"";
+  const DASH="\u2014", MINUS="\u2212";
+  const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const isNum=v=>typeof v==="number"&&isFinite(v);
+  const sgn=(v,d)=>{ const t=Math.abs(v).toFixed(d); return (Number(t)===0?"":v>0?"+":MINUS)+t; };
+  const pct=(v,d=1)=>isNum(v)?sgn(v,d)+"%":DASH;
+""" + DD_RESULTS_FORMAT + r"""
+  const rate=(v,d=0)=>isNum(v)?v.toFixed(d)+"%":DASH;
+  const pp=(v,d=1)=>isNum(v)?sgn(v,d)+" pp":DASH;
+  const num=(v,d=1)=>isNum(v)?v.toFixed(d):DASH;
+  const loss=v=>!isNum(v)?DASH:v<0.05?"0.0%":MINUS+v.toFixed(1)+"%";
+  const tone=v=>!isNum(v)?"":v>0?"pos":v<0?"neg":"";
+  const month=s=>s?s.slice(0,7):DASH;
+  const GROUPS=["consolidated","established","provisional","emerging","insufficient"];
+  const RG=CFG.ranking_groups||{};
+  const OVERALL_YEARS=(CFG.overall_windows||[]).map(String);
+  const GL=g=>(RG[g]&&RG[g].label)||g;
+  const H_OF={consolidated:"5",established:"5",provisional:"3",emerging:"1",insufficient:"1"};
+  const HZ=["1","3","5"], ZONES=["P90","P95"];
+  const STAT=(CFG.strategy||{}).status||{provisional_min:5,eligible_min:10};
+  const DATA=(CFG.strategy||{}).data||{min_signal_coverage:.9,min_path_share:.9};
+  const B=CFG.badges||{}, REC=CFG.recovery||{target:.1};
+  const FX=B.fast_exit||{}, PD=B.prolonged_p95||{}, followWeeks=(CFG.horizons||{})["1"];
+  const ZW=(CFG.strategy||{}).zones||{P90:.6,P95:.4};
+  const PW=(CFG.profitability||{}).pillars||{}, SW=(CFG.strategy||{}).pillars||{};
+  const BADGES={
+    elite:["Elite (balanced)","Any week",()=>"Consolidated or Established only: balanced-score percentile \u2265 "+B.elite.min_percentile+" within the stock's own market and history group, AND median 5Y lead over the local index > "+B.elite.min_excess_5y+" pp/yr on matched purchases. Not the buy-and-hold return rank."],
+    highly_profitable:["Highly Profitable","Any week",()=>"Top "+(100-B.highly_profitable.min_median_score)+"% by typical annual return among comparable stocks, and ahead of the local index."],
+    highly_consistent:["Highly Consistent","Any week",()=>"At least "+B.highly_consistent.min_win_rate+"% of purchases made money and "+B.highly_consistent.min_outperformance+"% beat the index."],
+    low_profitability:["Low Profitability","Any week",()=>"Bottom "+B.low_profitability.max_median_score+"% by typical annual return, and behind the local index."],
+    low_risk:["Limited post-entry loss","5Y after buying",()=>"Loss from entry: median \u2264 "+B.low_risk.max_median_mae+"%, 90th percentile \u2264 "+B.low_risk.max_p90_mae+"%, worst \u2264 "+B.low_risk.max_worst_mae+"%."],
+    fast_recovery:["Quick gain to +"+Math.round(REC.target*100)+"%","12 months after buying",()=>"Median time to the gain \u2264 "+B.fast_recovery.max_median_weeks+" weeks; at least "+B.fast_recovery.min_hit_12m+"% reached it in one year. Not time to leave the zone."],
+    efficient_timing:["Beat buying any week","3Y and 5Y",()=>"Score-set medians (not the Results means): at least +"+B.efficient_timing.min_uplift_3y+" pp/yr versus any week at 3Y and +"+B.efficient_timing.min_uplift_5y+" at 5Y; also ahead of the index at both."],
+    high_risk:["Large post-entry loss","5Y after buying",()=>"Loss from entry: 90th percentile \u2265 "+B.high_risk.min_p90_mae+"% or worst \u2265 "+B.high_risk.min_worst_mae+"%."],
+    fast_exit:["Fast Zone Exit","Fixed signal line",()=>"Typically exited in "+FX.max_median_weeks+" weeks or less, and at least "+FX.min_exit_pct+"% of entries exited within "+FX.within_weeks+" weeks."],
+    prolonged_p95:["Prolonged P95 Drop","Fixed P95 line",()=>"Stayed below for "+PD.min_weeks+"+ weeks and fell "+PD.min_depth_pp+"+ drawdown points beyond P95 in the same spell, in at least "+PD.min_events+" episodes and "+PD.min_share_pct+"% of the sample."]
+  };
+  /* Walk-Forward badges in evidence tiers (1.2.0): eligible, provisional (same criteria, marked Prov.), insufficient */
+  const HIST_B=["elite","highly_profitable","highly_consistent","low_profitability"];
+  const ENTRY_B=["prolonged_p95","fast_exit","high_risk","efficient_timing","low_risk","fast_recovery"];
+  const XLOSS="xloss";
+  const CHECKS={
+    exit_med:()=>["Typical weeks to exit","\u2264 "+FX.max_median_weeks," wk"],
+    exit_quick:()=>["Exited within "+FX.within_weeks+" weeks","\u2265 "+FX.min_exit_pct+"%","%"],
+    deep_n:()=>["Prolonged and deep P95 episodes","\u2265 "+PD.min_events,""],
+    deep_share:()=>["Share both prolonged and deep","\u2265 "+PD.min_share_pct+"%","%"],
+    med_score:h=>["Median CAGR "+h+"Y score","\u2265 "+B.highly_profitable.min_median_score,""],
+    excess:h=>["Median excess return "+h+"Y","> "+B.highly_profitable.min_excess+" pp/yr"," pp/yr"],
+    win:h=>["Win rate "+h+"Y","\u2265 "+B.highly_consistent.min_win_rate+"%","%"],
+    hc_out:h=>["Beat the benchmark "+h+"Y","\u2265 "+B.highly_consistent.min_outperformance+"%","%"],
+    med_score_low:h=>["Median CAGR "+h+"Y score","\u2264 "+B.low_profitability.max_median_score,""],
+    excess_neg:h=>["Median excess return "+h+"Y","< "+B.low_profitability.max_excess+" pp/yr"," pp/yr"],
+    elite_pct:()=>["Balanced-score percentile in its market and history group","\u2265 "+B.elite.min_percentile,""],
+    excess_5y:()=>["Median 5Y lead over the local index (matched purchases)","> "+B.elite.min_excess_5y+" pp/yr"," pp/yr"],
+    lr_med:()=>["Median MAE 5Y","\u2264 "+B.low_risk.max_median_mae+"%","%"],
+    lr_p90:()=>["P90 MAE 5Y","\u2264 "+B.low_risk.max_p90_mae+"%","%"],
+    lr_worst:()=>["Worst MAE 5Y","\u2264 "+B.low_risk.max_worst_mae+"%","%"],
+    hr_p90:()=>["P90 MAE 5Y","\u2265 "+B.high_risk.min_p90_mae+"% (or worst \u2265 "+B.high_risk.min_worst_mae+"%)","%"],
+    hr_worst:()=>["Worst MAE 5Y","\u2265 "+B.high_risk.min_worst_mae+"% (or P90 \u2265 "+B.high_risk.min_p90_mae+"%)","%"],
+    fr_med:()=>["Median weeks to +"+Math.round(REC.target*100)+"%","\u2264 "+B.fast_recovery.max_median_weeks+" weeks"," wk"],
+    fr_hit:()=>["Reached +"+Math.round(REC.target*100)+"% within 12 months","\u2265 "+B.fast_recovery.min_hit_12m+"%","%"],
+    et_up3:()=>["Uplift 3Y vs any week","\u2265 "+B.efficient_timing.min_uplift_3y+" pp/yr"," pp/yr"],
+    et_up5:()=>["Uplift 5Y vs any week","\u2265 "+B.efficient_timing.min_uplift_5y+" pp/yr"," pp/yr"],
+    et_ex3:()=>["Median excess 3Y over the benchmark","> "+B.efficient_timing.min_excess+" pp/yr"," pp/yr"],
+    et_ex5:()=>["Median excess 5Y over the benchmark","> "+B.efficient_timing.min_excess+" pp/yr"," pp/yr"]
+  };
+  const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>';
+  const NOT_FORECAST="Historical description in a common window, not a forecast: the ranking has no demonstrated ability to predict later returns.";
+  const NF_CHECK="A December 2026 rebuild at each year-end from 2003 to 2021, with only the weeks known then, found no relation between the Profitability Score and the next 3 or 5 years' returns in the U.S., and an inverse one in Brazil.";
+  const ELIG_TIP=STAT.eligible_min+" or more completed entries: the eligible tier of the Walk-Forward badges ("+STAT.provisional_min+"\u2013"+(STAT.eligible_min-1)+" give provisional badges, same criteria). Still few market episodes, often shared across assets: not evidence of statistical robustness.";
+
+  /* ---- records ---- */
+  const R=Object.keys(A).map(k=>{ const a=A[k];
+    return {k,a,out:!!(a.x||a.dq.crit.length),text:(k+" "+a.name+" "+(a.sec||"")).toLowerCase()}; });
+  const st=(a,h)=>(a.prof.h&&a.prof.h[h])||(a.prof.g==="insufficient"?(a.prof.full||{})[h]:null)||null;
+  const zone=(a,z)=>a.strat.z[z]||{};
+  const zd=(a,z,h)=>((zone(a,z).d||{})[h])||{n:0};
+  const zh=(a,z,h)=>(zone(a,z).h||{})[h]||{};
+  const mat=(a,z,h)=>(zone(a,z).mat||{})[h]||[0,null,0];
+
+  /* data-quality issues that stay visible even when values exist */
+  function histIssues(a){
+    const out=[];
+    if(a.dq.crit.length) out.push("Critical data: "+a.dq.crit.join(", ")+" (see Data Quality).");
+    if(a.prof.code==="data"&&a.prof.why) out.push(a.prof.why.replace(/^\dY not eligible: /,"")+". The values may be biased.");
+    return out;
+  }
+  function refIssues(a){
+    const out=[], s=a.strat;
+    if(a.dq.crit.length) out.push("Critical data: "+a.dq.crit.join(", ")+".");
+    if(s.wf_start&&s.dq&&!s.dq.ok&&isNum(s.dq.cov)) out.push("Only "+s.dq.cov.toFixed(1)+"% of the Walk-Forward signal-period weeks are observed (minimum "+Math.round(DATA.min_signal_coverage*100)+"%): episodes can be hidden or shifted.");
+    return out;
+  }
+  function zoneIssues(a,z,h){
+    const out=refIssues(a), q=zd(a,z,h);
+    if(q.n&&isNum(q.pth)&&q.pth<DATA.min_path_share*100) out.push("Only "+q.pth.toFixed(0)+"% of these entries have "+Math.round((CFG.path_coverage||.9)*100)+"% of their path observed (minimum "+Math.round(DATA.min_path_share*100)+"%).");
+    return out;
+  }
+
+  /* ---- state: shared filters + per-view filters (never applied across views) ---- */
+  const markets=Object.keys(MK);
+  /* Entry Performance keeps one filter set and one sort per zone mode (P90, P95, Compare); only the active mode's
+     filters apply. Zone, horizon and each mode's sort are saved in this browser (localStorage); filters are not. */
+  const EMODES=["P90","P95","cmp"];
+  const S={view:"hist",mk:markets[0]||"Brasil",grp:null,sec:"",hz:"5",more:false,
+    hist:{bdg:{},min:{},sort:"rank",dir:"asc",overall:false,years:OVERALL_YEARS[0],bothHalves:false},
+    entry:{zone:"P90",m:{P90:{bdg:{},min:{},elig:false,sort:"P90.ann",dir:"desc"},P95:{bdg:{},min:{},elig:false,sort:"P95.ann",dir:"desc"},
+      cmp:{bdg:{},min:{},elig:false,sort:"P90.ann",dir:"desc"}}}};
+  const V=()=>S.view==="hist"?S.hist:S.entry.m[S.entry.zone];
+  const SORT_KEYS={cmp:["asset","ref.ann","P90.ann","P95.ann"]};
+  ["P90","P95"].forEach(z=>{ SORT_KEYS[z]=["asset","ref.ann"].concat(["ann","edge","win","maew","n","exit","freq"].map(f=>z+"."+f)); });
+  const PREF_KEY="fm-profit-entry";
+  function loadPrefs(){
+    try{
+      const p=JSON.parse(localStorage.getItem(PREF_KEY)||"null"); if(!p) return;
+      if(EMODES.indexOf(p.zone)>=0) S.entry.zone=p.zone;
+      if(["1","3","5"].indexOf(p.hz)>=0) S.hz=p.hz;
+      EMODES.forEach(m=>{ const s=(p.sort||{})[m];
+        const k=s&&typeof s.sort==="string"?s.sort.replace(/\.med$/,".ann").replace(/\.up$/,".edge"):"";
+        if(SORT_KEYS[m].includes(k)&&(s.dir==="asc"||s.dir==="desc")){ S.entry.m[m].sort=k; S.entry.m[m].dir=s.dir; } });
+    }catch(e){}
+  }
+  function savePrefs(){
+    try{ localStorage.setItem(PREF_KEY,JSON.stringify({zone:S.entry.zone,hz:S.hz,
+      sort:Object.fromEntries(EMODES.map(m=>[m,{sort:S.entry.m[m].sort,dir:S.entry.m[m].dir}]))})); }catch(e){}
+  }
+  loadPrefs();
+  /* Both Markets displays two local blocks. Returns in different currencies never compete for a rank. */
+  const ALL="all", both=()=>S.mk===ALL;
+  const ISO={"R$":"BRL","US$":"USD"};
+  const cur=mk=>{ const c=(MK[mk]||{}).currency||""; return ISO[c]||c; };
+  const mkLabel=()=>both()?"Both markets":(MK[S.mk]||{}).label||S.mk;
+  const inMarket=()=>both()?R:R.filter(r=>r.a.mk===S.mk);
+  function defaults(){
+    const rows=inMarket();
+    if(!S.grp||!rows.some(r=>r.a.prof.g===S.grp)) S.grp=GROUPS.find(g=>rows.some(r=>r.a.prof.g===g))||"consolidated";
+  }
+  const overall=()=>S.view==="hist"&&S.hist.overall;
+  const view=()=>overall()?inMarket():inMarket().filter(r=>r.a.prof.g===S.grp);
+  const weeklyH=a=>H_OF[a.prof.g]||"5";
+
+  /* ---- reliability and reasons ---- */
+  /* reliability of a completed-entry count: filled bars carry the level (not color alone) */
+  const relLevel=n=>n>=STAT.eligible_min?3:n>=STAT.provisional_min?2:n>0?1:0;
+  const REL=[["",""],["Small sample","1\u2013"+(STAT.provisional_min-1)+" completed entries: an illustration, not a classification."],
+    ["Provisional",STAT.provisional_min+"\u2013"+(STAT.eligible_min-1)+" completed entries: provisional."],["Eligible sample",ELIG_TIP]];
+  function meter(n){
+    const lv=relLevel(n);
+    return lv?'<span class="pfs-meter l'+lv+'" role="img" aria-label="'+REL[lv][0]+'" title="'+esc(REL[lv][0]+": "+REL[lv][1])+'"><i></i><i></i><i></i></span>':"";
+  }
+  function reason(a,z,h){
+    const s=a.strat, q=zone(a,z), code=(q.why||{})[h], m=mat(a,z,h);
+    if(a.x) return ["Not ranked",a.x,"out"];
+    if(a.dq.crit.length) return ["Critical data",a.dq.crit.join(", ")+" (see Data Quality).","crit"];
+    if(code==="short") return ["History under 5 years \u00b7 no Walk-Forward lines yet","The Walk-Forward lines need 5 years of history before the first signal.","info"];
+    if(code==="none") return ["No signal","No "+z+" signal in the Walk-Forward period ("+month(s.wf_start)+" \u2192 today).",""];
+    if(code==="maturing") return ["Maturing \u00b7 "+m[0]+" signal"+(m[0]===1?"":"s")+" \u00b7 first completes "+month(m[1]),"Signals exist, but none has completed "+h+" year"+(h==="1"?"":"s")+" yet.","info"];
+    if(code==="data"){
+      const iss=zoneIssues(a,z,h);
+      return iss.length?["Data quality \u00b7 "+(isNum(s.dq.cov)?s.dq.cov.toFixed(0)+"% of signal-period weeks observed":"see details"),iss.join(" "),"data"]:
+        ["No measurable entry",(q.gap?q.gap+" execution week"+(q.gap===1?"":"s")+" unobserved. ":"")+(m[2]?m[2]+" exit week"+(m[2]===1?"":"s")+" unobserved.":""),"data"];
+    }
+    return ["No completed entry","","info"];
+  }
+  const tag=(text,cls,title)=>'<span class="pfs-tag '+(cls||"")+'"'+(title?' title="'+esc(title)+'"':'')+'>'+esc(text)+'</span>';
+  const dataTag=issues=>issues.length?tag("data","data",issues.join(" ")):"";
+
+  /* ---- columns ---- */
+  const indexName=mk=>mk==="Brasil"?"Ibovespa":"S&P 500 (SPY)";
+  const halvesReason={short:"Under 10Y",benchmark:"No matched index quotes",data:"Data quality",excluded:"Excluded",not_ranked:"Not ranked"};
+  const halvesTip="How many of the two consecutive five-year periods in the last decade beat the local total-return index? The comparison uses matched weeks, not overlapping purchases. It does not change the rank.";
+  const holdYears=()=>overall()?Number(S.hist.years):(RG[S.grp]||{}).window_years;
+  const activeHold=a=>overall()?a.prof.overall[S.hist.years]:a.prof.hold;
+  const holdAnnual=a=>activeHold(a)?.annual;
+  const histRank=a=>overall()?activeHold(a)?.rank:a.prof.return_rank;
+  const shortOverall=a=>overall()&&!activeHold(a)&&!a.x&&a.prof.code!=="data";
+  const missingWindow=()=>"No "+S.hist.years+"Y window";
+  const recentTip=h=>"Buy-and-hold annual return over the latest "+h+" years, as on the Drawdown Map, including the latest quote. Missing when the history is shorter.";
+  const HIST_COLS=[
+    {k:"rank",l:()=>overall()?"Overall "+S.hist.years+"Y rank":"Return rank",t:"Rank by growth of one investment held throughout the common window in this market. Ties share rank; filters do not renumber.",v:r=>histRank(r.a)},
+    {k:"asset",l:()=>"Asset",v:r=>r.k},
+    {k:"hold",l:()=>"Buy & hold"+(holdYears()?" \u00b7 "+holdYears()+"Y":""),t:"Same CAGR as the Drawdown Map window: the observed week at or before the anniversary through the latest chart price. Ranks use unrounded returns.",v:r=>holdAnnual(r.a)},
+    ...OVERALL_YEARS.map(y=>({k:"last"+y,l:()=>y+"Y CAGR",t:recentTip(y),v:r=>r.a.prof.overall[y]?.annual})),
+    {k:"halves",l:()=>"Beat index \u00b7 2 \u00d7 5Y",t:halvesTip,v:r=>r.a.prof.halves.wins},
+    {k:"",l:()=>"Profile",t:"Historical classifications describe the stock. They do not change its return rank."},
+    {k:"",l:()=>""}
+  ];
+  const histCols=()=>overall()?HIST_COLS.filter(c=>c.k!=="hold"):HIST_COLS;
+  /* Entry Performance: zone selector (P90, P95, Compare); one value per column; reliability bands */
+  const ZVAL={n:q=>q.n||0,ann:q=>q.map?.ann,edge:q=>q.map?.edge,win:q=>q.map?.win,maew:q=>q.map?-q.map.worst:null};
+  const rd=(a,h)=>((a.strat.ref||{}).d||{})[h]||{n:0};
+  const DQF="dq";
+  const BH={low_risk:"5Y",high_risk:"5Y",efficient_timing:"3Y+5Y",fast_recovery:"12M",fast_exit:"1Y",prolonged_p95:"1Y"};
+  const PATHMIN=Math.round((CFG.path_coverage||.9)*100);
+  const MAXLOSS_TIP="Worst observed loss from the entry price within the selected holding period, based on observed weekly closing prices. Not a peak-to-trough maximum drawdown: it is measured from the entry price only (the badge criteria call it MAE). Weekly closes understate intraweek losses.";
+  /* the zone the Entry view shows alone (null in Compare and in Historical Profitability) */
+  const curZone=()=>S.view==="entry"&&S.entry.zone!=="cmp"?S.entry.zone:null;
+  /* a row's data-quality flag at the selected horizon: the reference, or the zone shown (both zones in Compare) */
+  const rowFlag=a=>{ const z=curZone(); return refIssues(a).length>0||(z?[z]:ZONES).some(x=>zoneIssues(a,x,S.hz).length>0); };
+  /* Bands never depend on the sort direction. A zone metric uses that zone's own quality and count; Any week uses
+     only its own reference; Asset is alphabetical, without bands. */
+  function zTier(a,z,h,count){
+    if(a.x) return 4;
+    const n=zd(a,z,h).n||0;
+    if(!n) return 3;
+    if(zoneIssues(a,z,h).length) return 2;
+    return count||n>=STAT.provisional_min?0:1;
+  }
+  function refTier(a,h){
+    if(a.x) return 4;
+    if(!a.strat.wf_start||!rd(a,h).n) return 3;
+    return refIssues(a).length?2:0;
+  }
+  function bandOf(a,key){
+    if(key==="asset") return 0;
+    const [z,fld]=key.split(".");
+    if(fld==="exit"){
+      const x=zone(a,z).exit;
+      return a.x?4:refIssues(a).length||x.data?2:!x.n?3:x.n<STAT.provisional_min?1:0;
+    }
+    return z==="ref"?refTier(a,S.hz):zTier(a,z,S.hz,fld==="n");
+  }
+  function bandLabel(key,b){
+    const h=S.hz, [z,fld]=key.split(".");
+    if(b===4) return ["Not ranked","Excluded from the rankings: shown for reference."];
+    if(fld==="exit") return [[z+" \u00b7 "+STAT.provisional_min+"+ measured spells",z+" \u00b7 small exit sample","Data quality","No measured spell"][b],""];
+    if(fld==="n") return [[z+" \u00b7 completed entries, clean data","",z+" \u00b7 data-quality flags: values may be biased","No "+z+" entry completed at "+h+"Y"][b]||"",""];
+    return [[z+" \u00b7 "+STAT.provisional_min+"+ completed entries",z+" \u00b7 1\u2013"+(STAT.provisional_min-1)+" completed entries (small sample)",
+      z+" \u00b7 data-quality flags: values may be biased","No "+z+" entry completed at "+h+"Y"][b]||"",
+      b===2?"Raw values with a data-quality issue: shown below the clean samples, whatever their size.":""];
+  }
+  /* zone metrics only: Asset and Any week sorts show no band dividers */
+  const bandDividers=key=>key!=="asset"&&key.indexOf("ref.")!==0;
+  function sortVal(a,key){
+    const [z,fld]=key.split(".");
+    if(z==="ref") return rd(a,S.hz).map?.ann;
+    if(fld==="exit") return zone(a,z).exit.med;
+    if(fld==="freq") return zone(a,z).per_decade;
+    return ZVAL[fld](zd(a,z,S.hz));
+  }
+  /* missing values (no entry, loss not measured) are never zero: they follow the measured ones in both directions */
+  function entrySorted(rows,key,dir){
+    if(key==="asset") return rows.slice().sort((x,y)=>dir*x.k.localeCompare(y.k));
+    return rows.map(r=>({r,b:bandOf(r.a,key),v:sortVal(r.a,key)})).sort((x,y)=>{
+      if(x.b!==y.b) return x.b-y.b;
+      if(!isNum(x.v)&&!isNum(y.v)) return x.r.k.localeCompare(y.r.k);
+      if(!isNum(x.v)) return 1; if(!isNum(y.v)) return -1;
+      return dir*(x.v-y.v)||x.r.k.localeCompare(y.r.k);
+    }).map(o=>o.r);
+  }
+
+  const PROF_REASON={excluded:["Not ranked","out"],data:["Data quality","data"],short:["History < 3 years","info"],
+    group:["No peer group",""],sample:["Too few entries",""]};
+  function assetCell(r){
+    const a=r.a, warn=a.dq.warn.length?tag("data warning","warn",a.dq.warn.join(", ")+": see Data Quality."):"";
+    const crit=a.dq.crit.length?tag("critical data","crit",a.dq.crit.join(", ")+": see Data Quality."):"";
+    return '<td class="pfs-asset"><b>'+esc(r.k)+'</b><span title="'+esc(a.name)+'">'+esc(a.name)+'</span>'+crit+warn+'</td>';
+  }
+  function badgeHtml(b,long){
+    const d=BADGES[b.id]; if(!d) return "";
+    const extra=(b.h&&b.h!=="5"?" "+b.h+"Y":"")+(b.zones?" "+b.zones.join("/"):"");
+    const name=long?d[0]:d[0].replace("Historical ","");
+    return '<span class="pfs-badge '+b.id+(b.prov?' is-prov':'')+'" title="'+esc((b.prov?"Provisional badge: "+PROV_RANGE(b.id)+". Same criteria as the eligible badge. ":"")+d[0]+" \u00b7 "+d[1]+": "+d[2]())+'">'+esc(name)+(extra?'<small>'+esc(extra.trim())+'</small>':'')+(b.prov?'<span class="pfs-prov">Prov.</span>':'')+'</span>';
+  }
+  const alertText=al=>"Extreme loss alert ("+al.zone+", 5Y horizon): "+loss(al.worst)+" below a "+al.zone+" entry within 5 years, on only "+al.n+" episode"+(al.n===1?"":"s")+" with the 5Y exit observed \u2014 too few to classify the risk. Whatever horizon the table shows, this alert is a 5-year reading.";
+  function alertHtml(al){ return '<span class="pfs-badge alert" title="'+esc(alertText(al))+'">\u26a0 Extreme loss<small>'+esc(al.zone)+'</small></span>'; }
+  const numCell=(text,cls,extra,flag)=>'<td><span class="btb-num '+(cls||"")+(flag?" flag":"")+'">'+text+'</span>'+(extra||"")+'</td>';
+  function histRow(r){
+    const a=r.a, iss=histIssues(a), f=iss.length>0, rk=histRank(a), recent=a.prof.recent, annual=activeHold(a)?.display;
+    const badges=a.badges.filter(b=>HIST_B.includes(b.id)), missing=shortOverall(a)?[missingWindow(),"info"]:PROF_REASON[a.prof.code];
+    const halves=a.prof.halves;
+    return '<tr class="pfs-row'+(r.out?' is-out':'')+'" data-key="'+esc(r.k)+'">'+
+      '<td class="pfs-rank">'+(rk==null?tag(missing?missing[0]:"Not ranked",missing?missing[1]:"",shortOverall(a)?missingWindow():a.prof.why||""):rk)+'</td>'+assetCell(r)+
+      (overall()?"":numCell(chartCagrText(annual),tone(annual),dataTag(iss),f))+
+      OVERALL_YEARS.map(y=>numCell(chartCagrText(recent[y]),tone(recent[y]),overall()&&S.hist.years===y?dataTag(iss):"",f)).join("")+
+      (halves.why?'<td>'+tag(halvesReason[halves.why],"",halvesTip)+'</td>':numCell(halves.wins+'/2',halves.wins===2?"pos":"","",false))+
+      '<td>'+compactBadges(badges,b=>badgeHtml(b,false),r.k)+'</td>'+openBtn(r.k)+'</tr>';
+  }
+  function compactBadges(bs,paint,key){
+    const severe=bs.filter(b=>["prolonged_p95","high_risk"].includes(b.id));
+    const first=severe.length?severe:bs.slice(0,1), more=bs.length-first.length;
+    return first.map(paint).join(" ")+(more?' <button class="pfs-extra" type="button" data-pfs="'+esc(key)+'" aria-label="Show all profiles for '+esc(key)+'">+'+more+'</button>':"");
+  }
+  const reasonPill=r=>'<span class="pfs-reason '+r[2]+'" title="'+esc(r[1]||r[0])+'">'+esc(r[0])+'</span>';
+  const openBtn=k=>'<td><button class="pfs-open" type="button" data-pfs="'+esc(k)+'" title="Formulas, raw values, entry statistics and badge criteria" aria-label="Details for '+esc(k)+'">'+ICON+'</button></td>';
+  function refCell(a,h){
+    const s=a.strat, q=rd(a,h);
+    if(a.x||!s.wf_start||!q.n){
+      const why=a.x?"Not ranked.":!s.wf_start?"No Walk-Forward lines: under 5 years of history.":"No week of the Walk-Forward period has completed "+h+" years yet.";
+      return '<td class="grp"><span class="btb-num na" title="'+esc(why)+'">'+DASH+'</span></td>';
+    }
+    const iss=refIssues(a);
+    const tip="Drawdown Map Any week: average per year from the same Walk-Forward period, fill and "+h+"Y horizon. "+q.n.toLocaleString("en-US")+" completed weeks."+(iss.length?" "+iss.join(" "):"");
+    return '<td class="grp"><span class="btb-num '+tone(q.map.ann)+(iss.length?" flag":"")+'" title="'+esc(tip)+'">'+erPct(q.map.ann)+'</span><span class="btb-sub">'+erPct(q.map.end)+' total</span></td>';
+  }
+  const alertOf=(a,z)=>(a.alerts||[]).find(x=>x.zone===z);
+  const alertMark=al=>al?'<span class="pfs-mk xl" title="'+esc(alertText(al))+'">\u26a0 5Y loss</span>':'';
+  function lossText(q){ return q.map?erPct(q.map.worst):"not measured"; }
+  function lossTip(q,z,h){
+    return q.map?MAXLOSS_TIP+" Worst of the "+q.n+" completed "+z+" entr"+(q.n===1?"y":"ies")+" at "+h+"Y.":
+      "No completed entry with an observed exit.";
+  }
+  const pathMark=q=>isNum(q.pth)&&q.pth<DATA.min_path_share*100?'<span class="pfs-mk path" title="'+esc("Only "+q.pth.toFixed(0)+"% of these entries have "+PATHMIN+"% of their path observed (minimum "+Math.round(DATA.min_path_share*100)+"%): the worst loss may be missed.")+'">path '+q.pth.toFixed(0)+'%</span>':'';
+  function countTip(a,z,h){
+    const q=zd(a,z,h), zz=zone(a,z), m=mat(a,z,h), lv=relLevel(q.n);
+    return q.n+" completed at "+h+"Y of "+zz.fill+" fills ("+zz.tot+" signals in the Walk-Forward period)"+(m[0]?"; "+m[0]+" maturing":"")+
+      (m[2]?"; "+m[2]+" with an unobserved exit week":"")+(zz.gap?"; "+zz.gap+" without an observed execution week":"")+". Reliability: "+REL[lv][0]+" \u2014 "+REL[lv][1];
+  }
+  /* P90 or P95 alone: one value per column */
+  function exitText(x){
+    return isNum(x.med)?x.med+" wk":x.n?"Median not reached":x.lost?"Missing prices":x.young?"Maturing":x.initial?"Already below at start":"No measured spell";
+  }
+  function exitSample(a,z){
+    const x=zone(a,z).exit, issues=refIssues(a);
+    if(x.data) issues.push("Too few mature spells have an observable exit path.");
+    return '<span class="'+(isNum(x.med)?'btb-num':'pfs-unmeasured')+(issues.length?' flag':'')+'">'+esc(exitText(x))+'</span>'+
+      (x.n?'<span class="btb-sub">'+x.n+' measured</span>':'')+dataTag(issues);
+  }
+  function zoneRow(r){
+    const a=r.a, h=S.hz, z=S.entry.zone, q=zd(a,z,h), zz=zone(a,z);
+    const cells=HZ.map(y=>returnCell(a,z,y)).join("");
+    const bs=entryProfiles(a,z), fq=isNum(zz.per_decade)?num(zz.per_decade,1)+" / decade":"No signal period";
+    return '<tr class="pfs-row'+(r.out?' is-out':'')+'" data-key="'+esc(r.k)+'">'+assetCell(r)+cells+
+      numCell(!a.x&&q.map?erEdge(q.map.edge)+"/yr":DASH,"","",zoneIssues(a,z,h).length>0)+
+      '<td title="'+esc(q.n?countTip(a,z,h):reason(a,z,h)[0])+'">'+(a.x?DASH:(q.n||0)+' / '+zz.fill+meter(q.n)+'<span class="btb-sub">'+fq+'</span>')+'</td>'+
+      '<td>'+(a.x?DASH:exitSample(a,z))+'</td><td><div class="pfs-badges">'+(bs.length?compactBadges(bs,b=>entryBadge(b,z,a),r.k):clsPill(zoneClass(a,z)))+
+      alertMark(alertOf(a,z))+'</div></td>'+openBtn(r.k)+'</tr>';
+  }
+  const entryProfiles=(a,z)=>ENTRY_B.flatMap(id=>a.badges.filter(b=>b.id===id&&(!z||b.zones.includes(z))));
+  function returnCell(a,z,h,compare=false){
+    const q=zd(a,z,h), al=compare?alertMark(alertOf(a,z)):"";
+    if(a.x||!q.n) return '<td class="grp pfs-why">'+reasonPill(reason(a,z,h))+al+'</td>';
+    const iss=zoneIssues(a,z,h), f=iss.length>0;
+    return '<td class="grp"><span class="btb-num '+tone(q.map.ann)+(f?" flag":"")+'" title="Mean annualized return of completed holdings, as in Drawdown Map Results.">'+erPct(q.map.ann)+'</span>'+
+      '<span class="btb-sub">'+erPct(q.map.end)+' total \u00b7 <span title="'+esc(countTip(a,z,h))+'">'+(q.n===1?"1 episode \u00b7 insufficient evidence":"n="+q.n)+'</span></span>'+
+      (q.map.ann>0&&q.map.without_best<0?tag("Best entry drives gain","warn","Without the best completed entry: "+pct(q.map.without_best,2)+"/yr. The Results average above includes every entry."):"")+
+      (compare?'<span class="btb-sub" title="'+esc(lossTip(q,z,h))+'">Worst loss '+lossText(q)+meter(q.n)+'</span>':'')+al+dataTag(iss)+'</td>';
+  }
+  function cmpRow(r){
+    const a=r.a, h=S.hz, bs=entryProfiles(a,null), ids=[...new Set(bs.map(b=>b.id))];
+    return '<tr class="pfs-row'+(r.out?' is-out':'')+'" data-key="'+esc(r.k)+'">'+assetCell(r)+refCell(a,h)+returnCell(a,"P90",h,true)+returnCell(a,"P95",h,true)+
+      '<td class="grp"><div class="pfs-badges">'+(bs.length?compactBadges(ids.map(id=>({id})),b=>cmpBadges(a,bs.filter(p=>p.id===b.id)),r.k):ZONES.map(z=>clsPill(zoneClass(a,z),z)).join(""))+'</div></td>'+openBtn(r.k)+'</tr>';
+  }
+  /* Compare: one badge per id; eligible in one zone and provisional in the other reads "P90/P95 · P95 Prov." */
+  function cmpBadges(a,bs){
+    const ids=[];
+    bs.forEach(b=>{ if(ids.indexOf(b.id)<0) ids.push(b.id); });
+    return ids.map(id=>{ const g=bs.filter(b=>b.id===id);
+      if(g.length===1) return entryBadge(g[0],null,a);
+      const d=BADGES[id], el=g.find(b=>!b.prov), pv=g.find(b=>b.prov), zs=el.zones.concat(pv.zones).sort();
+      const n=z=>((((a.eval||{})[id]||{}).zones||{})[z]||{}).n;
+      const tip="Eligible in "+el.zones.map(z=>z+" ("+n(z)+" episodes)").join(", ")+"; provisional in "+pv.zones.map(z=>z+" ("+n(z)+" episodes; "+PROV_RANGE(id)+")").join(", ")+". Same criteria. "+d[0]+" \u00b7 "+d[1]+": "+d[2]();
+      return '<span class="pfs-badge '+id+' is-mixed" title="'+esc(tip)+'">'+esc(d[0].replace("Historical ",""))+'<small>'+esc(zs.join("/")+"\u00b7"+(BH[id]||""))+'</small><span class="pfs-prov">'+esc(pv.zones.join("/"))+' Prov.</span></span>';
+    }).join("");
+  }
+  const PROV_RANGE=id=>B[id].provisional_min_episodes+"\u2013"+(B[id].min_episodes-1)+" episodes (eligible needs "+B[id].min_episodes+")";
+  /* a Walk-Forward badge with its zone and horizon; Prov. marks the provisional tier (dimmed under Eligible only) */
+  function entryBadge(b,only,a){
+    const d=BADGES[b.id]; if(!d) return "";
+    const zs=only?[only]:(b.zones||[]);
+    const ns=zs.map(z=>z+" "+((((a&&a.eval[b.id])||{}).zones||{})[z]||{}).n).join(", ");
+    const tip=(b.prov?"Provisional badge ("+ns+" episodes; "+PROV_RANGE(b.id)+"). Same criteria as the eligible badge. ":"Eligible badge ("+ns+" episodes). ")+d[0]+" \u00b7 "+d[1]+": "+d[2]();
+    const dim=b.prov&&S.view==="entry"&&V().elig;
+    return '<span class="pfs-badge '+b.id+(b.prov?' is-prov':'')+(dim?' is-dim':'')+'" title="'+esc(tip)+'">'+esc(d[0])+'<small>'+esc((only?"":zs.join("/")+"\u00b7")+(BH[b.id]||""))+'</small>'+(b.prov?'<span class="pfs-prov">Prov.</span>':'')+'</span>';
+  }
+  /* why a zone has no Walk-Forward badge (1.2.0): criteria not met, data quality (the data prevented an evaluation)
+     or insufficient evidence; the tooltip reads every badge's tier, sample and state */
+  const BSHORT=Object.fromEntries(ENTRY_B.map(id=>[id,BADGES[id][0]]));
+  function zoneClass(a,z){
+    if(a.x) return ["Not evaluated","out",a.x];
+    const evs=ENTRY_B.map(id=>[id,(((a.eval||{})[id]||{}).zones||{})[z]||{}]);
+    const lines=evs.map(([id,e])=>{
+      const ep=e.n+" episode"+(e.n===1?"":"s");
+      if(e.state==="pass") return BSHORT[id]+": withheld, High Risk in "+((a.eval[id].conflict||[]).join("/")||"the other zone")+" ("+e.tier+", "+ep+")";
+      if(e.state==="fail") return BSHORT[id]+": criteria not met ("+e.tier+", "+ep+")";
+      if(e.tier==="insufficient") return BSHORT[id]+": "+(e.data?"data quality prevented the evaluation":"insufficient evidence")+" ("+e.n+" of "+e.min+" episodes)";
+      return BSHORT[id]+": not evaluated, "+(e.why||"no observed path").replace(/\.$/,"")+(e.data?" (data quality)":"");
+    });
+    const kind=evs.some(([,e])=>e.state==="pass"||e.state==="fail")?["Criteria not met","nm"]:
+      evs.some(([,e])=>e.data)?["Data quality","dq"]:["Insufficient evidence","ins"];
+    return [kind[0],kind[1],z+": "+lines.join("; ")+"."];
+  }
+  const clsPill=(c,prefix)=>'<span class="pfs-cls '+c[1]+'" title="'+esc(c[2])+'">'+esc((prefix?prefix+" \u00b7 ":"")+c[0])+'</span>';
+  function ecols(){
+    const h=S.hz, z=S.entry.zone;
+    const anyTip="The Results average per year of buying every eligible week, same fills and "+h+"Y horizon. Below: average total return.";
+    const clsTip="Walk-Forward badges with their zone and horizon; Prov. marks a provisional badge ("+STAT.provisional_min+"\u2013"+(STAT.eligible_min-1)+" episodes, same criteria). Without a badge the cell says why: criteria not met, data quality or insufficient evidence. Badges never add or remove points.";
+    if(z==="cmp") return [["asset","Asset","",""],["ref.ann","Any week avg/yr \u00b7 "+h+"Y","grp",anyTip],
+      ["P90.ann","P90 avg/yr \u00b7 "+h+"Y","grp","Results average per year after P90. Below: average total return, sample and worst loss."],
+      ["P95.ann","P95 avg/yr \u00b7 "+h+"Y","grp","Results average per year after P95. Below: average total return, sample and worst loss."],
+      ["","Profile / risk","",clsTip],["","","",""]];
+    return [["asset","Asset","",""],
+      ...HZ.map(y=>[z+".ann",y+"Y avg/yr","grp","Drawdown Map Results: mean annual return for "+y+"Y. Below: average total return and completed holdings. Select to sort at this horizon.",y]),
+      [z+".edge","vs any week \u00b7 "+h+"Y","","Difference between the two average annual returns in Results, in pp/year. Same period, execution and horizon."],
+      [z+".n","Entries \u00b7 "+h+"Y","","Completed holdings at the focus horizon / filled entries, as in Results. Below: signals per decade."],
+      [z+".exit","Weeks to exit","","Median weeks from signal to first weekly close above its fixed price line. One-year follow-up; measured spell count below."],
+      ["","Profile / risk","",clsTip],["","","",""]];
+  }
+  const XM_TEXT="Brazil and the U.S. are listed in separate blocks.";
+  const XM_TIP="Annual returns in percent, measured in each market's own currency. No FX conversion.";
+
+  /* ---- filters ---- */
+  const MINS={
+    hist:[["hold","Buy & hold CAGR \u2265 (%)",holdAnnual],["prof","Balanced score \u2265",a=>a.prof.score],["med","Median weekly purchase CAGR \u2265 (%)",a=>(st(a,weeklyH(a))||{}).med],
+      ["ex","Weekly purchases vs index \u2265 (pp/yr)",a=>(st(a,weeklyH(a))||{}).ex],["win","Positive weekly holdings \u2265 (%)",a=>(st(a,weeklyH(a))||{}).win],
+      ["mae","Median MAE \u2264 (%)",a=>(st(a,weeklyH(a))||{}).mae,1],["years","History \u2265 (years)",a=>a.years]],
+    entry:[]   /* built per zone mode: entryMins() */
+  };
+  /* Any week plus the zone shown (both zones in Compare) */
+  function entryMins(mode){
+    const zm=z=>[[z+"n",z+" entries \u2265",a=>zd(a,z,S.hz).n||0],[z+"ann",z+" average per year \u2265 (%)",a=>ZVAL.ann(zd(a,z,S.hz))],
+      [z+"edge",z+" vs any week \u2265 (pp/yr)",a=>ZVAL.edge(zd(a,z,S.hz))],[z+"win",z+" win rate \u2265 (%)",a=>ZVAL.win(zd(a,z,S.hz))],
+      [z+"mae",z+" max loss \u2264 (%)",a=>ZVAL.maew(zd(a,z,S.hz)),1]];
+    return [["refann","Any week average per year \u2265 (%)",a=>rd(a,S.hz).map?.ann]].concat(...(mode==="cmp"?ZONES:[mode]).map(zm));
+  }
+  const minsOf=(name,mode)=>name==="hist"?MINS.hist:entryMins(mode||S.entry.zone);
+  /* in a single-zone mode the entry chips read that zone only; in Compare, either zone */
+  /* eligOnly (Entry's Eligible only switch): provisional badges do not count */
+  const hasBadge=(a,id,eligOnly)=>{
+    const z=curZone();
+    if(id===XLOSS) return (a.alerts||[]).some(x=>!z||x.zone===z);
+    if(id===DQF) return rowFlag(a);
+    return a.badges.some(b=>b.id===id&&!(eligOnly&&b.prov)&&(!z||!b.zones||b.zones.indexOf(z)>=0));
+  };
+  const eligOnly=()=>S.view==="entry"&&!!V().elig;
+  function matches(r){
+    const a=r.a, f=V(), eo=eligOnly();
+    if(S.sec&&a.sec!==S.sec) return false;
+    if(S.view==="hist"&&f.bothHalves&&a.prof.halves.wins!==2) return false;
+    for(const id in f.bdg){ const has=hasBadge(a,id,eo); if(f.bdg[id]===1&&!has) return false; if(f.bdg[id]===-1&&has) return false; }
+    for(const m of minsOf(S.view)){ const lim=f.min[m[0]]; if(lim==null) continue; const v=m[2](a); if(!isNum(v)) return false; if(m[3]?v>lim:v<lim) return false; }
+    const q=search&&document.body.classList.contains("profit-open")?search.value.trim().toLowerCase():"";
+    return !q||r.text.indexOf(q)!==-1;
+  }
+  const BLAB=id=>id===XLOSS?"Extreme loss alert":id===DQF?"Data-quality flag":BADGES[id][0];
+  function viewFilters(name,mode){
+    const f=name==="hist"?S.hist:S.entry.m[mode||S.entry.zone], out=[];
+    if(name==="hist"&&f.bothHalves) out.push("beat the index in both 5Y periods");
+    for(const id in f.bdg) out.push((f.bdg[id]===1?"":"no ")+BLAB(id));
+    if(f.elig) out.push("eligible badges only");
+    for(const m of minsOf(name,mode)) if(f.min[m[0]]!=null) out.push(m[1].replace(/ \(.*\)/,"")+" "+f.min[m[0]]);
+    return out;
+  }
+  const modeLabel=m=>m==="cmp"?"Compare":m;
+
+  /* ---- render ---- */
+  let tbody=null, table=null, minsView=null;
+  function sorted(rows){
+    const f=V(), dir=f.dir==="asc"?1:-1, key=f.sort;
+    if(key==="asset") return rows.slice().sort((x,y)=>dir*x.k.localeCompare(y.k));
+    if(S.view!=="hist") return entrySorted(rows,key,dir);
+    const col=HIST_COLS.find(c=>c.k===key)||HIST_COLS[0], val=col.v;
+    return rows.slice().sort((x,y)=>{
+      const rx=histRank(x.a), ry=histRank(y.a);
+      if((rx==null)!==(ry==null)) return rx==null?1:-1;
+      if(key==="hold"&&rx!=null&&ry!=null) return dir*(ry-rx)||x.k.localeCompare(y.k);
+      const a=val(x), b=val(y);
+      if(!isNum(a)&&!isNum(b)) return x.k.localeCompare(y.k);
+      if(!isNum(a)) return 1; if(!isNum(b)) return -1;
+      if(key==="halves"&&a===b&&rx!=null&&ry!=null) return rx-ry||x.k.localeCompare(y.k);
+      return dir*(a-b)||x.k.localeCompare(y.k);
+    });
+  }
+  function headHtml(){
+    const sortAttr=k=>' data-sort="'+k+'" tabindex="0"';
+    if(S.view==="hist") return '<tr>'+histCols().map(c=>{ const t=typeof c.t==="function"?c.t():c.t;
+      return '<th'+(c.k?sortAttr(c.k):'')+(c.c?' class="'+c.c+'"':'')+(t?' title="'+esc(t)+'"':'')+'>'+esc(c.l())+'</th>'; }).join("")+'</tr>';
+    return '<tr>'+ecols().map(([k,l,c,t,h])=>'<th'+(k?sortAttr(k):'')+(h?' data-return-h="'+h+'"':'')+(c?' class="'+c+'"':'')+(t?' title="'+esc(t)+'"':'')+'>'+esc(l)+'</th>').join("")+'</tr>';
+  }
+  /* ---- header: view description, compact indicators and metadata ---- */
+  function kpi(value,label,sub,cls,title){
+    return '<div class="pfs-kpi '+(cls||"")+'"'+(title?' title="'+esc(title)+'"':'')+'><strong>'+value+'</strong><span>'+label+'</span>'+(sub?'<em>'+sub+'</em>':'')+'</div>';
+  }
+  const meta=(label,html,title)=>'<span'+(title?' title="'+esc(title)+'"':'')+'><i>'+esc(label)+'</i>'+html+'</span>';
+  function ledeText(){
+    if(S.view==="entry") return "Average returns after P90 or P95 signals. Same as Drawdown Map Results: Historical \u00b7 Walk-Forward \u00b7 Close Below.";
+    return "Which stocks grew one buy-and-hold investment the most over the same period?";
+  }
+  function kpisHtml(){
+    const grp=view(), where=GL(S.grp)+" \u00b7 "+mkLabel();
+    if(S.view==="hist"){
+      const scored=grp.filter(r=>isNum(r.a.prof.score)).length, notRanked=grp.filter(r=>r.out).length;
+      return kpi(grp.length,"Assets",esc(where),"is-info","Assets of the "+GL(S.grp)+" history group"+(both()?" of both markets":" of "+mkLabel())+(notRanked?"; "+notRanked+" not ranked (excluded or critical data)":"")+".")+
+        kpi(scored,"Ranked assets",esc((RG[S.grp]||{}).basis||""),"is-ok",both()?"Assets with a Profitability Score, each ranked inside its own market and history group; Both Markets lists the two rankings together by those market-relative scores.":"Assets with a Profitability Score, ranked inside the "+GL(S.grp)+" group of "+mkLabel()+". Each group is a separate ranking.");
+    }
+    const h=S.hz, cnt=(z,min)=>grp.filter(r=>!r.a.x&&(zd(r.a,z,h).n||0)>=min).length;
+    const zk=z=>kpi(cnt(z,1),"Assets with completed "+z+" entries",h+"Y \u00b7 "+cnt(z,STAT.provisional_min)+" with "+STAT.provisional_min+"+ \u00b7 "+cnt(z,STAT.eligible_min)+" with "+STAT.eligible_min+"+","is-info",
+      "Assets of this universe with at least one "+z+" entry completed at "+h+"Y: a count of assets, not of entries or episodes. "+STAT.provisional_min+"+ and "+STAT.eligible_min+"+ count the assets with that many completed entries.");
+    const maturing=grp.filter(r=>!r.a.x&&ZONES.some(z=>mat(r.a,z,h)[0]>0)).length;
+    return zk("P90")+zk("P95")+kpi(maturing,"Assets with maturing signals","not yet "+h+"Y old","","Assets with P90 or P95 signals whose "+h+"-year horizon has not ended: not counted yet.");
+  }
+  function metaHtml(){
+    const benchOf=mk=>{ const b=(MK[mk]||{}).bench||{}; return b; };
+    const benchSpan=mk=>{ const b=benchOf(mk);
+      return '<b>'+esc(b.key||DASH)+'</b>'+(both()?" "+esc((MK[mk]||{}).label||mk):"")+(b.ok?(both()?"":" \u00b7 total return \u00b7 "+esc(month(b.from))+" \u2192 "+esc(month(b.to))):" \u00b7 unavailable"); };
+    const ccy=both()?"local currency ("+markets.map(cur).join(" / ")+")":cur(S.mk);
+    const basis=meta("Returns","nominal "+esc(ccy),"Nominal returns in local currency"+(both()?": BRL and USD values are never converted or normalized together":"")+". Real (CPI-deflated) CAGR and, for Brazil, the CDI are in the details for information only.");
+    if(S.view==="hist"){
+      const bt=(both()?markets:[S.mk]).map(m=>(MK[m].label+": "+(benchOf(m).label||""))).join(" \u00b7 ");
+      return meta(both()?"Benchmarks":"Benchmark",(both()?markets:[S.mk]).map(benchSpan).join(" \u00b7 "),bt+(both()?"":" (total return)"))+basis+
+        (both()?meta("Ranking","cross-market \u00b7 market-relative scores",XM_TEXT+" "+XM_TIP):"");
+    }
+    return meta("Execution","Close Below \u00b7 next week's open","The Drawdown Map's Walk-Forward Historical P90/P95 signals, executed at the first open of the next week.")+
+      meta("Lines","Walk-Forward Historical \u00b7 expanding, 5 years minimum","Each week's P90/P95 lines come from earlier weeks only (no look-ahead).")+basis;
+  }
+  function groupChips(){
+    const rows=inMarket();
+    return GROUPS.map(g=>{ const n=rows.filter(r=>r.a.prof.g===g).length, w=(RG[g]||{}).window_years;
+      return '<button type="button" class="pfs-fbtn'+(S.grp===g?' on':'')+'" data-grp="'+g+'"'+(n?'':' disabled')+' title="'+esc(GL(g)+" history"+(w?": common "+w+"-year window, "+RG[g].basis+" score":": raw statistics only")+". Shared by both views.")+'">'+esc(GL(g))+'<span class="fc">'+n+'</span></button>'; }).join("");
+  }
+  /* badge chips in their badge's color; the glyph shows the state: dot (any), check (require), cross (exclude) */
+  function badgeChips(){
+    const rows=view(), ids=S.view==="hist"?HIST_B:ENTRY_B.filter(id=>id!=="prolonged_p95"||curZone()!=="P90").concat([XLOSS,DQF]);
+    const eo=eligOnly();
+    const chips=ids.map(id=>{ const tiered=ENTRY_B.indexOf(id)>=0, s=V().bdg[id]||0;
+      /* Walk-Forward badges: eligible assets, plus those with only a provisional badge (unless Eligible only) */
+      const n=rows.filter(r=>hasBadge(r.a,id,tiered)).length, prov=tiered?rows.filter(r=>hasBadge(r.a,id,false)).length-n:0;
+      const counts=tiered?n+" eligible"+(prov?" and "+prov+" provisional only":"")+(eo?" (Eligible only: provisional badges not counted)":"")+". ":"";
+      const tip=counts+(id===XLOSS?"Assets with an Extreme loss alert: a worst loss of "+B.extreme_loss_alert.min_worst_mae+"%+ within 5 years after a P90/P95 entry, on fewer than "+B.high_risk.min_episodes+" episodes. A risk alert, not a badge.":
+        id===DQF?"Rows with a data-quality flag at the selected horizon: critical data, Walk-Forward signal-period coverage under "+Math.round(DATA.min_signal_coverage*100)+"% or entry path coverage under "+Math.round(DATA.min_path_share*100)+"%. Exclude to keep only clean data.":BADGES[id][0]+": "+BADGES[id][2]());
+      const state=s===1?"Required. ":s===-1?"Excluded. ":"";
+      return '<button type="button" class="pfs-fbtn pfs-bchip c-'+id+(s===1?' req':s===-1?' exc':'')+'" data-bdg="'+id+'" aria-pressed="'+(s!==0)+'" title="'+esc(state+tip+(curZone()?" Counts "+curZone()+" only.":"")+" Click: require \u2192 exclude \u2192 any. This filter applies to this "+(S.view==="hist"?"view":"zone mode")+" only.")+'">'+
+        '<i class="pfs-gl" aria-hidden="true">'+(s===1?"\u2713":s===-1?"\u2715":"")+'</i>'+esc(id===XLOSS?"\u26a0 Extreme loss":id===DQF?"\u26a0 Data quality":BADGES[id][0].replace("Historical ",""))+'<span class="fc">'+n+'</span>'+(prov&&!eo?'<span class="fp">+'+prov+' prov</span>':'')+'</button>'; }).join("");
+    if(S.view!=="entry") return chips+'<button type="button" data-both-halves class="pfs-fbtn'+(S.hist.bothHalves?' on':'')+'" aria-pressed="'+S.hist.bothHalves+'" title="'+esc(halvesTip)+'">Beat index 2/2 <span class="fc">'+rows.filter(r=>r.a.prof.halves.wins===2).length+'</span></button>';
+    return chips+'<button type="button" class="pfs-fbtn pfs-eonly'+(eo?' on':'')+'" data-elig="1" aria-pressed="'+eo+'" title="'+esc("Count and filter eligible badges only ("+STAT.eligible_min+"+ episodes); provisional badges stay visible, dimmed. This switch belongs to this zone mode.")+'"><i class="pfs-gl" aria-hidden="true">'+(eo?"\u2713":"")+'</i>Eligible only</button>';
+  }
+  function minsHtml(){
+    const f=V();
+    return minsOf(S.view).map(m=>'<label>'+esc(m[1])+'<input type="number" step="any" inputmode="decimal" data-min="'+m[0]+'" value="'+(f.min[m[0]]==null?"":f.min[m[0]])+'"></label>').join("");
+  }
+  function controls(){
+    const rows=inMarket(), sectors=Array.from(new Set(rows.map(r=>r.a.sec).filter(Boolean))).sort();
+    if(S.sec&&sectors.indexOf(S.sec)<0) S.sec="";
+    const seg=(label,attr,items,sel)=>'<div class="pfs-seg" role="group" aria-label="'+label+'"><span>'+label+'</span>'+items.map(([v,t,tip])=>'<button type="button" data-'+attr+'="'+v+'" class="'+(sel===v?'on':'')+'" aria-pressed="'+(sel===v)+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(t)+'</button>').join("")+'</div>';
+    board.querySelector(".pfs-bar").innerHTML=
+      seg("View","view",[["hist","Historical Profitability","Buy-and-hold CAGR within each market and history group"],["entry","Entry Performance","Historical Walk-Forward results after P90/P95 entries"]],S.view)+
+      seg("Market","mk",markets.map(m=>[m,MK[m].label,MK[m].label+": ranked against "+((MK[m].bench||{}).key||DASH)+", nominal "+cur(m)+" returns"]).concat([[ALL,"Both Markets",XM_TEXT+" "+XM_TIP]]),S.mk)+
+      '<label class="pfs-seg"><span>History</span><select class="pfs-sector" data-group-select aria-label="History group">'+
+      (S.view==="hist"?'<option value="overall"'+(overall()?' selected':'')+'>Overall</option>':'')+
+      GROUPS.map(g=>'<option value="'+g+'"'+(!overall()&&S.grp===g?' selected':'')+(rows.some(r=>r.a.prof.g===g)?'':' disabled')+'>'+esc(GL(g))+' \u00b7 '+({consolidated:"20+ years",established:"10\u201320 years",provisional:"5\u201310 years",emerging:"3\u20135 years",insufficient:"under 3 years"})[g]+'</option>').join("")+'</select></label>'+
+      (overall()?seg("Rank by","overall-h",OVERALL_YEARS.map(y=>[y,y+"Y CAGR","Compare all eligible stocks in this market over "+y+" years"]),S.hist.years):"")+
+      (S.view==="entry"?seg("Zone","zone",[["P90","P90"],["P95","P95"],["cmp","Compare","Show both zones without adding overlapping episodes"]],S.entry.zone)+
+        seg("Focus","hz",HZ.map(h=>[h,h+"Y","Holding period for sorting, filters, sample and comparison to any week"]),S.hz):"")+
+      '<button type="button" class="pfs-morebtn" data-more="1" aria-expanded="'+S.more+'" aria-controls="pfs-more">Filters <b></b></button>'+
+      '<button type="button" class="pfs-clear" data-clear="1">Clear filters</button>';
+    board.querySelector(".pfs-sector-wrap").innerHTML='<label class="pfs-seg"><span>Sector</span><select class="pfs-sector" data-sector aria-label="Sector"><option value="">All sectors</option>'+sectors.map(s=>'<option'+(S.sec===s?' selected':'')+'>'+esc(s)+'</option>').join("")+'</select></label>';
+    if(S.view==="entry"){
+      const names={asset:"Asset",ann:"Average per year",edge:"vs any week",win:"Positive entries",maew:"Worst loss",n:"Completed entries",exit:"Weeks to exit",freq:"Signals per decade"};
+      board.querySelector(".pfs-sector-wrap").insertAdjacentHTML("beforeend",'<label class="pfs-seg"><span>Order</span><select class="pfs-sector" data-order aria-label="Entry order">'+SORT_KEYS[S.entry.zone].map(k=>{
+        const [z,field]=k.split("."), label=k==="asset"?"Asset":z==="ref"?"Any-week return":(curZone()?"":z+" ")+names[field];
+        return '<option value="'+esc(k)+'"'+(V().sort===k?' selected':'')+'>'+esc(label)+'</option>'; }).join("")+'</select></label>');
+    }
+    board.querySelector(".pfs-bdgs").innerHTML='<b>Profile</b><div class="pfs-cl">'+badgeChips()+'</div>';
+    board.querySelector(".pfs-lede").textContent=ledeText();
+    board.querySelector(".pfs-more").hidden=!S.more;
+    const mk=S.view==="hist"?"hist":"entry:"+S.entry.zone;
+    if(minsView!==mk){ board.querySelector(".pfs-mins").innerHTML=minsHtml(); minsView=mk; }
+  }
+  function renderRows(){
+    defaults();
+    const rows=view(), shown=rows.filter(matches);
+    table.className="dq-table pfs-table "+(S.view==="hist"?"is-hist":"is-entry"+(S.entry.zone==="cmp"?" is-cmp":""));
+    table.querySelector("thead").innerHTML=headHtml();
+    const f=V();
+    table.querySelectorAll("th[data-sort]").forEach(th=>{ const on=th.getAttribute("data-sort")===f.sort&&(!th.dataset.returnH||th.dataset.returnH===S.hz);
+      th.classList.toggle("is-asc",on&&f.dir==="asc"); th.classList.toggle("is-desc",on&&f.dir==="desc");
+      if(on) th.setAttribute("aria-sort",f.dir==="asc"?"ascending":"descending"); else th.removeAttribute("aria-sort"); });
+    const cols=S.view==="hist"?histCols().length:ecols().length;
+    function renderBlock(group){
+      const ordered=sorted(group);
+      if(S.view==="hist") return ordered.map(histRow).join("");
+      const row=S.entry.zone==="cmp"?cmpRow:zoneRow;
+      const bands=ordered.map(r=>bandOf(r.a,f.sort)), many=bandDividers(f.sort)&&new Set(bands).size>1;
+      return ordered.map((r,i)=>{ let sep="";
+        if(many&&(i===0||bands[i]!==bands[i-1])){ const n=bands.filter(b=>b===bands[i]).length, l=bandLabel(f.sort,bands[i]);
+          sep='<tr class="pfs-band" data-band="'+bands[i]+'"><td colspan="'+cols+'"'+(l[1]?' title="'+esc(l[1])+'"':'')+'><span>'+esc(l[0])+'</span><em>'+n+'</em></td></tr>'; }
+        return sep+row(r); }).join("");
+    }
+    const body=both()?markets.map(m=>{
+      const group=shown.filter(r=>r.a.mk===m);
+      return group.length?'<tr class="pfs-market"><th scope="rowgroup" colspan="'+cols+'">'+esc(MK[m].label)+' <small>'+esc(indexName(m))+' \u00b7 '+group.length+' stocks</small></th></tr>'+renderBlock(group):"";
+    }).join(""):renderBlock(shown);
+    tbody.innerHTML=body||'<tr><td colspan="'+cols+'" class="pfs-empty">'+(rows.length?"No asset of this universe matches the filters.":"No asset in this group.")+'</td></tr>';
+    const own=viewFilters(S.view);
+    const shared=[S.sec].filter(Boolean);
+    const q=search&&search.value.trim()?['search "'+search.value.trim()+'"']:[];
+    const all=shared.concat(q,own);
+    /* filters kept by the other view, or by another zone mode, are listed and never applied here */
+    const notes=S.view==="hist"?[["Entry Performance",[].concat(...EMODES.map(m=>viewFilters("entry",m)))]]:
+      [["Historical Profitability",viewFilters("hist")]].concat(EMODES.filter(m=>m!==S.entry.zone).map(m=>[modeLabel(m),viewFilters("entry",m)]));
+    const kept=notes.reduce((n,item)=>n+item[1].length,0);
+    board.querySelector(".pfs-readout").innerHTML='<span><b>'+shown.length+'</b> of '+rows.length+' stocks \u00b7 '+esc(both()?"Local market rankings":mkLabel())+
+      (overall()?' \u00b7 Overall '+S.hist.years+'Y \u00b7 '+rows.filter(r=>histRank(r.a)!=null).length+' ranked before filters':'')+
+      ' \u00b7 % per year, no currency conversion'+(all.length?' \u00b7 '+esc(all.join(", ")):'')+'</span>'+
+      (kept?'<span class="pfs-note">'+kept+' saved filter'+(kept===1?'':'s')+' in other views (not applied)</span>':'');
+    board.querySelector("[data-clear]").disabled=!all.length&&!kept;
+    board.querySelector(".pfs-morebtn b").textContent=all.length||"";
+  }
+  function refresh(){ defaults(); controls(); renderRows(); }
+  function methodHtml(){
+    const historical=S.view==="hist", ids=historical?HIST_B:ENTRY_B.filter(id=>id!=="prolonged_p95"||curZone()!=="P90");
+    const group=RG[S.grp], rules=CFG.profitability;
+    const how=historical?(overall()?"Overall compares all eligible stocks in each market on the same "+S.hist.years+"-year buy-and-hold CAGR, regardless of history group. Without this chart window a stock has no position. Profiles still use the stock's original group.":group.window_years?"Buy once and hold over the Drawdown Map's "+group.window_years+"-year window. Start at the last observed week on or before the anniversary and value the holding at the latest chart price. Annualize over the elapsed weeks.":"This history group has no comparable buy-and-hold window."):
+      "Historical, Walk-Forward, Close Below: buy after the first P90 or P95 close in each episode, at the next week's open or its documented fallback. At 52, 156 and 260 weeks, average the completed entries just as in Results.";
+    const example=historical?"Beat index 2/2 means the stock beat its local index in both halves of the last decade. Open the stock to see both annual returns and the weaker margin. A tie is not a win; missing prices are not a loss. Filters never renumber the CAGR ranking.":
+      "Avg/yr is the mean of each completed entry's annualized return over 1, 3 or 5 nominal years. The details also show the mean without the best entry; a single episode leaves no sample for this test. P90 and P95 can be the same purchase.";
+    const eligible=historical?"At least "+rules.min_entries+" valid purchases, "+Math.round(rules.min_coverage*100)+"% observation, "+Math.round(rules.min_benchmark_coverage*100)+"% index coverage, "+Math.round(rules.min_mae_coverage*100)+"% measured paths and "+CFG.normalization.min_assets+" comparable stocks. Excluded funds and critical data are not ranked.":
+      "Each badge uses its own measured episodes: "+STAT.eligible_min+"+ eligible, "+STAT.provisional_min+"\u2013"+(STAT.eligible_min-1)+" provisional, fewer than "+STAT.provisional_min+" not evaluated. For zone exits, all signals need "+followWeeks+" weeks of follow-up; non-exits stay in the sample. Missing closes before exit are not filled.";
+    return '<div class="pfs-method-body"><section><h4>How to read this list</h4><p>'+esc(how)+'</p><p>'+esc(example)+'</p></section>'+
+      '<section><h4>Profiles</h4><dl class="pfs-rules">'+ids.map(id=>'<dt>'+esc(BADGES[id][0])+'</dt><dd>'+esc(BADGES[id][2]())+'</dd>').join("")+'</dl></section>'+
+      '<details><summary>Eligibility and limits</summary><p>'+esc(eligible)+' Returns include dividends and splits. Holdings overlap and the watchlist excludes delisted companies. No demonstrated predictive power.</p></details></div>';
+  }
+  function renderBoard(){
+    if(D.error||!R.length){
+      board.innerHTML='<div class="dq-shell"><div class="pfs-error">Profitability data is unavailable in this run'+(D.error?': '+esc(D.error):'.')+'</div></div>';
+      return false;
+    }
+    board.innerHTML='<div class="dq-shell"><header class="pfs-hero"><div class="pfs-id">'+
+      '<h2>Profitability<span class="pfs-ver" title="'+esc("Methodology v"+D.v+" \u00b7 generated "+D.generated)+'">v'+esc(D.v)+'</span></h2>'+
+      '<p class="pfs-lede"></p>'+
+      '<p class="pfs-nf" title="'+esc(NOT_FORECAST+" "+NF_CHECK)+'">\u26a0 Historical description, no demonstrated predictive power</p></div>'+
+      '<button type="button" class="pfs-info" data-method="1" title="Formulas, groups, normalization, data rules, limits and revisions"><b>i</b>Methodology</button></header>'+
+      '<div class="pfs-bar"></div>'+
+      '<div class="pfs-filters pfs-more" id="pfs-more" hidden><div class="pfs-sector-wrap"></div>'+
+      '<div class="pfs-chips pfs-bdgs" role="group" aria-label="Classification"></div>'+
+      '<div class="pfs-mins"></div></div><div class="pfs-readout" aria-live="polite"></div>'+
+      '<div class="dq-table-wrap"><table class="dq-table pfs-table"><thead></thead><tbody></tbody></table></div></div>';
+    table=board.querySelector(".pfs-table"); tbody=table.querySelector("tbody");
+    refresh();
+    board.addEventListener("click",e=>{
+      const t=e.target.closest&&e.target.closest("button,th[data-sort],tr.pfs-row");
+      if(!t) return;
+      if(t.dataset.view){ if(S.view!==t.dataset.view){ S.view=t.dataset.view; } refresh(); return; }
+      if(t.dataset.mk){ S.mk=t.dataset.mk; refresh(); return; }
+      if(t.dataset.overallH){ S.hist.years=t.dataset.overallH; S.hist.sort="rank"; S.hist.dir="asc"; refresh(); board.querySelector('[data-overall-h="'+S.hist.years+'"]').focus(); return; }
+      if(t.dataset.hz){ S.hz=t.dataset.hz; savePrefs(); refresh(); return; }
+      if(t.dataset.zone){ S.entry.zone=t.dataset.zone; savePrefs(); refresh(); return; }
+      if(t.dataset.grp){ S.grp=t.dataset.grp; refresh(); return; }
+      if(t.dataset.bdg){ const f=V(), id=t.dataset.bdg, s=f.bdg[id]||0, n=s===0?1:s===1?-1:0; if(n) f.bdg[id]=n; else delete f.bdg[id]; controls(); renderRows(); return; }
+      if(t.dataset.elig){ const f=V(); f.elig=!f.elig; controls(); renderRows(); return; }
+      if(t.hasAttribute("data-both-halves")){ S.hist.bothHalves=!S.hist.bothHalves; refresh(); board.querySelector("[data-both-halves]").focus(); return; }
+      if(t.dataset.clear){
+        S.sec=""; S.hist.bothHalves=false; for(const f of [S.hist,...Object.values(S.entry.m)]){ f.bdg={}; f.min={}; if("elig" in f) f.elig=false; }
+        if(search&&search.value){ search.value=""; search.dispatchEvent(new Event("input",{bubbles:true})); }
+        minsView=null; refresh(); return;
+      }
+      if(t.dataset.pfs){ openDetail(t.dataset.pfs); return; }
+      if(t.dataset.method){ openMethod(); return; }
+      if(t.dataset.more){ S.more=!S.more; t.setAttribute("aria-expanded",String(S.more)); board.querySelector(".pfs-more").hidden=!S.more; return; }
+      if(t.matches("th[data-sort]")){ const f=V(), k=t.getAttribute("data-sort"), h=t.dataset.returnH;
+        if(overall()&&k.startsWith("last")) S.hist.years=k.slice(4);
+        if(k===f.sort&&(!h||h===S.hz)) f.dir=f.dir==="asc"?"desc":"asc"; else { f.sort=k; f.dir=(k==="rank"||k==="asset"||/\.(maew|exit)$/.test(k))?"asc":"desc"; }
+        if(h) S.hz=h;
+        if(S.view!=="hist") savePrefs();
+        refresh(); table.querySelector('th[data-sort="'+k+'"]'+(h?'[data-return-h="'+h+'"]':'')).focus(); return; }
+      if(t.matches("tr.pfs-row")) openDetail(t.getAttribute("data-key"));
+    });
+    board.addEventListener("keydown",e=>{ if(e.target.matches("th[data-sort]")&&(e.key==="Enter"||e.key===" ")){ e.preventDefault(); e.target.click(); } });
+    board.addEventListener("change",e=>{ const t=e.target;
+      if(t.hasAttribute("data-group-select")){
+        if(S.view==="hist"){
+          const next=t.value==="overall";
+          if(next!==S.hist.overall){ S.hist.sort="rank"; S.hist.dir="asc"; }
+          S.hist.overall=next;
+        }
+        if(t.value!=="overall") S.grp=t.value;
+      }
+      else if(t.hasAttribute("data-sector")) S.sec=t.value;
+      else if(t.hasAttribute("data-order")){ V().sort=t.value; V().dir=t.value==="asset"||/\.(maew|exit)$/.test(t.value)?"asc":"desc"; savePrefs(); }
+      else return;
+      refresh(); board.querySelector(t.hasAttribute("data-group-select")?"[data-group-select]":t.hasAttribute("data-sector")?"[data-sector]":"[data-order]").focus();
+    });
+    board.addEventListener("input",e=>{
+      const t=e.target; if(!t.dataset.min) return;
+      const v=t.value.trim()===""?null:Number(t.value);
+      V().min[t.dataset.min]=isNum(v)?v:null; renderRows();
+    });
+    return true;
+  }
+
+  /* ---- details dialog ---- */
+  let modal=null;
+  const td=(v,cls)=>'<td class="v '+(cls||"")+'">'+v+'</td>';
+  function tableHtml(head,rows){
+    return '<div class="fd-table-wrap"><table class="fd-table"><thead><tr>'+head.map((h,i)=>'<th'+(i?' class="r"':'')+'>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
+  }
+  const trow=(label,cells,tip)=>'<tr><td'+(tip?' title="'+esc(tip)+'"':'')+'>'+label+'</td>'+cells.join("")+'</tr>';
+  const noteHtml=(cls,title,text)=>'<div class="fd-note '+cls+'"><b>'+esc(title)+'</b>'+esc(text)+'</div>';
+  function profBox(a){
+    const p=a.prof, g=RG[p.g]||{}, m=MK[a.mk]||{}, br=!!m.cdi;
+    const hs=Object.keys(p.h||{}).sort(), iss=histIssues(a);
+    let html='<div class="fd-box"><h4>Balanced score \u00b7 not the return rank</h4><div class="pfs-big"><strong>'+num(p.score,1)+'</strong><span>'+
+      (isNum(p.score)?'rank '+p.rank+' of '+p.rank_n+' in the '+esc(GL(p.g))+' ranking ('+esc(m.label)+')'+(isNum(p.pct)?' \u00b7 percentile '+p.pct.toFixed(1):'')+
+        (p.xrank!=null?' \u00b7 combined balanced-score position '+p.xrank+' of '+p.xrank_n:''):esc(p.why||"No comparable score"))+'</span></div>'+
+      '<p>'+(p.win?'Common '+p.win.y+'-year window: entries from '+esc(p.win.from)+' to the last complete week '+esc(p.win.to)+'. ':'')+'Score basis: '+esc(g.basis||"")+'. Benchmark: '+esc(m.bench?m.bench.label:"")+'. Nominal '+esc(m.currency||"")+' returns. '+esc(NOT_FORECAST)+'</p>'+
+      (iss.length?'<div class="fd-notes">'+noteHtml("gap","Data quality",iss.join(" "))+'</div>':'');
+    if(hs.length){
+      const R_=(label,f,tip)=>trow(label,hs.map(h=>td(f(p.h[h]||{}))),tip);
+      html+=tableHtml(["Any week"].concat(hs.map(h=>h+"Y"+(h==="1"?" (info)":""))),[
+        R_("Valid / expected entries",s=>s.n+" / "+s.exp),
+        R_("Coverage",s=>isNum(s.cov)?(s.cov*100).toFixed(1)+"%":DASH),
+        R_("Non-overlapping holding periods",s=>s.nonov==null?DASH:s.nonov,"Holding periods that do not overlap. They still share market regimes and crises, so they are not independent observations."),
+        R_("Entry period",s=>s.from?month(s.from)+" \u2192 "+month(s.to):DASH),
+        R_("Median CAGR",s=>'<span class="'+tone(s.med)+'">'+pct(s.med)+'</span>'),
+        R_("Mean CAGR",s=>pct(s.mean)),
+        R_("P25 CAGR (downside)",s=>pct(s.p25)),
+        R_("Worst CAGR",s=>pct(s.worst)),
+        R_("Worst total return",s=>pct(s.wtr)),
+        R_("Win rate (total return > 0)",s=>rate(s.win,1)),
+        R_("Beat the benchmark",s=>rate(s.out,1)+(s.cmp!=null?' <small>('+s.cmp+')</small>':'')),
+        R_("Median excess return (paired)",s=>'<span class="'+tone(s.ex)+'">'+pp(s.ex)+'/yr</span>',"Median of each entry's CAGR minus the benchmark's CAGR over the same weeks."),
+        R_("Median MAE",s=>loss(s.mae),"Deepest weekly close below the entry price during the holding period."),
+        R_("P90 MAE",s=>loss(s.mae90)),
+        R_("Worst MAE",s=>loss(s.maew)),
+        R_("Losses deeper than 20% / 30%",s=>rate(s.m20,1)+" / "+rate(s.m30,1)),
+        br?R_("CDI median CAGR \u00b7 beat CDI",s=>s.cdi_n?pct(s.cdi)+" \u00b7 "+rate(s.cdi_beat,0):DASH,"Information only: the CDI accrued over each entry's own sessions."):"",
+        R_("Real median CAGR (info)",s=>s.real_n?pct(s.real)+' <small>('+s.real_n+')</small>':DASH,"Deflated by the monthly CPI where it covers both months. Information only."),
+        R_("Eligibility",s=>s.ok?'<span class="pos">eligible</span>':'<span title="'+esc(s.why||"")+'">'+esc(s.why||"not eligible")+'</span>')
+      ]);
+      const scored=Object.keys(g.score_horizons||{}).filter(h=>p.h[h]&&p.h[h].s);
+      if(scored.length){
+        const PL=[["med","median_cagr","Median CAGR","med"],["p25","downside_p25","P25 CAGR","p25"],["out","outperformance","Outperformance rate","out"],["mae","resilience_mae","Median MAE (lower is better)","mae"]];
+        const rows=[];
+        scored.forEach(h=>{ const s=p.h[h];
+          PL.forEach(([sk,wk,label,raw])=>{ const sc=s.s[sk], w=PW[wk];
+            rows.push(trow(h+"Y \u00b7 "+label,[td(raw==="out"?rate(s[raw],1):raw==="mae"?loss(s[raw]):pct(s[raw])),td(num(sc,1)),td(w.toFixed(2)),td(isNum(sc)?(sc*w).toFixed(1):DASH)])); });
+          rows.push('<tr class="tot"><td>P'+h+'Y</td>'+td("")+td("")+td("")+td(num(s.sc,1))+'</tr>'); });
+        rows.push('<tr class="tot"><td>Profitability Score = '+esc(Object.entries(g.score_horizons).map(([h,w])=>w+" \u00d7 P"+h+"Y").join(" + "))+'</td>'+td("")+td("")+td("")+td(num(p.score,1))+'</tr>');
+        html+='<h4 style="margin-top:12px">Score build-up</h4>'+tableHtml(["Pillar","Raw","Score 0\u2013100","Weight","Contribution"],rows)+
+          '<p>Each score is the percentile position among the '+scored.map(h=>(D.pop.prof[a.mk][p.g][h]||[]).length+" assets of the "+GL(p.g)+" "+h+"Y ranking").join(" and ")+'.</p>';
+      }
+    }
+    return html+'</div>';
+  }
+  function entryBox(a){
+    const s=a.strat, ref=(s.ref||{}).d||{}, cols=[];
+    ZONES.forEach(z=>HZ.forEach(h=>cols.push([z,h])));
+    const c=f=>cols.map(([z,h])=>{ const q=zd(a,z,h); return td(q.n?f(q,z,h):DASH); });
+    let html='<div class="fd-box"><h4>Entry performance \u00b7 P90/P95 Walk-Forward</h4>'+
+      '<p>Historical Walk-Forward from '+esc(s.wf_start||DASH)+'. The return rows below use the same completed holdings, nominal years and averages as Drawdown Map Results (Close Below). '+
+      (s.dq&&isNum(s.dq.cov)?'Signal-period weeks observed: '+s.dq.cov.toFixed(1)+'%. ':'')+'</p>';
+    const notes=[];
+    ZONES.forEach(z=>{ const iss=Array.from(new Set(HZ.flatMap(h=>zoneIssues(a,z,h)))); if(iss.length) notes.push(noteHtml("gap",z+" data quality",iss.join(" "))); });
+    if(a.prof.code==="data"&&s.dq&&s.dq.ok&&s.wf_start) notes.push(noteHtml("proxy","Different samples","The entry statistics use the Walk-Forward signal period, which passes its data rule; the Historical Profitability window does not ("+(a.prof.why||"")+")."));
+    if(notes.length) html+='<div class="fd-notes">'+notes.join("")+'</div>';
+    html+=tableHtml(["Entries"].concat(cols.map(([z,h])=>z+" \u00b7 "+h+"Y")),[
+      trow("Signals \u00b7 completed \u00b7 maturing",cols.map(([z,h])=>td(zone(a,z).tot+" \u00b7 "+(zd(a,z,h).n||0)+" \u00b7 "+mat(a,z,h)[0]))),
+      trow("Reliability",cols.map(([z,h])=>{ const q=zd(a,z,h); return td(q.n?meter(q.n)+'<small>'+esc(REL[relLevel(q.n)][0])+'</small>':'<small>'+esc(reason(a,z,h)[0])+'</small>'); })),
+      trow("Avg per year",c(q=>'<span class="'+tone(q.map.ann)+'">'+erPct(q.map.ann)+'</span>')),
+      trow("Avg total return",c(q=>erPct(q.map.end))),
+      trow("Any week, same period (avg/yr)",cols.map(([z,h])=>td(ref[h]?.map?erPct(ref[h].map.ann):DASH))),
+      trow("vs any week",c(q=>'<span class="'+tone(q.map.edge)+'">'+erEdge(q.map.edge)+'/yr</span>'),"Zone average per year minus the Any week average per year."),
+      trow("Median excess over the local index (actual days, paired)",c(q=>pp(q.ex)+'/yr')),
+      trow("Beat the benchmark",c(q=>rate(q.out,0))),
+      trow("Win rate",c(q=>Math.round(q.map.win)+"%")),
+      trow("Median max loss (covered paths)",c(q=>loss(q.mae)),MAXLOSS_TIP),
+      trow("Worst observed loss after buying",c(q=>lossText(q)),MAXLOSS_TIP),
+      trow("Entries with their path observed",c(q=>rate(q.pth,0)),"Share of the entries with "+Math.round((CFG.path_coverage||.9)*100)+"% or more of their holding path observed.")
+    ]);
+    const fr=z=>zone(a,z).fr||{};
+    html+='<h4 style="margin-top:12px">Recovery after the entry (entries with 12 months complete)</h4>'+tableHtml(["Zone","Entries","Median weeks to +"+Math.round(REC.target*100)+"%","Within 13 \u00b7 26 \u00b7 52 weeks","Median MAE before the target"],
+      ZONES.map(z=>{ const q=fr(z); return trow(z,[td(q.n+(q.excl?' <small>('+q.excl+' excl.)</small>':'')),td(q.n?(isNum(q.med)?q.med.toFixed(1):"not reached"):DASH),
+        td(q.n?rate(q.hit13,0)+" \u00b7 "+rate(q.hit26,0)+" \u00b7 "+rate(q.hit52,0):DASH),td(loss(q.mae_before))]); }));
+    ZONES.forEach(z=>{ const zz=zone(a,z), sig=zz.signals||[], drop=zz.drop||[];
+      if(sig.length) html+='<p><b>'+z+'</b> signals in the score set, with 3Y and 5Y exits observed (week \u00b7 line \u00b7 adjusted fill price):</p><div class="pfs-signals">'+sig.map(x=>'<span>'+esc(x[0])+' \u00b7 '+x[1]+'% \u00b7 '+num(x[2],2)+'</span>').join("")+'</div>';
+      if(drop.length) html+='<p><b>'+z+'</b> entries kept out of the scores (an exit week was not observed; the carried previous close is never used as an exit). They stay in every horizon whose exit was observed:</p><div class="pfs-signals">'+drop.map(x=>'<span>'+esc(x[0])+' \u00b7 '+esc(x[1].map(h=>h+"Y").join(" + "))+' exit unobserved</span>').join("")+'</div>'; });
+    return html+'</div>';
+  }
+  function scoreBox(a){
+    const s=a.strat, cols=[];
+    ZONES.forEach(z=>["3","5"].forEach(h=>cols.push([z,h])));
+    const c=(f)=>cols.map(([z,h])=>td(f(zh(a,z,h),zone(a,z),z,h)));
+    const combined=isNum(s.score)?(s.kind==="combined"?"Combined":"Partial \u00b7 "+s.kind+" only")+" \u00b7 "+s.status+" \u00b7 rank "+s.rank+" of "+s.rank_n:(s.why||"No comparable score");
+    let html='<div class="fd-box"><h4>Entry scores \u00b7 relative position, informational</h4>'+
+      '<p>Relative positions among the assets of '+esc((MK[a.mk]||{}).label||a.mk)+' with '+STAT.provisional_min+'+ episodes in the score set and a peer group of '+CFG.normalization.min_assets+'. Score set: episodes with a valid execution and both 3Y and 5Y exits observed. They describe past entries; they are not evidence that future entries will outperform. Strategy ('+ZW.P90+' \u00d7 P90 + '+ZW.P95+' \u00d7 P95): '+(isNum(s.score)?'<b>'+num(s.score,1)+'</b> \u2014 ':'no score \u2014 ')+esc(combined.replace(/\.\s*$/,""))+'.</p>';
+    html+=tableHtml(["Score set: 3Y and 5Y exits observed"].concat(cols.map(([z,h])=>z+" \u00b7 "+h+"Y")),[
+      trow("Signals \u00b7 executed \u00b7 score set",cols.map(([z,h])=>td(h==="3"?zone(a,z).tot+" \u00b7 "+zone(a,z).fill+" \u00b7 "+zone(a,z).ns:""))),
+      trow("Kept out: an exit week unobserved",cols.map(([z,h])=>td(h==="3"?String((zone(a,z).drop||[]).length):"")),"Executed entries whose 3Y or 5Y exit week was not observed. They stay in the descriptive statistics of every horizon whose exit was observed, and in the 5Y risk readings when the 5Y exit was."),
+      trow("5Y risk set (Low/High Risk, Extreme loss)",cols.map(([z,h])=>td(h==="5"?String(zone(a,z).n5):"")),"Every episode with its 5Y exit observed, whatever its 3Y exit."),
+      trow("Zone score status",cols.map(([z,h])=>td(h==="3"?esc((ZCODE[zone(a,z).code]||zone(a,z).code||"")):""))),
+      trow("Entries with their path observed",cols.map(([z,h])=>{ const p=((zone(a,z).dq||{}).path||{})[h]; return td(isNum(p)?p.toFixed(0)+"%":DASH); }),"Share of the score-set episodes with "+PATHMIN+"% or more of their holding path observed at that horizon; the zone needs "+Math.round(DATA.min_path_share*100)+"% at 3Y and at 5Y."),
+      trow("Median CAGR",c(q=>'<span class="'+tone(q.med)+'">'+pct(q.med)+'</span>')),
+      trow("Any-week median CAGR (score set)",cols.map(([z,h])=>td(pct(((s.ref||{})[h]||{}).med))),"Every eligible week of the same Walk-Forward period with both 3Y and 5Y exits observed: "+((s.ref||{}).n||0)+" weeks"+((s.ref||{}).miss?" ("+s.ref.miss+" kept out for an unobserved exit)":"")+"."),
+      trow("Uplift vs any week",c(q=>'<span class="'+tone(q.up)+'">'+pp(q.up)+'/yr</span>')),
+      trow("Win rate",c(q=>rate(q.win,0))),
+      trow("Median MAE",c(q=>loss(q.mae))),
+      trow("Pillar scores (CAGR \u00b7 uplift \u00b7 win \u00b7 MAE)",c(q=>q.s&&[q.s.med,q.s.up,q.s.win,q.s.mae].some(isNum)?[q.s.med,q.s.up,q.s.win,q.s.mae].map(v=>num(v,0)).join(" \u00b7 "):DASH)),
+      '<tr class="tot"><td>Zone<sub>H</sub> score</td>'+c(q=>num(q.sc,1)).join("")+'</tr>',
+      '<tr class="tot"><td>Zone score (0.4 \u00d7 3Y + 0.6 \u00d7 5Y)</td>'+cols.map(([z,h])=>td(h==="5"?num(zone(a,z).s,1):"")).join("")+'</tr>'
+    ]);
+    return html+'<p>Zone<sub>H</sub> = '+esc(Object.entries(SW).map(([k,v])=>v.toFixed(2)+" \u00d7 "+({median_cagr:"S(median CAGR)",uplift:"S(uplift)",win_rate:"S(win rate)",risk_mae:"S\u2193(median MAE)"})[k]).join(" + "))+'. The 3Y and 5Y indicators use the same score-set episodes.</p></div>';
+  }
+  const ZCODE={excluded:"not ranked",data:"data quality",short:"history under 5 years",none:"no signal",maturing:"maturing",sample:"under "+STAT.provisional_min+" episodes",group:"no peer group of "+(CFG.normalization||{}).min_assets,scored:"scored"};
+  function checksHtml(list,h){
+    return '<ul class="pfs-checks">'+(list||[]).map(c=>{ const f=CHECKS[c[0]], d=f?f(h):[c[0],"",""];
+      return '<li class="'+(c[2]?'ok':'no')+'">'+esc(d[0])+': <b>'+(c[1]==null?"not reached":esc(c[1])+d[2])+'</b> (rule '+esc(d[1])+')</li>'; }).join("")+'</ul>';
+  }
+  function badgeBox(a){
+    const row=id=>{ const e=(a.eval||{})[id]||{state:"na"}, d=BADGES[id];
+      let body='';
+      if(e.zones){
+        /* 1.2.0: each zone's evidence tier (eligible, provisional, insufficient) and what kept it from a badge */
+        body=ZONES.map(z=>{ const q=e.zones[z]||{state:"na"};
+          const tier=q.tier==="insufficient"?(q.data?"data quality \u00b7 ":"")+"insufficient evidence ("+q.n+" of "+q.min+" episodes)":
+            q.tier?q.tier+" \u00b7 "+q.n+" episode"+(q.n===1?"":"s"):"";
+          const label=q.state==="na"?(q.tier==="insufficient"?(q.data?"data quality":"insufficient"):"not evaluated"):q.state;
+          return '<div><b>'+z+'</b> <span class="pfs-state '+q.state+(q.data&&q.state==="na"?' dq':'')+'">'+label+'</span> '+(tier?'<span class="pfs-tierlbl'+(q.tier==="provisional"?' prov':'')+'">'+esc(tier)+'</span> ':'')+
+            (q.checks?checksHtml(q.checks,"5"):'<small>'+esc(q.why?q.why+(q.data?" Data quality prevented the evaluation.":""):"")+'</small>')+'</div>'; }).join("");
+        if(e.conflict) body+='<p class="neg">Withheld: contradicted by High Historical Risk in '+esc(e.conflict.join(", "))+'.</p>';
+      } else body=e.checks?checksHtml(e.checks,e.h):'<small>'+esc(e.why||"")+'</small>';
+      const won=(a.badges||[]).filter(x=>x.id===id), provOnly=won.length&&won.every(x=>x.prov);
+      return trow('<b>'+esc(d[0])+'</b><br><small>'+esc(d[1])+(e.h?" \u00b7 "+e.h+"Y":"")+'</small>',['<td><span class="pfs-state '+e.state+'">'+(e.state==="na"?"not evaluated":e.state+(provOnly?" \u00b7 prov.":""))+'</span></td>','<td class="b">'+body+'<div><small>'+esc(d[2]())+'</small></div></td>']);
+    };
+    const alerts=(a.alerts||[]).map(al=>noteHtml("gap","\u26a0 Extreme loss \u00b7 "+al.zone,alertText(al))).join("");
+    return '<div class="fd-box"><h4>Profile criteria</h4>'+tableHtml(["Profile","State","Criteria and values"],(S.view==="hist"?HIST_B:ENTRY_B).map(row))+
+      (S.view!=="hist"&&alerts?'<div class="fd-notes">'+alerts+'</div>':'')+'</div>';
+  }
+  function fullBox(a){
+    const f=a.prof.full||{}, hs=Object.keys(f).sort(), br=!!(MK[a.mk]||{}).cdi;
+    const R_=(label,fn,tip)=>trow(label,hs.map(h=>td(fn(f[h]||{}))),tip);
+    return '<div class="fd-box"><h4>Full history \u00b7 for consultation (not scored)</h4>'+tableHtml(["Any week"].concat(hs.map(h=>h+"Y")),[
+      R_("Valid / expected entries",s=>s.n+" / "+s.exp),R_("Entry period",s=>s.from?month(s.from)+" \u2192 "+month(s.to):DASH),
+      R_("Non-overlapping holding periods",s=>s.nonov==null?DASH:s.nonov,"They still share market regimes and crises: not independent observations."),R_("Median CAGR",s=>pct(s.med)),R_("P25 CAGR",s=>pct(s.p25)),
+      R_("Win rate",s=>rate(s.win,1)),R_("Beat the benchmark",s=>rate(s.out,1)),R_("Median excess return (paired)",s=>pp(s.ex)+"/yr"),
+      R_("Median MAE",s=>loss(s.mae)),br?R_("CDI median CAGR",s=>pct(s.cdi)):"",R_("Real median CAGR (info)",s=>pct(s.real))])+
+      '<p>Assets with different histories are not comparable here: the scores use only the common windows.</p></div>';
+  }
+  function dataBox(a){
+    const notes=[], s=a.strat;
+    if(a.x) notes.push(noteHtml("gap","Not ranked",a.x));
+    if(a.dq.crit.length) notes.push(noteHtml("gap","Critical data",a.dq.crit.join(", ")+": not scored; see Data Quality."));
+    if(a.dq.warn.length) notes.push(noteHtml("proxy","Data warnings",a.dq.warn.join(", ")+" (see Data Quality)."));
+    if(a.div===0) notes.push(noteHtml("proxy","Dividends","No dividend or split adjustment in the window: right for a non-payer; otherwise total return may be understated."));
+    return '<div class="fd-box"><h4>Data</h4><dl class="fd-kv"><dt>Source</dt><dd>'+esc(a.fonte||DASH)+'</dd><dt>Adjustment</dt><dd>'+esc(a.adj||DASH)+'</dd>'+
+      '<dt>History</dt><dd>'+esc(a.start)+' \u2192 '+esc(a.end)+' ('+num(a.years,1)+' years, '+esc(GL(a.hs))+')</dd>'+
+      (a.div!=null?'<dt>Ex-date adjustments in the window</dt><dd>'+a.div+'</dd>':'')+
+      '<dt>Walk-Forward signal period</dt><dd>'+(s.wf_start?esc(s.wf_start)+' \u2192 '+esc(a.end)+(s.dq&&isNum(s.dq.cov)?' \u00b7 '+s.dq.cov.toFixed(1)+'% of the weeks observed (minimum '+Math.round(DATA.min_signal_coverage*100)+'%)':''):'none (under 5 years of history)')+'</dd>'+
+      ZONES.map(z=>{ const p=(zone(a,z).dq||{}).path||{}; return ["3","5"].some(h=>isNum(p[h]))?'<dt>'+z+' score-set entries with their path observed</dt><dd>'+["3","5"].map(h=>h+"Y "+(isNum(p[h])?p[h].toFixed(0)+"%":DASH)).join(" \u00b7 ")+' (minimum '+Math.round(DATA.min_path_share*100)+'% at each)</dd>':''; }).join("")+
+      '</dl>'+(notes.length?'<div class="fd-notes" style="margin-top:10px">'+notes.join("")+'</div>':'')+'</div>';
+  }
+  /* methodology: the header button opens it in a dialog */
+  let mmodal=null;
+  function openMethod(){
+    if(!mmodal){
+      mmodal=document.createElement("dialog"); mmodal.className="pfs-modal pfs-mmodal"; mmodal.setAttribute("aria-label","Profitability methodology");
+      document.body.appendChild(mmodal);
+      mmodal.addEventListener("click",e=>{ if(e.target===mmodal||e.target.closest(".fd-x")) mmodal.close(); });
+    }
+    mmodal.innerHTML='<div class="fd-card"><div class="fd-head"><div class="fd-title"><span class="fd-kicker">Profitability \u00b7 methodology v'+esc(D.v)+' \u00b7 generated '+esc(D.generated)+'</span>'+
+      '<span class="nm">'+(S.view==="hist"?"How historical returns are ranked":"How entries are compared")+'</span></div><button type="button" class="fd-x" aria-label="Close">\u00d7</button></div>'+methodHtml()+'</div>';
+    if(!mmodal.open) mmodal.showModal();
+    mmodal.scrollTop=0;
+  }
+  function rowFor(k){ return Array.prototype.find.call(document.querySelectorAll(".asset-row"),r=>(r.getAttribute("data-ticker")||"").toLowerCase()===k.toLowerCase()); }
+  const metric=(label,value,sub)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>';
+  function halvesDetail(a){
+    const c=a.prof.halves, index=indexName(a.mk);
+    if(c.why) return '<p><b>Beat '+esc(index)+' in two periods:</b> '+esc(halvesReason[c.why])+'.</p>';
+    return '<details><summary>Beat '+esc(index)+': '+c.wins+'/2 \u00b7 weakest margin '+esc(pp(c.worst_edge,2))+'/yr</summary>'+
+      tableHtml(["Chart weeks","Stock / yr",esc(index)+" / yr","Lead / yr"],c.periods.map((v,i)=>
+        trow(esc(c.weeks[i])+" \u2192 "+esc(c.weeks[i+1]),[td(pct(v.asset,2)),td(pct(v.index,2)),td(pp(v.edge,2))])))+
+      '<p>Two historical periods, not a forecast or a measure of business solvency.</p></details>';
+  }
+  function historicalSummary(a){
+    const p=a.prof,h=weeklyH(a),s=st(a,h)||{},hold=activeHold(a),rank=histRank(a),issues=histIssues(a);
+    const rankText=rank!=null?(overall()?"Overall "+S.hist.years+"Y rank ":"Return rank ")+rank+" of "+
+      (overall()?hold.rank_n:p.rank_n)+" in "+MK[a.mk].label+(overall()?"":" \u00b7 "+GL(p.g)):
+      shortOverall(a)?missingWindow():p.why||"Not ranked";
+    const period=q=>"Weeks of "+q.from+" to "+q.to+(q.carried?" (carried close at window edge)":"");
+    const profiles=a.badges.filter(b=>HIST_B.includes(b.id));
+    return '<section class="pfs-summary"><h3>Long-term shareholder return</h3><p>'+
+      esc(rankText)+'</p><dl>'+
+      (overall()?"":metric("Buy and hold"+(p.win?" \u00b7 "+p.win.y+"Y":""),hold?chartCagrText(hold.display)+"/yr":"Not measured",hold?period(hold):"No comparable window"))+
+      OVERALL_YEARS.map(y=>metric(y+"Y CAGR",isNum(p.recent[y])?chartCagrText(p.recent[y])+"/yr":"Not available",
+        overall()&&S.hist.years===y&&hold?"Rank window \u00b7 "+period(hold):"Through the latest Drawdown Map quote")).join("")+'</dl>'+
+      (isNum(s.med)?'<p>Separately, the median '+h+'Y weekly purchase earned <b>'+pct(s.med)+'/yr</b>. It does not set the rank.</p>':'')+
+      halvesDetail(a)+
+      (profiles.length?'<div class="pfs-profile-list">'+profiles.map(b=>badgeHtml(b,true)).join(" ")+'</div>':'')+
+      (issues.length?noteHtml("gap","Data quality",issues.join(" ")):'')+'</section>';
+  }
+  function entrySummary(a,z){
+    const h=S.hz,q=zd(a,z,h),zz=zone(a,z),x=zz.exit,b=rd(a,h),al=alertOf(a,z),issues=zoneIssues(a,z,h);
+    const fraction=x.n?x.deep+" of "+x.n+" prolonged and deep P95 spells":"";
+    const sole=zone(a,"P90").only_signal, shared=sole&&sole===zone(a,"P95").only_signal;
+    const sensitivity=HZ.map(y=>{const r=zd(a,z,y);return trow(y+"Y",[td(r.n||0),td(!r.map?"No completed entry":r.n===1?"No remaining entry":pct(r.map.without_best,2)+"/yr")]);});
+    return '<section class="pfs-summary"><h3>'+z+' \u00b7 Historical entry returns</h3><p>'+
+      esc(a.x?"Not ranked: "+a.x:"Walk-Forward \u00b7 Close Below \u00b7 "+zz.tot+" signals, "+zz.fill+" fills")+'</p>'+
+      (!a.x?'<dl>'+HZ.map(y=>{const r=zd(a,z,y); return metric(y+"Y avg per year",r.map?erPct(r.map.ann):"Not measured",
+        r.map?erPct(r.map.end)+" total \u00b7 "+r.n+" of "+zz.fill+" fills completed":reason(a,z,y)[0]);}).join("")+'</dl>'+
+        (shared?'<p><b>One shared signal:</b> P90 and P95 both triggered in the week of '+esc(sole)+'. These are not two separate episodes.</p>':'')+
+        (q.n===1?'<p><b>One completed episode at '+h+'Y:</b> insufficient evidence of repeatability.</p>':'')+
+        '<details><summary>Without the best entry</summary>'+tableHtml(["Horizon","Completed","Average / yr after removing one best entry"],sensitivity)+
+        '<p>Sensitivity only. The Drawdown Map averages above still include all completed entries.</p></details>'+
+        (q.map?'<p><b>'+h+'Y:</b> '+erEdge(q.map.edge)+'/yr vs any week ('+erPct(b.map.ann)+'/yr) \u00b7 '+Math.round(q.map.win)+'% wins \u00b7 worst loss '+lossText(q)+' \u00b7 '+esc(REL[relLevel(q.n)][0])+'</p>':'')+
+        '<p><b>Exit from the signal line:</b> '+esc(exitText(x))+(x.n?' \u00b7 '+(x.n-x.no_exit)+'/'+x.n+' exited within '+followWeeks+' weeks; deepest move '+num(x.depth_pp)+' pp beyond the line.':'')+
+        (z==="P95"&&fraction?' '+esc(fraction)+'.':'')+'</p><small>'+esc([isNum(zz.per_decade)?num(zz.per_decade)+" signals per decade":null,x.young?x.young+" still maturing":null,x.lost?x.lost+" missing paths":null,x.initial?x.initial+" already below at start":null].filter(Boolean).join(" \u00b7 "))+'</small>':'')+
+      '<div class="pfs-profile-list">'+entryProfiles(a,z).map(p=>entryBadge(p,z,a)).join(" ")+(al?alertHtml(al):"")+'</div>'+
+      (issues.length||x.data?noteHtml("gap","Data quality",issues.concat(x.data?["Too few mature spells have observable paths."]:[]).join(" ")):'')+'</section>';
+  }
+  function openDetail(k){
+    const a=A[k]; if(!a) return;
+    if(!modal){
+      modal=document.createElement("dialog"); modal.className="pfs-modal"; document.body.appendChild(modal);
+      modal.addEventListener("click",e=>{
+        if(e.target===modal||e.target.closest(".fd-x")){ modal.close(); return; }
+        const act=e.target.closest("[data-pfs-act]"); if(!act) return;
+        if(act.dataset.pfsAct==="results"){ modal.close(); document.dispatchEvent(new CustomEvent("fm:entry-results",{detail:act.dataset.k})); return; }
+        if(act.dataset.pfsAct==="cagr"){ modal.close(); document.dispatchEvent(new CustomEvent("fm:cagr-window",{detail:{key:act.dataset.k,years:Number(act.dataset.years)}})); return; }
+        const row=rowFor(act.getAttribute("data-k")), btn=row&&row.querySelector(act.getAttribute("data-pfs-act")==="dd"?".dd-ico":".bt-ico");
+        if(btn){ modal.close(); btn.click(); }
+      });
+    }
+    const row=rowFor(k), hasDD=row&&row.querySelector(".dd-ico"), hasBT=row&&row.querySelector(".bt-ico");
+    const historical=S.view==="hist";
+    const chartYears=historical&&activeHold(a)&&[5,10,20].includes(holdYears())?holdYears():null;
+    modal.setAttribute("aria-label","Profitability details of "+k);
+    modal.innerHTML='<div class="fd-card"><div class="fd-head"><div class="fd-title"><span class="fd-kicker">Profitability \u00b7 '+esc((MK[a.mk]||{}).label||a.mk)+(a.sec?' \u00b7 '+esc(a.sec):'')+'</span>'+
+      '<span class="nm">'+esc(a.name)+'</span><span class="tk">'+esc(k)+'</span>'+
+      '<span class="pfs-acts">'+(hasDD?'<button type="button" class="pfs-act" data-pfs-act="'+(chartYears?"cagr":historical?"dd":"results")+'"'+(chartYears?' data-years="'+chartYears+'"':'')+' data-k="'+esc(k)+'">'+(chartYears?"Open "+chartYears+"Y Drawdown Map":historical?"Open Drawdown Map":"Open matching Results")+'</button>':'')+
+      (hasBT?'<button type="button" class="pfs-act" data-pfs-act="bt" data-k="'+esc(k)+'">Open RSI backtest</button>':'')+'</span></div>'+
+      '<button type="button" class="fd-x" aria-label="Close">\u00d7</button></div><div class="fd-body">'+
+      (historical?historicalSummary(a):(curZone()?[curZone()]:ZONES).map(z=>entrySummary(a,z)).join(""))+
+      '<details class="pfs-technical"><summary>Supporting numbers and profile criteria</summary>'+
+      (historical?profBox(a)+fullBox(a):entryBox(a)+scoreBox(a))+badgeBox(a)+dataBox(a)+'</details></div>'+
+      '<div class="fd-foot">Dividend- and split-adjusted, in local currency. Historical results; no demonstrated predictive power.</div></div>';
+    const opener=tbody.querySelector('[data-pfs="'+CSS.escape(k)+'"]');
+    if(opener&&document.activeElement.getAttribute("data-pfs")!==k) opener.focus({preventScroll:true});
+    if(!modal.open) modal.showModal();
+    modal.scrollTop=0;
+  }
+
+  /* ---- tab ---- */
+  function setActive(link){ navLinks.forEach(item=>item.classList.toggle("active",item===link)); }
+  let rendered=false;
+  function openBoard(){
+    if(!rendered){ renderBoard(); rendered=true; }
+    document.body.classList.remove("data-contract-open","backtest-open");
+    document.body.classList.add("profit-open");
+    setActive(tab);
+    if(search) search.setAttribute("placeholder","Search ticker, name, or sector");
+    if(tbody) renderRows();
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function closeBoard(){
+    if(!document.body.classList.contains("profit-open")) return;
+    document.body.classList.remove("profit-open");
+    if(search&&!document.body.matches(".data-contract-open,.backtest-open")) search.setAttribute("placeholder",normalPlaceholder);
+  }
+  tab.addEventListener("click",e=>{ e.preventDefault(); openBoard(); });
+  navLinks.filter(l=>l!==tab).forEach(l=>l.addEventListener("click",closeBoard));
+  if(search) search.addEventListener("input",()=>{ if(document.body.classList.contains("profit-open")&&tbody) renderRows(); });
+  /* test hooks: only when a validation page sets window.PFS_TEST=true before this script */
+  if(window.PFS_TEST===true) window.PFS_TEST={S,R,view,matches,sorted,openBoard,openDetail,renderRows,refresh,zd,reason,
+    rd,bandOf,sortVal,rowFlag,zoneIssues,refIssues,curZone,ecols,entryMins,hasBadge,relLevel,bandDividers,SORT_KEYS,PREF_KEY,
+    inMarket,both,cur,openMethod,ALL,zoneClass,eligOnly,
+    setView:v=>{ S.view=v; refresh(); }, setZone:z=>{ S.entry.zone=z; savePrefs(); refresh(); }, setMarket:m=>{ S.mk=m; refresh(); }};
 })();
 """
 
@@ -4895,6 +6199,7 @@ body.research-v2.profile-field-v3:not(.fundamental-open):not(.backtest-open) .ov
 
 /* Prevent overview-only headings from leaking into other tabs. */
 body.research-v2.profile-field-v3.backtest-open .overview-section-heading,
+body.research-v2.profile-field-v3.profit-open .overview-section-heading,
 body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
   display:none!important;
 }
@@ -6587,7 +7892,7 @@ body.fm .search-icon{color:var(--rm-cyan)}
 body.fm #overview{width:var(--content-width);margin:0 auto;padding-inline:0}
 
 
-body.fm:is(.data-contract-open,.backtest-open) .overview-section-heading{display:none!important}
+body.fm:is(.data-contract-open,.backtest-open,.profit-open) .overview-section-heading{display:none!important}
 body.fm .radar-sector-chip .radar-chip-label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3;overflow-wrap:anywhere;display:block}
 body.fm .radar-zone-bar{display:flex}
 body.fm .radar-zone-bar>span{display:block;min-width:2px;height:100%}
@@ -6886,7 +8191,7 @@ body.fm.theme-light .fm-dock .topbar-brand{border-right-color:#d3e0ea}
   body.fm .fm-dock .topbar-meta .tb-live{font-size:.7rem}
   body.fm.research-v2.profile-field-v3 .fm-dock .v2nav{
     position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:125;
-    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:0;padding:5px;
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin:0;padding:5px;
     border:1px solid rgba(148,170,200,.14);border-radius:18px;background:rgba(8,11,16,.94);
     backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 -10px 40px rgba(0,0,0,.5);overflow:visible;
   }
@@ -7078,7 +8383,7 @@ SEARCH_PREVIEW_SCRIPT = r"""
   input.setAttribute('aria-controls','searchPreview');input.setAttribute('aria-expanded','false');
 
   var items=[],sel=0,total=0;
-  var otherMode=function(){return document.body.matches('.backtest-open,.data-contract-open');};
+  var otherMode=function(){return document.body.matches('.backtest-open,.data-contract-open,.profit-open');};
   function close(){panel.hidden=true;input.setAttribute('aria-expanded','false');}
   function place(){
     var dock=wrap.closest('.topbar');
@@ -7172,6 +8477,7 @@ _NAV_ICON_PATHS = {
     "sectors": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18 6"/>',
     "matrix": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
     "backtest-results": '<path d="M3 3v18h18"/><path d="m7 14 3.5-4.5 3 2.5L20 7"/>',
+    "profitability": '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
     "data-contract": '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
 }
 
@@ -7184,6 +8490,7 @@ def _topbar_nav_html() -> str:
         ("sectors", "Sector Radar", "Sectors", ""),
         ("matrix", "RSI Matrix", "Matrix", ""),
         ("backtest-results", "Backtest Results", "Backtest", ' data-backtest-tab="true"'),
+        ("profitability", "Profitability", "Profit", ' data-profit-tab="true"'),
         ("data-contract", "Data Quality", "Quality", ' data-contract-tab="true"'),
     ]
     links = []
@@ -8208,23 +9515,6 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     }
 
 
-def _window_cagr(close: pd.Series, years_back: int) -> Optional[float]:
-    """CAGR over the last ``years_back`` years of a weekly close series, in percent.
-
-    ``None`` when the history does not reach back that far (two weeks of slack
-    absorb weekly bar alignment), so a short-lived asset never shows a window
-    CAGR computed over less time than its label says."""
-    cut = close.index[-1] - pd.DateOffset(years=years_back)
-    if close.index[0] > cut + pd.Timedelta(days=14):
-        return None
-    base = close[close.index <= cut]
-    start_ts, start_px = (base.index[-1], float(base.iloc[-1])) if len(base) else (close.index[0], float(close.iloc[0]))
-    span = (close.index[-1] - start_ts).days / 365.25
-    if span <= 0 or start_px <= 0:
-        return None
-    return round(((float(close.iloc[-1]) / start_px) ** (1.0 / span) - 1.0) * 100, 1)
-
-
 def _cagr_span(value: float, title: str) -> str:
     """Signed, colored CAGR value for the matrix cells."""
     cls = "cagr-pos" if value > 0 else "cagr-neg" if value < 0 else "cagr-flat"
@@ -8510,10 +9800,11 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
             "p95": round(float(dd.quantile(0.05)), 1),
             "uw": round(float((dd < -0.1).mean() * 100), 0),
             "cagr": round(cagr * 100, 1),
-            "c5": _window_cagr(close, 5),
-            "c10": _window_cagr(close, 10),
         },
     }
+    for horizon in (5, 10):
+        window = chart_window_cagr(entry, horizon)
+        entry["st"][f"c{horizon}"] = window["display"] if window else None
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
     if any(c != "-" for c in close_days):
@@ -10941,13 +12232,37 @@ def _serialize_dd_entries(dd_data: dict, missing: dict) -> tuple[dict, str]:
     return accepted, "{" + ",".join(encoded) + "}"
 
 
+def _profitability_payload(dd_data: dict, cdi=None, cdi_error: str | None = None,
+                           today: date | None = None) -> str:
+    """PROF_DATA: the Profitability and Strategy scores of the accepted drawdown histories (profitability/).
+
+    A failure leaves the board in an unavailable state; it never blocks the dashboard."""
+    started = perf_counter()
+    meta = {_configured_ticker(a): {"market": str(a.get("setor", "")), "sector": a.get("industria")} for a in assets}
+    try:
+        payload = profitability.build(dd_data, meta, cdi=cdi, cpi=profitability.load_cpi(), generated=today,
+                                      cdi_error=cdi_error)
+        text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    except Exception as exc:
+        print(f"  [WARN] profitability scores unavailable: {type(exc).__name__}: {exc}")
+        text = json.dumps({"error": "The scores could not be computed in this run."})
+    else:
+        scored = sum(a["prof"]["score"] is not None for a in payload["assets"].values())
+        strat = sum(a["strat"]["score"] is not None for a in payload["assets"].values())
+        print(f"  [OK] profitability v{payload['v']}: {scored} Profitability and {strat} Strategy scores "
+              f"({len(text):,} bytes, {perf_counter() - started:.2f}s)")
+    return text.replace("</", "<\\/")
+
+
 def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None, dd_missing: dict | None = None,
-                  today: date | None = None, fund: dict | None = None) -> str:
+                  today: date | None = None, fund: dict | None = None, cdi=None,
+                  cdi_error: str | None = None) -> str:
     dd_missing = dict(dd_missing or {})
     fund = load_fundamentals() if fund is None else fund
     dd_data, dd_data_json = _serialize_dd_entries(dd_data or {}, dd_missing)
+    prof_json = _profitability_payload(dd_data, cdi, cdi_error, today)
     sector_radar_html = _build_sector_radar(df) if with_sectors else ""
     now = sao_paulo_now().strftime("%d/%m/%Y %H:%M BRT")
     counts = df["Signal"].value_counts().to_dict()
@@ -11182,6 +12497,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {SIGNAL_CHANGES_CSS}
 {DATA_CONTRACT_CSS}
 {BACKTEST_RESULTS_CSS}
+{PROFITABILITY_CSS}
 {FM_PROTOTYPE_CSS}
 {OVERVIEW_COCKPIT_CSS}
 {SEARCH_PREVIEW_CSS}
@@ -11216,6 +12532,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 
 <!-- BACKTEST RESULTS (rendered client-side from DD_DATA on first open) -->
 <section class="backtest-board" id="backtest-results" aria-label="Consolidated RSI backtest results"></section>
+
+<!-- PROFITABILITY SCORE (rendered client-side from PROF_DATA on first open) -->
+<section class="profit-board" id="profitability" aria-label="Profitability Score and Strategy Score rankings"></section>
 
 <div class="overview-section-heading">
 <div><span>MOVEMENTS</span><h2>Signal changes and watchlist</h2><p>Recent RSI signal changes and assets approaching a buy or overbought threshold.</p></div>
@@ -11255,6 +12574,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </div>
 
 <script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};</script>
+<script>window.PROF_DATA={prof_json};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
 </script>
@@ -11281,6 +12601,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </script>
 <script>
 {BACKTEST_RESULTS_SCRIPT}
+</script>
+<script>
+{PROFITABILITY_SCRIPT}
 </script>
 <script>
 {FUNDAMENTALS_SCRIPT}
@@ -11352,6 +12675,14 @@ def main():
     dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today, historical=historical)
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
 
+    cdi, cdi_error = None, None
+    try:
+        cdi = fetch_cdi(end=dd_today)
+        print(f"  [OK] CDI (BCB SGS 12) {cdi.first} to {cdi.last}")
+    except Exception as exc:
+        cdi_error = "Central Bank of Brazil API unavailable in this run"
+        print(f"  [WARN] CDI unavailable ({type(exc).__name__}); the Profitability details omit it")
+
     print("[3/3] Generating dashboard HTML...")
     fund = load_fundamentals()
     if fund["ok"]:
@@ -11360,7 +12691,7 @@ def main():
     else:
         print(f"  [WARN] fundamentals unavailable: {fund['error']} (column shows '—')")
     html = generate_html(df, deltas, dd_data, signal_history=signal_history, dd_missing=dd_missing, today=dd_today,
-                         fund=fund)
+                         fund=fund, cdi=cdi, cdi_error=cdi_error)
     OUTPUT_FILE.write_text(html, encoding="utf-8")
     print(f"  [OK] Saved to: {OUTPUT_FILE}")
     print(f"  [dd-timing] total generation: {perf_counter() - started:.2f}s; HTML: {OUTPUT_FILE.stat().st_size} bytes")

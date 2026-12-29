@@ -27,6 +27,7 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 |-- .github/workflows/update-dashboard-with-fundamentals.yml # Mensal e sob demanda: atualiza tambem os fundamentos
 |-- fundamentals/                     # Classificacao Fundamentals (metodologia v1.2 congelada)
 |-- fundamentals.json                 # Ultimo snapshot valido de Fundamentals (lido pelo gerador)
+|-- profitability/                    # Profitability: rentabilidade historica e entradas P90/P95 (metodologia versionada)
 |-- scripts/sync-skills.ps1           # Sincroniza skills entre ferramentas
 |-- AGENTS.md                         # Instrucoes do projeto para Codex
 |-- CLAUDE.md                         # Instrucoes do projeto para Claude Code
@@ -42,7 +43,7 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 ## Requisitos
 
 - Python 3.11+
-- Acesso de rede ao Yahoo Finance, CoinMetrics e CoinMarketCap
+- Acesso de rede ao Yahoo Finance, CoinMetrics e CoinMarketCap (e ao BCB para o CDI, so informativo)
 
 Instale as dependencias:
 
@@ -112,6 +113,24 @@ Para ativar a publicacao:
 4. Rode o workflow manualmente em `Actions > Update dashboard > Run workflow`.
 
 Depois do primeiro deploy, o site ficara disponivel na URL do GitHub Pages do repositorio.
+
+## Profitability
+
+A aba `Profitability` compara o retorno histórico para o acionista, não o lucro contábil. `Historical Profitability` ordena pelo retorno anualizado de **comprar uma vez e manter** na janela do grupo. O ranking e os CAGRs de 5/10 anos usam os mesmos preços, semanas e última cotação do Drawdown Map. As telas mostram uma casa decimal; as posições usam a precisão integral. A mediana das compras semanais fica nos detalhes e não define a posição. `Both Markets` mostra Brasil e EUA separados, em % a.a., sem conversão cambial.
+
+Em **History → Overall**, compare todos os ativos elegíveis de cada mercado no mesmo prazo: `10Y CAGR` por padrão, ou `5Y CAGR`. Quem não tem a janela escolhida continua visível, sem posição. Esse ranking não altera os selos: `Elite (balanced)` exige percentil de score equilibrado ≥90 no mercado e grupo de histórico de origem (Consolidated ou Established) **e** vantagem mediana de 5 anos positiva sobre o índice local.
+
+`Beat index · 2 × 5Y` conta em quantos dos dois quinquênios consecutivos da última década a ação superou o Ibovespa ou o SPY nas mesmas semanas. O detalhe mostra as duas comparações e a menor margem. Em **Filters → Beat index 2/2**, só ficam os que venceram nos dois períodos, sem recalcular posições. É consistência passada do retorno, não um atestado de qualidade da empresa.
+
+`Entry Performance` mostra, para P90 ou P95, **1Y, 3Y e 5Y lado a lado**: média anual, média total e número de entradas concluídas. São os valores de `Historical → Results → Walk-Forward → Close Below` do Drawdown Map; `Open matching Results` abre essa configuração. `Compare` compara P90/P95 no horizonte selecionado. O retorno médio observado não é uma previsão. A aba preserva os selos de saída e risco, os avisos de amostra pequena e `Clear filters`. Veja a [metodologia e validação](profitability/README.md).
+
+`Without the best entry` mostra a média anual ao retirar **uma** melhor operação naquele horizonte. Se há apenas uma operação concluída, não há média restante. Quando apenas um sinal ocorreu em cada zona e foi na mesma semana, o detalhe informa que P90 e P95 não são duas observações distintas.
+
+```powershell
+python -m unittest profitability.test_profitability
+python -m profitability.audit dashboard.html <pasta-fora-do-repo> --cdi
+python -m profitability.diagnostics dashboard.html <pasta-fora-do-repo>
+```
 
 ## Fundamentals
 

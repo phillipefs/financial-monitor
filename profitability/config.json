@@ -1,0 +1,103 @@
+{
+  "version": "1.6.0",
+  "approved": "2026-12-29",
+  "note": "Initial methodological hypotheses, not optimized parameters. Change any value only with a new version and the audit report (python -m profitability.audit). The rankings describe past results; they have no demonstrated ability to predict later returns (python -m profitability.diagnostics).",
+  "revisions": [
+    {"version": "1.0.0", "date": "2026-12-28", "changes": ["Initial methodology."]},
+    {"version": "1.1.0", "date": "2026-12-28", "changes": [
+      "Highly Consistent requires a win rate of at least 90% and benchmark outperformance in at least 60% of the entries (it was win rate only).",
+      "Strategy data quality mirrors Profitability's: at least 90% of the Walk-Forward signal-period weeks observed, and at least 90% of the completed episodes with 90% or more of their path observed. A zone that fails leaves its normalization group.",
+      "Descriptive entry statistics at 1Y, 3Y and 5Y from every episode completed at that horizon; the scores keep their completed-5Y episodes.",
+      "Page: Historical Profitability and Entry Performance views; the Strategy and zone scores are shown in the details only."]},
+    {"version": "1.1.1", "date": "2026-12-28", "changes": [
+      "Score set: an episode enters the 3Y and 5Y components of the zone scores (and Efficient Timing) only with a valid execution and both exit weeks observed; the any-week reference follows the same rule. Before, a 3Y exit on an unobserved week used the carried previous close.",
+      "Path rule at each score horizon: at least 90% of the score-set episodes with 90% or more of their path observed at 3Y and at 5Y (it was 5Y only).",
+      "Each indicator keeps its own horizon: 5Y risk badges and the Extreme loss alert use every episode with its 5Y exit observed; descriptive statistics use every episode completed at each horizon.",
+      "Entry Performance page: a zone selector (P90, P95, Compare) with one value per column (Any Week, median CAGR, advantage, win rate, max loss, entries), reliability shown by filled bars next to the entry count, compact 5Y Extreme loss markers, column sorting with reliability bands, filters and sort kept per zone mode, and the zone, horizon and sorts saved in the browser.", "Both Markets: a cross-market position (xrank) that orders the existing market-relative Profitability Scores of one history group across markets, with the local rule (competition ranks on the unrounded scores); no score is recomputed, BRL and USD returns are never normalized together and groups never mix. Page: a compact header with the methodology in a dialog, badge-colored filter chips and stacked badges; Low Historical Risk shown in green, Low Profitability in red and data-quality flags in amber."]},
+    {"version": "1.2.0", "date": "2026-12-28", "changes": [
+      "Entry Performance badges (Low Historical Risk, Fast Recovery, Efficient Timing, High Historical Risk) in three evidence tiers, each badge on its own episode set and horizon: eligible with 10 or more episodes (the rules and results of 1.1.1, unchanged), provisional with 5 to 9 (exactly the same criteria, marked Prov.), insufficient evidence under 5 (no badge, never a failure).",
+      "A provisional Low Historical Risk is withheld when the other zone has a High Historical Risk of either tier; an eligible one only by an eligible High Historical Risk, as in 1.1.1.",
+      "A zone without a badge says why: criteria not met, data quality (an evaluation the data prevented: unobserved paths or weeks, the data rule, critical data) or insufficient evidence.",
+      "No financial, risk, recovery or data-quality threshold changed; the Extreme loss alert keeps its rule (45% within 5 years on fewer than 10 episodes); Profitability and Strategy scores are unchanged."]},
+    {"version": "1.3.0", "date": "2026-12-29", "changes": [
+      "Rank the same eligible stocks by unrounded typical annual return within each market and history group; keep the balanced scores and their positions as context. Both Markets shows separate local lists.",
+      "Fast Zone Exit and Prolonged P95 Drop use the price line frozen at the signal, mature one-year follow-up and their own observed samples. Existing signals, returns, badges and extreme-loss alerts are unchanged."]},
+    {"version": "1.4.0", "date": "2026-12-29", "changes": [
+      "Rank the same eligible stocks by unrounded buy-and-hold CAGR between the first and last observed closes in the common history window. Show the Drawdown Map's trailing 5Y and 10Y CAGRs as context. Weekly-purchase medians, balanced scores and badges no longer headline returns.",
+      "Entry Performance reports the Drawdown Map Results means: Historical, Walk-Forward, Close Below, at 1, 3 and 5 nominal years. The annual mean, total mean, any-week comparison, completed samples and signal frequency follow the same study. Score and badge calculations are unchanged."]},
+    {"version": "1.4.1", "date": "2026-12-29", "changes": [
+      "All displayed fixed-window CAGRs follow the live Drawdown Map: same serialized weekly prices, observed base on or before the anniversary, latest grid week, elapsed grid days, 14-day availability tolerance and one-decimal display. Buy-and-hold ranks use the unrounded chart CAGR. Complete-week score eligibility, entry studies and badges are unchanged."]},
+    {"version": "1.5.0", "date": "2026-12-29", "changes": [
+      "Optional Overall return rank across history groups, separately within each market, over the same live 10Y (default) or 5Y chart window. Stocks without that window have no position. Group eligibility, balanced scores, badges and entry studies are unchanged."]},
+    {"version": "1.6.0", "date": "2026-12-29", "changes": [
+      "Historical consistency: among eligible stocks with ten years of comparable history, count how many of two consecutive five-year periods beat their local index on identical observed chart weeks. Show both returns and the weaker lead; the 2/2 filter does not award a badge or change ranks.",
+      "Entry Performance distinguishes a single signal from repeatable evidence. The mean without one best completed entry is a sensitivity reading, not a replacement for Drawdown Map Results."]}
+  ],
+  "universe": {
+    "markets": {
+      "Brasil": {"label": "Brazil", "currency": "R$", "benchmark": "BVSP",
+                 "benchmark_label": "Ibovespa (total return index)", "cdi": true, "cpi": "BRL"},
+      "EUA": {"label": "U.S.", "currency": "US$", "benchmark": "SPY",
+              "benchmark_label": "SPY adjusted close (S&P 500 total return proxy, net of a 0.09%/yr fee)",
+              "cdi": false, "cpi": "USD"}
+    },
+    "excluded": {
+      "BTLG11": "Real estate fund (FII): a different asset class, and its benchmark (IFIX) is not available.",
+      "KNRI11": "Real estate fund (FII): a different asset class, and its benchmark (IFIX) is not available.",
+      "HGLG11": "Real estate fund (FII): a different asset class, and its benchmark (IFIX) is not available.",
+      "XPML11": "Real estate fund (FII): a different asset class, and its benchmark (IFIX) is not available."
+    }
+  },
+  "history_status": [
+    {"id": "consolidated", "label": "Consolidated", "min_years": 20},
+    {"id": "established", "label": "Established", "min_years": 10},
+    {"id": "provisional", "label": "Provisional", "min_years": 5},
+    {"id": "emerging", "label": "Emerging", "min_years": 3},
+    {"id": "insufficient", "label": "Insufficient", "min_years": 0}
+  ],
+  "overall_windows": [10, 5],
+  "ranking_groups": {
+    "consolidated": {"label": "Consolidated", "window_years": 20, "score_horizons": {"3": 0.4, "5": 0.6},
+                     "basis": "3Y + 5Y", "badges": "5", "elite": true},
+    "established": {"label": "Established", "window_years": 10, "score_horizons": {"3": 0.4, "5": 0.6},
+                    "basis": "3Y + 5Y", "badges": "5", "elite": true},
+    "provisional": {"label": "Provisional", "window_years": 5, "score_horizons": {"3": 1.0},
+                    "basis": "3Y", "badges": "3", "elite": false},
+    "emerging": {"label": "Emerging", "window_years": 3, "score_horizons": {"1": 1.0},
+                 "basis": "1Y (informative)", "badges": null, "elite": false},
+    "insufficient": {"label": "Insufficient", "window_years": null, "score_horizons": {},
+                     "basis": "raw statistics only", "badges": null, "elite": false}
+  },
+  "horizons": {"1": 52, "3": 156, "5": 260},
+  "profitability": {
+    "pillars": {"median_cagr": 0.40, "downside_p25": 0.25, "outperformance": 0.20, "resilience_mae": 0.15},
+    "min_entries": 52,
+    "min_coverage": 0.90,
+    "min_benchmark_coverage": 0.90,
+    "min_mae_coverage": 0.90
+  },
+  "strategy": {
+    "zones": {"P90": 0.60, "P95": 0.40},
+    "horizons": {"3": 0.40, "5": 0.60},
+    "pillars": {"median_cagr": 0.40, "uplift": 0.25, "win_rate": 0.20, "risk_mae": 0.15},
+    "methodology": "Walk-Forward, Historical (expanding percentiles, 5 years minimum), Close Below execution",
+    "status": {"provisional_min": 5, "eligible_min": 10},
+    "data": {"min_signal_coverage": 0.90, "min_path_share": 0.90}
+  },
+  "path_coverage": 0.90,
+  "normalization": {"min_assets": 10, "ties": "average rank", "formula": "100 * (rank - 1) / (N - 1)"},
+  "recovery": {"target": 0.10, "weeks_3m": 13, "weeks_6m": 26, "weeks_12m": 52},
+  "badges": {
+    "elite": {"min_percentile": 90, "min_excess_5y": 0},
+    "highly_profitable": {"min_median_score": 80, "min_excess": 0},
+    "highly_consistent": {"min_win_rate": 90, "min_outperformance": 60},
+    "low_profitability": {"max_median_score": 20, "max_excess": 0},
+    "low_risk": {"min_episodes": 10, "provisional_min_episodes": 5, "max_median_mae": 15, "max_p90_mae": 25, "max_worst_mae": 35},
+    "high_risk": {"min_episodes": 10, "provisional_min_episodes": 5, "min_p90_mae": 35, "min_worst_mae": 45},
+    "fast_recovery": {"min_episodes": 10, "provisional_min_episodes": 5, "max_median_weeks": 26, "min_hit_12m": 70},
+    "efficient_timing": {"min_episodes": 10, "provisional_min_episodes": 5, "min_uplift_3y": 2, "min_uplift_5y": 2, "min_excess": 0},
+    "extreme_loss_alert": {"min_worst_mae": 45},
+    "fast_exit": {"min_episodes": 10, "provisional_min_episodes": 5, "max_median_weeks": 4, "within_weeks": 13, "min_exit_pct": 70},
+    "prolonged_p95": {"min_episodes": 10, "provisional_min_episodes": 5, "min_weeks": 13, "min_depth_pp": 10, "min_events": 2, "min_share_pct": 25}
+  }
+}
