@@ -20,6 +20,7 @@ from br_history.events import normalize, normalize_record
 from br_history.workflow import diff_ledger, promote, seal_overrides
 from br_history.history import (
     COLUMNS, OHLC, HistoricalPrices, adjust_for_events, join_yahoo, select_quotes, yahoo_daily,
+    yahoo_traded_close,
 )
 
 
@@ -360,6 +361,26 @@ class HistoryTest(unittest.TestCase):
         joined, review = join_yahoo(archive, misprinted, days, archive_traded=nominal)
         self.assertFalse(review["tail"]["ok"])
         pd.testing.assert_frame_equal(archive, joined)
+
+    def test_ex_date_without_a_bar_yet_still_counts(self):
+        # On the ex-date's morning Yahoo lists the dividend on a row without prices (yfinance
+        # appends one for an event after the last bar) and already adjusted every earlier close.
+        days = pd.bdate_range("2024-01-01", periods=136)
+        raw = pd.Series(np.arange(100.0, 235.0), index=days[:135])
+        cash = 3.0
+        yahoo = bars(days[:135], raw * (1 - cash / raw.iloc[-1]))
+        yahoo.loc[days[135]] = np.nan
+        yahoo["Dividends"] = 0.0
+        yahoo["Stock Splits"] = 0.0
+        yahoo.loc[days[135], ["Dividends", "Volume"]] = [cash, 0.0]
+        traded = yahoo_traded_close(yahoo)
+        pd.testing.assert_series_equal(traded, raw, check_names=False, check_freq=False)
+        # The seam on traded prices therefore holds and the archive takes Yahoo's basis.
+        archive = bars(days[:130], raw.iloc[:130])
+        joined, review = join_yahoo(archive, yahoo, days, archive_traded=raw.iloc[:130])
+        self.assertTrue(review["tail"]["ok"])
+        self.assertEqual(review["tail"]["added"], 5)
+        self.assertAlmostEqual(joined["Close"].iloc[129], yahoo["Close"].iloc[129])
 
     def test_missing_yahoo_preserves_reviewed_archive(self):
         days = pd.bdate_range("2024-01-01", periods=65)

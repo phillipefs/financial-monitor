@@ -126,23 +126,29 @@ def yahoo_traded_close(daily):
     raw close is split-adjusted. Walking back from the latest close (already the traded price)
     undoes both; it matches Yahoo's raw close within 0.003% on the checked tickers. None when
     the frame has no dividend and split columns.
+
+    An action whose session has no bar yet (the ex-date before its first trade) comes on a row
+    without prices, yet Yahoo already adjusted every earlier close for it: it still counts,
+    against the last close before it.
     """
     if daily is None or daily.empty or "Dividends" not in daily or "Stock Splits" not in daily:
         return None
-    frame = daily.loc[daily["Close"].notna()]
-    index = pd.DatetimeIndex(frame.index)
+    index = pd.DatetimeIndex(daily.index)
     if index.tz is not None:
         index = index.tz_localize(None)
-    adj = frame["Close"].to_numpy(dtype=float)
-    dividends = frame["Dividends"].fillna(0.0).to_numpy(dtype=float)
-    splits = frame["Stock Splits"].fillna(0.0).replace(0.0, 1.0).to_numpy(dtype=float)
+    adj = daily["Close"].to_numpy(dtype=float)
+    priced = ~np.isnan(adj)
+    previous = pd.Series(adj).where(priced).ffill().shift(1).to_numpy()
+    dividends = daily["Dividends"].fillna(0.0).to_numpy(dtype=float)
+    splits = daily["Stock Splits"].fillna(0.0).replace(0.0, 1.0).to_numpy(dtype=float)
     multiplier, m = np.ones(len(adj)), 1.0
-    for t in range(len(adj) - 1, 0, -1):
-        if dividends[t] and np.isfinite(adj[t - 1]) and adj[t - 1] > 0:
-            m *= adj[t - 1] / (adj[t - 1] + m * dividends[t])
-        multiplier[t - 1] = m
-    later_splits = np.cumprod(splits[::-1])[::-1] / splits
-    traded = pd.Series(adj / multiplier * later_splits, index=index.normalize())
+    later_splits, k = np.ones(len(adj)), 1.0
+    for t in range(len(adj) - 1, -1, -1):
+        multiplier[t], later_splits[t] = m, k
+        if dividends[t] and np.isfinite(previous[t]) and previous[t] > 0:
+            m *= previous[t] / (previous[t] + m * dividends[t])
+        k *= splits[t]
+    traded = pd.Series(adj / multiplier * later_splits, index=index.normalize())[priced]
     return traded.loc[~traded.index.duplicated(keep="last")]
 
 
