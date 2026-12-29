@@ -5433,6 +5433,7 @@ BACKTEST_CSS = """
 .btr-buy .avg{display:block;color:var(--rm-text);font-weight:800}
 .btr-buy small{display:block;margin-top:3px;color:var(--rm-dim);font-size:.62rem;font-weight:600}
 .btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
+.btr-buy small.btr-rsi{color:var(--rm-green);font-size:.7rem}
 .btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
 .btr-scale-list span{display:block}
 .btr-h{min-width:132px}
@@ -5572,9 +5573,10 @@ BACKTEST_SCRIPT = r"""
       const fills=[tradedOn(a,e.buy,e.entry_date)].concat(scales.map(s=>tradedOn(a,s.buy,s.entry_date)));
       const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
       const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
+      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">RSIW '+e.rsi_w+(e.rsi_m==null?'':' · RSIM '+e.rsi_m)+'</small>';
       const buyCell=scales.length
-        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
-        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine;
+        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
+        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine;
       const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
       return '<tr data-i="'+e._i+'">'+
         '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):"5y complete")+'</small></td>'+
@@ -9287,14 +9289,16 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     # the per-asset threshold. RSI is positive, so floor(x + .5) is equivalent.
     rounded = rsi.map(lambda value: math.floor(float(value) + 0.5) if pd.notna(value) else math.nan)
     in_buy_zone = rounded <= int(buy_threshold)
+    # In-progress monthly RSI at each week, rounded like the weekly one: shown
+    # with every entry and used by the monthly gate.
+    monthly_rounded = _monthly_rsi_at_week(close).map(
+        lambda value: math.floor(float(value) + 0.5) if pd.notna(value) else math.nan
+    )
     if monthly_cap is not None:
         # Per-asset monthly gate (buy_mensal): the entry zone also requires the
-        # in-progress monthly RSI (rounded like the weekly one) at or below the
-        # cap — the same rule the live signal applies. NaN monthly (fewer than
-        # `window` monthly bars) compares False, so no entry can happen there.
-        monthly_rounded = _monthly_rsi_at_week(close).map(
-            lambda value: math.floor(float(value) + 0.5) if pd.notna(value) else math.nan
-        )
+        # in-progress monthly RSI at or below the cap — the same rule the live
+        # signal applies. NaN monthly (fewer than `window` monthly bars)
+        # compares False, so no entry can happen there.
         in_buy_zone = in_buy_zone & (monthly_rounded <= int(monthly_cap))
     entries_mask = in_buy_zone & ~in_buy_zone.shift(1, fill_value=False) & rounded.shift(1).notna()
 
@@ -9346,6 +9350,9 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             "entry": entry_date.strftime("%Y-%m"),
             "entry_date": entry_date.strftime("%Y-%m-%d"),
             "buy": _round_px(entry_price),
+            # Weekly and in-progress monthly RSI at the entry week's close.
+            "rsi_w": int(rounded.loc[entry_date]),
+            "rsi_m": None if pd.isna(monthly_rounded.loc[entry_date]) else int(monthly_rounded.loc[entry_date]),
             "average_buy": _round_px(average_buy),
             "scale_count": len(scale_entries),
             "scale_entries": scale_entries,
