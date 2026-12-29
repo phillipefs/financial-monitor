@@ -5413,7 +5413,7 @@ PROFITABILITY_SCRIPT = r"""
 
 BACKTEST_CSS = """
 /* ===== BACKTEST (RSI backtest modal) ===== */
-.btr-modal{border:none;padding:0;background:transparent;max-width:min(1300px,96vw);width:100%;color:var(--rm-text)}
+.btr-modal{border:none;padding:0;background:transparent;max-width:min(1440px,96vw);width:100%;color:var(--rm-text)}
 .btr-modal::backdrop{background:rgba(4,7,11,.7);backdrop-filter:blur(4px)}
 .btr-card{--btr-scale:#4da3ff;position:relative;border-radius:16px;background:var(--rm-surface);border:1px solid var(--rm-line);box-shadow:var(--rm-shadow);font-family:"Segoe UI",Inter,system-ui,-apple-system,sans-serif;max-height:92vh;overflow:auto}
 .btr-accent{position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--rm-cyan),var(--rm-green) 55%,transparent)}
@@ -5454,16 +5454,16 @@ BACKTEST_CSS = """
 .btr-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:2px 0 4px;font-size:.7rem;color:var(--rm-muted)}
 .btr-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .btr-twrap{margin:10px 20px;border:1px solid var(--rm-line);border-radius:10px;overflow:auto;background:rgba(255,255,255,.012)}
-.btr-twrap table{width:100%;border-collapse:collapse;min-width:1080px}
-.btr-twrap th{position:sticky;top:0;text-align:left;color:var(--rm-dim);font-size:.64rem;text-transform:uppercase;letter-spacing:.06em;background:#0c1219;padding:11px 12px;border-bottom:1px solid var(--rm-line);z-index:2}
+.btr-twrap table{width:100%;border-collapse:collapse;min-width:1240px}
+.btr-twrap th{position:sticky;top:0;text-align:left;color:var(--rm-dim);font-size:.64rem;text-transform:uppercase;letter-spacing:.06em;background:#0c1219;padding:11px 8px;border-bottom:1px solid var(--rm-line);z-index:2}
 .btr-twrap th em{font-style:normal;text-transform:none;letter-spacing:0;opacity:.8}
-.btr-twrap td{padding:11px 12px;border-bottom:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);font-size:.86rem;vertical-align:top}
+.btr-twrap td{padding:11px 8px;border-bottom:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);font-size:.86rem;vertical-align:top}
 .btr-twrap tbody tr:last-child td{border-bottom:0}
 .btr-twrap tbody tr{cursor:pointer}
 .btr-twrap tbody tr:hover{background:rgba(38,208,232,.045)}
 .btr-twrap tbody tr.sel{background:rgba(38,208,232,.10)}
 .btr-twrap tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--rm-cyan)}
-.btr-e b{font:700 .9rem ui-monospace,Consolas,monospace;color:var(--rm-text)}
+.btr-e b{font:700 .9rem ui-monospace,Consolas,monospace;color:var(--rm-text);white-space:nowrap}
 .btr-scale-badge{display:inline-block;margin-left:7px;padding:2px 6px;border:1px solid color-mix(in srgb,var(--btr-scale) 65%,transparent);border-radius:999px;background:color-mix(in srgb,var(--btr-scale) 13%,transparent);color:var(--btr-scale);font:800 .6rem ui-monospace,Consolas,monospace;vertical-align:2px}
 .btr-e small{display:block;margin-top:3px;font:700 .62rem ui-monospace,Consolas,monospace;text-transform:uppercase}
 .btr-e small.done{color:var(--rm-green)}.btr-e small.live{color:var(--rm-yellow)}
@@ -5479,15 +5479,17 @@ BACKTEST_CSS = """
 .btr-mae .cl{display:block;font:800 .95rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-mae .cl.neg{color:var(--rm-red)}
 .btr-mae .cl.live{color:var(--rm-yellow)}
-.btr-h .ln{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
-.btr-h .ln em{font:700 .62rem/1 "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-dim);min-width:40px}
+.btr-h .ln{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.btr-h .ln em{font:700 .62rem/1 "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-dim);min-width:36px}
 .btr-h .ln i{font-style:normal;color:var(--rm-dim)}
 .btr-h .ln1 b{font:800 1rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-h .ln1 b.pos{color:var(--rm-green)}
 .btr-h .ln1 b.neg{color:var(--rm-red)}
 .btr-h .ln1 b.live{color:var(--rm-yellow)}
 .btr-h .ln1 i{font-size:.72rem}
-.btr-h .ln2{margin-top:3px}
+.btr-h .ln2,.btr-h .ln3{margin-top:3px}
+.btr-h .ln3 b{font:700 .8rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.btr-h .ln3 b.pos{color:var(--rm-green)}.btr-h .ln3 b.neg{color:var(--rm-red)}.btr-h .ln3 b.live{color:var(--rm-yellow)}
 .btr-h .ln2 b{font:700 .8rem ui-monospace,Consolas,monospace;color:var(--rm-green);font-variant-numeric:tabular-nums}
 .btr-h .ln2 i{font-size:.7rem}
 .btr-h .npk{font-size:.7rem;color:var(--rm-dim);font-style:italic}
@@ -5538,14 +5540,12 @@ BACKTEST_SCRIPT = r"""
   "use strict";
   const DATA=window.DD_DATA||{};
   if(!Object.keys(DATA).length)return;
-  const HOR=[1,2,3,5];
+  const HOR=[1,2,3,5,10];
   const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const pct=(v,d)=>(v==null||isNaN(v))?"&mdash;":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
-  const pctT=(v,d)=>(v==null||isNaN(v))?"—":((v>0?"+":"")+Number(v).toFixed(d==null?1:d)+"%");
   const money=(v,cur)=>(cur?cur+" ":"")+Number(v).toLocaleString("en-US",{maximumFractionDigits:4});
   const _round2=v=>v<1?Math.round(v*1e4)/1e4:Math.round(v*100)/100;
   const tone=v=>v==null?"":(v>=0?"pos":"neg");
-  const giveBack=(close,peak)=>((1+close/100)/(1+peak/100)-1)*100;
   const fmtPx=v=>{
     if(v>=1000)return (v/1000).toLocaleString("en-US",{maximumFractionDigits:1})+"k";
     if(v>=100)return v.toFixed(0);
@@ -5566,23 +5566,29 @@ BACKTEST_SCRIPT = r"""
     return '<span class="btr-bb">'+h+'</span>';
   }
 
-  function horizonCell(e,y,state){
+  function horizonCell(e,y,state,a){
     const complete=e["complete_"+y+"y"];
     if(!complete&&state.soFarShown)return '<td class="btr-h btr-skip" title="Horizon not completed yet — same value as shown to the left">·</td>';
     const close=e["return_"+y+"y"],peak=e["max_return_"+y+"y"],pm=e["peak_month_"+y+"y"];
     const cm=e["close_month_"+y+"y"]||"";
-    const gb=giveBack(close,peak);
     const peakLn=peak>0
       ?'<span class="ln ln2"><em>peak</em><b>'+pct(peak)+'</b><i>· '+esc(pm)+'</i></span>'
       :'<span class="ln ln2"><em>peak</em><i class="npk">never above entry</i></span>';
-    const ttl="Horizon "+y+"y — close "+pctT(close)+(cm?(" in "+cm):"")+
-      (peak>0?(" · peak "+pctT(peak)+" in "+pm+" · gave back "+pctT(gb)+" from peak to close"):" · never traded above the entry price")+
-      (complete?"":" · horizon still running (value so far)");
+    // The close as a yearly rate: over the horizon, or over the time elapsed while it runs.
+    // Under a year it would extrapolate a few weeks, so it shows a dash.
+    const years=complete?y:e.weeks_observed*7/365.25;
+    const cagr=(years>=1&&close!=null)?(Math.pow(1+close/100,1/years)-1)*100:null;
+    const cagrLn='<span class="ln ln3" title="'+(cagr==null?'Under a year elapsed: not annualised':'Close as a yearly rate (compounded)')+'"><em>cagr</em><b class="'+(cagr==null?'':(complete?tone(cagr):"live"))+'">'+pct(cagr)+'</b></span>';
+    // Tooltip: the adjusted prices behind the percentages, nothing the cell already shows.
+    const entry=e.average_buy==null?e.buy:e.average_buy;
+    const px=r=>money(_round2(entry*(1+r/100)),a.moeda);
+    const soFar=complete?"":" (so far)";
+    const ttl="Entry: "+money(entry,a.moeda)+"\nClose"+soFar+": "+px(close)+"\nPeak"+soFar+": "+(peak>0?px(peak):"never above entry");
     if(!complete){
       state.soFarShown=true;
-      return '<td class="btr-h" title="'+esc(ttl)+'"><span class="ln ln1"><em>so far</em><b class="live">'+pct(close)+'</b><i>· '+esc(cm)+' ('+e.weeks_observed+'w)</i></span>'+peakLn+bullet(close,peak,"live")+'</td>';
+      return '<td class="btr-h" title="'+esc(ttl)+'"><span class="ln ln1"><em>so far</em><b class="live">'+pct(close)+'</b><i>· '+esc(cm)+' ('+e.weeks_observed+'w)</i></span>'+cagrLn+peakLn+bullet(close,peak,"live")+'</td>';
     }
-    return '<td class="btr-h" title="'+esc(ttl)+'"><span class="ln ln1"><em>close</em><b class="'+tone(close)+'">'+pct(close)+'</b><i>· '+esc(cm)+'</i></span>'+peakLn+bullet(close,peak)+'</td>';
+    return '<td class="btr-h" title="'+esc(ttl)+'"><span class="ln ln1"><em>close</em><b class="'+tone(close)+'">'+pct(close)+'</b><i>· '+esc(cm)+'</i></span>'+cagrLn+peakLn+bullet(close,peak)+'</td>';
   }
 
   // Price traded at the time: an adjusted fill times the traded/adjusted ratio of its week's close.
@@ -5600,7 +5606,7 @@ BACKTEST_SCRIPT = r"""
     list.forEach(e=>{if(typeof e.mae_1y==="number"&&e.mae_1y<maeMin)maeMin=e.mae_1y;});
     return list.slice().reverse().map(e=>{
       const state={soFarShown:false};
-      const cells=HOR.map(y=>horizonCell(e,y,state)).join("");
+      const cells=HOR.map(y=>horizonCell(e,y,state,a)).join("");
       const ongoing=!e.complete_5y;
       const mae=e.mae_1y;
       const maeW=Math.max(0,Math.min(100,(mae||0)/maeMin*100));
@@ -5619,7 +5625,7 @@ BACKTEST_SCRIPT = r"""
         :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine;
       const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
       return '<tr data-i="'+e._i+'">'+
-        '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):"5y complete")+'</small></td>'+
+        '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):(e.complete_10y?"10y complete":"5y complete"))+'</small></td>'+
         '<td class="btr-buy">'+buyCell+'</td>'+
         '<td class="btr-mae" title="'+esc(maeTitle)+'"><span class="cl '+maeCls+'">'+pct(mae)+'</span><span class="btr-bb mae"><i class="bcl '+(e.complete_1y?"neg":"live")+'" style="left:'+(100-maeW).toFixed(2)+'%;width:'+maeW.toFixed(2)+'%"></i></span></td>'+
         cells+'</tr>';
@@ -5670,13 +5676,15 @@ BACKTEST_SCRIPT = r"""
       const avg=bt["avg_return_"+y+"y"],med=bt["med_return_"+y+"y"];
       const py=perYear(bt,y);
       const pyTitle=py.n?("Mean of each completed entry's annualised return ("+py.n+" completed "+y+"Y entr"+(py.n===1?"y":"ies")+")"):"No completed "+y+"Y entry yet";
-      return '<tr><td>'+y+'Y</td><td title="'+esc(sampleLabel(bt,y))+'">'+(bt["return_count_"+y+"y"]??bt.count)+'</td><td class="'+tone(avg)+'">'+pct(avg)+'</td>'+
+      const total=bt["return_count_"+y+"y"]??bt.count??0,done=bt["completed_"+y+"y"]??0;
+      const doneTitle=done+" of "+total+" entries completed the "+y+"-year hold"+(total>done?"; the other "+(total-done)+" enter Average and Median Return at the latest close":"");
+      return '<tr><td>'+y+'Y</td><td title="'+esc(doneTitle)+'">'+done+'/'+total+'</td><td class="'+tone(avg)+'">'+pct(avg)+'</td>'+
         '<td class="'+tone(med)+'">'+pct(med)+'</td>'+
         '<td class="'+tone(py.v)+'" title="'+esc(pyTitle)+'">'+(py.v==null?"&mdash;":pct(py.v))+'</td></tr>';
     }).join("");
     return '<section class="btr-horizon" aria-labelledby="btr-horizon-title">'+
       '<div><h3 id="btr-horizon-title">Average Return by Holding Period</h3><p>Includes in-progress entries at latest close</p></div>'+
-      '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th>Entries</th><th>Average Return</th><th title="The middle entry: half of the entries returned more, half less">Median Return</th><th title="Mean of the annualised return of each completed entry; in-progress entries are left out">Avg / Year</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+      '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th title="Entries that completed the holding period / all entries">Entries</th><th>Average Return</th><th title="The middle entry: half of the entries returned more, half less">Median Return</th><th title="Mean of the annualised return of each completed entry; in-progress entries are left out">Avg / Year</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }
 
   function drawChart(host,a){
@@ -5706,7 +5714,7 @@ BACKTEST_SCRIPT = r"""
     entries.forEach((e,idx0)=>{
       let idx=Math.round((Date.parse(e.entry_date+"T00:00:00")-baseMs)/wk);
       idx=Math.max(0,Math.min(n-1,idx));
-      const col=e.complete_1y?(e.return_1y>0?"var(--rm-green)":"var(--rm-red)"):"var(--rm-yellow)";
+      const col=e.complete_2y?(e.return_2y>0?"var(--rm-green)":"var(--rm-red)"):"var(--rm-yellow)";
       mks+='<circle class="mk" data-i="'+idx0+'" cx="'+xOf(idx).toFixed(1)+'" cy="'+yOf(p[idx]).toFixed(2)+'" r="4.6" fill="'+col+'"/>';
       (e.scale_entries||[]).forEach((s,scaleIdx)=>{
         let si=Math.round((Date.parse(s.entry_date+"T00:00:00")-baseMs)/wk);
@@ -5726,9 +5734,9 @@ BACKTEST_SCRIPT = r"""
         tip.style.opacity=1;
         return;
       }
-      const one=e.complete_1y?("1y close <b>"+pct(e.return_1y)+"</b> · 1y peak "+pct(e.max_return_1y)):("so far "+pct(e.return_1y)+" ("+e.weeks_observed+"w)");
+      const two=e.complete_2y?("2y close <b>"+pct(e.return_2y)+"</b> · 2y peak "+pct(e.max_return_2y)):("so far "+pct(e.return_2y)+" ("+e.weeks_observed+"w)");
       const buyInfo=(e.scale_entries||[]).length?('initial '+esc(money(e.buy,a.moeda))+' · average '+esc(money(e.average_buy,a.moeda))):('buy '+esc(money(e.buy,a.moeda)));
-      tip.innerHTML='<b>'+esc(e.entry)+'</b> · '+buyInfo+'<br>'+one+'<br>1Y MAE '+pct(e.mae_1y)+'<br><span style="color:var(--rm-dim)">click to highlight the entry row</span>';
+      tip.innerHTML='<b>'+esc(e.entry)+'</b> · '+buyInfo+'<br>'+two+'<br>1Y MAE '+pct(e.mae_1y)+'<br><span style="color:var(--rm-dim)">click to highlight the entry row</span>';
       tip.style.opacity=1;
     });
     svg.addEventListener("pointermove",ev=>{tip.style.left=(ev.clientX+14)+"px";tip.style.top=(ev.clientY-12)+"px";});
@@ -5778,7 +5786,7 @@ BACKTEST_SCRIPT = r"""
     const bt=a.bt;
     const scaleSource=bt.scale_ohlc_source?(" Scale OHLC source: "+bt.scale_ohlc_source+"."):"";
     return '<div class="btr-method-body">'+
-      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.</p>'+
+      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.'+'</p>'+
       '<p><b>Scaled entries</b>Up to two blue fills: the weekly low only needs to touch each price 10% below the previous fill. '+(bt.peak_basis==="Weekly high"?'A weekly high above the principal signal candle high':'A weekly close above the principal signal candle close')+' cancels the remaining plan.</p>'+
       '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Price under the buy price is the price traded at the time.</p>'+
       '<p><b>Holding clock</b>All horizons restart at the last fill in the operation; scaled fills remain inside the principal entry and do not increase Entries.</p>'+
@@ -5801,9 +5809,9 @@ BACKTEST_SCRIPT = r"""
       '<div class="btr-chips">'+kpis(a)+'</div>'+
       horizonComparison(bt)+
       '<div class="btr-plot"><h4>Where the entries happened &mdash; weekly close, log scale</h4><div class="btr-chartbox"></div>'+
-      '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>1y closed positive</span><span><i style="background:var(--rm-red)"></i>1y closed negative</span><span><i style="background:var(--rm-yellow)"></i>1y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
-      '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th title="Adjusted for dividends and splits; Price below it is the price traded at the time">Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
-      (rows||('<tr><td colspan="7" class="btr-emptyrow">No RSI entries found in this history.</td></tr>'))+'</tbody></table></div>'+
+      '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>2y closed positive</span><span><i style="background:var(--rm-red)"></i>2y closed negative</span><span><i style="background:var(--rm-yellow)"></i>2y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
+      '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th title="Adjusted for dividends and splits; Price below it is the price traded at the time">Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th><th>10y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
+      (rows||('<tr><td colspan="8" class="btr-emptyrow">No RSI entries found in this history.</td></tr>'))+'</tbody></table></div>'+
       '<details class="btr-method"><summary><span>Methodology <span aria-hidden="true">&#9432;</span></span></summary>'+methodText(a)+'</details>';
     card.querySelector(".btr-x").onclick=()=>modal.close();
     drawChart(card.querySelector(".btr-chartbox"),a);
@@ -9427,10 +9435,10 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             "horizon_entry": horizon_entry_date.strftime("%Y-%m"),
             "horizon_entry_date": horizon_entry_date.strftime("%Y-%m-%d"),
             "weeks_observed": min(
-                int((last_date - horizon_entry_date).days // 7), 260
+                int((last_date - horizon_entry_date).days // 7), 520
             ),
         }
-        for years in (1, 2, 3, 5):
+        for years in (1, 2, 3, 5, 10):
             horizon_end = horizon_entry_date + pd.DateOffset(years=years)
             complete = bool(last_date >= horizon_end)
             path_close = close[
@@ -9482,7 +9490,7 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     median_returns = {}
     average_maes = {}
     median_maes = {}
-    for years in (1, 2, 3, 5):
+    for years in (1, 2, 3, 5, 10):
         completed = [item for item in observations if item[f"complete_{years}y"]]
         completed_counts[years] = len(completed)
         return_sample = [
@@ -9558,14 +9566,17 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         "completed_2y": completed_counts[2],
         "completed_3y": completed_counts[3],
         "completed_5y": completed_counts[5],
+        "completed_10y": completed_counts[10],
         "return_count_1y": return_counts[1],
         "return_count_2y": return_counts[2],
         "return_count_3y": return_counts[3],
         "return_count_5y": return_counts[5],
+        "return_count_10y": return_counts[10],
         "avg_return_1y": average_returns[1],
         "avg_return_2y": average_returns[2],
         "avg_return_3y": average_returns[3],
         "avg_return_5y": average_returns[5],
+        "avg_return_10y": average_returns[10],
         "positive_count_1y": positive_count_1y,
         "positive_rate_1y": positive_rate_1y,
         "positive_count_2y": positive_count_2y,
@@ -9574,6 +9585,7 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         "med_return_2y": median_returns[2],
         "med_return_3y": median_returns[3],
         "med_return_5y": median_returns[5],
+        "med_return_10y": median_returns[10],
         "avg_mae_1y": average_maes[1],
         "avg_mae_2y": average_maes[2],
         "avg_mae_3y": average_maes[3],
