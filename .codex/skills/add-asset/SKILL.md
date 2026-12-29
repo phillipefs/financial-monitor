@@ -61,6 +61,15 @@ Then follow 2A or 2B.
 FIIs and BDRs stay on Yahoo: B3's ledger has no fund or underlying-company distributions. Crypto uses CoinMetrics
 when the asset is available there (`AGENTS.md`).
 
+A FII also needs its distributions, which Yahoo lists only from March 2022:
+
+- Add the fund to `br_history/fund_distributions.json` (`cnpj`, `lineage` of ticker and quota ISIN, with `until`/`from`
+  for a former ticker, and `"distributions": []`), then run `python -m br_history.funds fetch TICKER` and
+  `python -m br_history.funds check TICKER`. Every exchange cash mark after the first year must have a notice, B3's
+  recent list must match and Yahoo's yields agree within 1%; a conflicting notice stops the fetch for the owner.
+- Use the start `check` gives (the week after which every cash mark of the first year has a notice) as the anchor,
+  or the Yahoo start if that is later. In Data Quality, `DISTRIBUTION_COVERAGE` must be info.
+
 1. Register the start in `drawdown_anchors.json` (`anchors`, key without `.SA`) as the preview's `start`. If the
    entry has `WEEKS_REBUILT`, also add the key to `weekly_from_daily`.
 2. Regenerate the preview: `ANCHOR_REQUIRED` must be gone. Go to step 3.

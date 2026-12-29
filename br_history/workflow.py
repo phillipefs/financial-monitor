@@ -130,6 +130,7 @@ def promote(package, preview_path, tickers, *, decision=None, replace_existing=F
         approved["assets"][ticker] = preview["assets"][ticker]
         approved.get("pending", {}).pop(ticker, None)
         approved.get("yahoo_daily", {}).pop(ticker, None)
+        approved.get("earlier_history", {}).pop(ticker, None)
         anchors["anchors"][ticker.removesuffix(".SA")] = preview["assets"][ticker]["anchor"]
     for ticker in decisions:
         approved.setdefault("owner_decisions", {}).setdefault("assets", {})[ticker] = (

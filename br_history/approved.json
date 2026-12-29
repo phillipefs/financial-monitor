@@ -3467,10 +3467,9 @@
   "HGLG11.SA": "Real estate fund: B3's ledger has no fund distributions, so the Yahoo history stays.",
   "XPML11.SA": "Real estate fund: B3's ledger has no fund distributions, so the Yahoo history stays."
  },
- "yahoo_daily": {
-  "BTLG11.SA": "2014-08-04",
-  "KNRI11.SA": "2014-08-04",
-  "HGLG11.SA": "2011-02-28"
+ "yahoo_daily": {},
+ "earlier_history": {
+  "FRAS3.SA": "Earlier trades stay out: B3's ledger has no Fras-le distributions from 2003 to 2025, and the ON class barely traded before 2014 (the liquid class was FRAS4), so the drawdown keeps its January 2014 start."
  },
  "owner_decisions": {
   "approved_on": "2026-12-27",

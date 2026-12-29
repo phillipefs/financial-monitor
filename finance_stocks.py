@@ -103,6 +103,34 @@ def _compute_rsi_row(df: pd.DataFrame, window: int) -> pd.Series:
     ]].iloc[-1]
 
 
+def yahoo_raw_daily(ticker_symbol: str, period: str, *, daily_attempts: int = 1) -> pd.DataFrame:
+    """Yahoo's raw daily bars (split-adjusted, not dividend-adjusted) with dividends and splits."""
+    for attempt in range(daily_attempts):
+        try:
+            raw = yf.Ticker(ticker_symbol).history(period=period, interval="1d", auto_adjust=False)
+            raw = raw[raw["Close"].gt(0) & raw["Close"].lt(float("inf"))]
+            if raw.empty:
+                raise ValueError("no price data returned")
+            return raw
+        except Exception:
+            if attempt + 1 == daily_attempts:
+                raise
+            time.sleep((attempt + 1) * 5)
+
+
+def clean_raw_daily(raw: pd.DataFrame, keep: Optional[pd.Series] = None) -> tuple:
+    """Drop ticks outside 0.5x-2x of the trailing 20-day median, and bars ``keep`` marks False.
+
+    Returns the kept bars and Yahoo's dividends on them: one booked on a dropped bar moves to the next kept day."""
+    median = raw["Close"].rolling(20, min_periods=1).median()
+    ok = (raw["Close"] >= median * 0.5) & (raw["Close"] <= median * 2.0)
+    if keep is not None:
+        ok &= keep.reindex(raw.index, fill_value=False)
+    cum_div = raw["Dividends"].cumsum()[ok]
+    dividends = cum_div.diff().fillna(cum_div.iloc[0])
+    return raw[ok], dividends
+
+
 def rebuilt_adjusted_history(ticker_symbol: str, period: str, *, daily_attempts: int = 1) -> Dict[str, pd.DataFrame]:
     """Weekly and monthly OHLCV rebuilt from Yahoo's raw daily close + dividends.
 
@@ -114,23 +142,7 @@ def rebuilt_adjusted_history(ticker_symbol: str, period: str, *, daily_attempts:
     close exactly on clean series. Bars mirror Yahoo's: weeks labelled on
     Monday, months on the 1st.
     """
-    for attempt in range(daily_attempts):
-        try:
-            raw = yf.Ticker(ticker_symbol).history(period=period, interval="1d", auto_adjust=False)
-            raw = raw[raw["Close"].gt(0) & raw["Close"].lt(float("inf"))]
-            if raw.empty:
-                raise ValueError("no price data returned")
-            break
-        except Exception:
-            if attempt + 1 == daily_attempts:
-                raise
-            time.sleep((attempt + 1) * 5)
-    median = raw["Close"].rolling(20, min_periods=1).median()
-    ok = (raw["Close"] >= median * 0.5) & (raw["Close"] <= median * 2.0)
-    # A dividend booked on a dropped tick moves to the next kept day.
-    cum_div = raw["Dividends"].cumsum()[ok]
-    dividends = cum_div.diff().fillna(cum_div.iloc[0])
-    daily = raw[ok]
+    daily, dividends = clean_raw_daily(yahoo_raw_daily(ticker_symbol, period, daily_attempts=daily_attempts))
 
     step = (1.0 - dividends / daily["Close"].shift(1)).fillna(1.0)
     # Each ex-date factor applies to every bar strictly before it.
@@ -875,8 +887,10 @@ assets = [
     {"ticker": "RAPT4.SA", "name": "Randoncorp", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     # FRAS3: até 2013 a ação líquida era a FRAS4; a ON quase não negociava (97-100% dos pregões
     # sem volume, saltos de +190% em 128 ações). Começa no primeiro pregão regular de 2014.
+    # Até 28/03/2022 o fechamento bruto do Yahoo fica 2,5% abaixo do COTAHIST (razão 1,02498 em 98% dos
+    # pregões de 2014 a 2022, 1,00000 depois), sem evento nem gap de abertura em 29/03: salto artificial.
     {"ticker": "FRAS3.SA", "name": "Fras-le", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials",
-     "history_start": "2014-01-08"},
+     "history_start": "2014-01-08", "ratio_breaks": {"2022-03-29": 1.025}},
     # KEPL3: 2000-2006 repete o mesmo preço sem volume e 2007 traz a recapitalização (-48% e -43%
     # em dias isolados, com cara de subscrição sem ajuste). Começa depois dela.
     {"ticker": "KEPL3.SA", "name": "Kepler Weber", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials",

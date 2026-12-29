@@ -23,7 +23,8 @@ from br_history.archive import VERSION, digest, read_only
 from br_history.audit import payload, verify_results
 from br_history.events import isin_type
 from br_history.history import (
-    COLUMNS, OHLC, HistoricalPrices, adjust_for_events, join_yahoo, next_session, yahoo_daily,
+    COLUMNS, MAX_UNMATCHED, OHLC, HistoricalPrices, adjust_for_events, join_yahoo, ledger_coverage, next_session,
+    yahoo_daily,
 )
 from finance_stocks import assets
 from generate_dashboard import _build_dd_entry, _dd_daily_weeks, _weekly_bars_from_daily
@@ -68,10 +69,6 @@ NICE_TOLERANCE = 0.04
 SOURCE_REACH = math.log(1.5)
 SOURCE_AGREE = 0.01
 SETTLED_SESSIONS = 5
-# B3 may record a distribution days or weeks from the exchange's ex-date mark (GEPA4, ISAE3).
-RECORD_DATE_REACH = 45
-# Share of exchange cash marks the ledger may miss before the asset needs review.
-MAX_UNMATCHED = 0.10
 # Isolated B3 reference closes that differ are listed; more than this blocks.
 MAX_REFERENCE_MISMATCHES = 3
 # An unadjusted spin-off whose ex-date move exceeds this distorts the drawdown.
@@ -424,35 +421,6 @@ def thin_windows(index, start, window=THIN_WINDOW, share=THIN_SHARE):
     thin = rolling[rolling < share]
     years = sorted({day.year for day in thin.index})
     return float(observed.mean()), years
-
-
-def ledger_coverage(db, segments, events, first, last, traded=None):
-    """Exchange cash ex-date marks (ED/EJ...) and whether the ledger holds that distribution.
-
-    B3's ledger matches a mark within four days, or further away (up to RECORD_DATE_REACH days) when
-    the share has no trade from one date to the other: the adjustment then lands on the same session."""
-    isins = tuple(segment["isin"] for segment in segments)
-    placeholders = ",".join("?" for _ in isins)
-    marks = sorted({pd.Timestamp(ex) for ex, kind in db.execute(f"""
-        SELECT DISTINCT ex, kind FROM exdates WHERE isin IN ({placeholders}) AND ex BETWEEN ? AND ?""",
-        (*isins, str(first.date()), str(last.date())))
-        if any(token.startswith(("ED", "EJ")) for token in kind.split("+"))})
-    paid = pd.DatetimeIndex(sorted(pd.Timestamp(day) for day, event in events.items() if event.get("cash")))
-    traded = pd.DatetimeIndex([]) if traded is None else traded
-
-    def matched(mark):
-        if not len(paid):
-            return False
-        gaps = (paid - mark).days
-        if (abs(gaps) <= 4).any():
-            return True
-        for day in paid[abs(gaps) <= RECORD_DATE_REACH]:
-            low, high = sorted((mark, day))
-            if not ((traded >= low) & (traded < high)).any():
-                return True
-        return False
-
-    return [(mark, matched(mark)) for mark in marks]
 
 
 def coverage_start(marks):

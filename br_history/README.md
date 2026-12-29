@@ -57,6 +57,23 @@ Saídas: `review.csv` (status, motivos, métricas antes e depois), `rules.json`,
 
 `python generate_dashboard.py` usa o pacote de `database/`, construído em `.cache/br_history/` e reaproveitado enquanto o SHA-256 do manifesto não mudar. Para testar outro pacote, informe juntos `FM_BR_HISTORY_DB` e `FM_BR_HISTORY_REGISTRY`, e use `FM_DASHBOARD_OUTPUT` para gravar a prévia em outro arquivo. Em produção, a âncora de cada ativo aprovado precisa coincidir com `drawdown_anchors.json`. Para voltar a uma versão anterior, restaure juntos o pacote, o registro e as âncoras.
 
+## Fundos imobiliários (FNET)
+
+O livro de proventos da B3 não tem os rendimentos dos fundos, e o Yahoo só os lista a partir de março de 2022 (mais dois avulsos em 2017): antes disso, o ajustado do Yahoo de um FII é só o preço (CAGR do HGLG11 de 5,2% em vez de cerca de 10%). Os FIIs ficam com os preços do Yahoo e os rendimentos do FNET, o sistema de documentos de fundos da B3: cada fundo publica um aviso estruturado de "Rendimentos e Amortizações" com o valor por cota e a data-base (último dia com direito). `br_history/fund_distributions.json` guarda, por fundo, o CNPJ, a linhagem de ISINs (o BTLG11 era o TRXL11 até novembro de 2019, o mesmo fundo com outro gestor) e os rendimentos, um por linha.
+
+```
+python -m br_history.funds fetch [TICKER ...]   # baixa os avisos (cache em .cache/fnet) e regrava o arquivo
+python -m br_history.funds check [TICKER ...]   # confere com as marcas da bolsa, a lista da B3 e o Yahoo
+```
+
+- O parser lê os dois esquemas do FNET (um ISIN por aviso até 2022; depois um bloco `Provento` por ISIN, que inclui recibos de subscrição como o HGLG13) e guarda só o ISIN da cota. Dois rendimentos na mesma data-base com períodos diferentes somam (KNRI11 em 28/12/2017: dezembro e a antecipação de janeiro); o mesmo período com valores diferentes é recusado.
+- A série é o fechamento bruto do Yahoo (só pregões com negócio, sem os ticks fora de 0,5x–2x da mediana de 20 dias) multiplicado, em cada data-base e antes dela, por 1 − valor / fechamento nominal da bolsa na data-base. Depois do último aviso, os dividendos do Yahoo assumem; a produção nunca consulta o FNET.
+- O preço negociado exibido é o fechamento nominal da bolsa onde o arquivo tem o papel, e o bruto do Yahoo depois dele. O mesmo vale para FRAS3 e JBSS32.
+- O Yahoo embute no bruto o fator de direitos de algumas emissões (só de 2022 ao início de 2024, até 1,3%); a série mantém isso e não aplica outros direitos.
+- Conferência de dez/2026: todas as marcas de rendimento da bolsa (`ER`, `ERA`, `EA`...; `ERS` marca a subscrição e só coincide com um rendimento por acaso) têm aviso; a lista da B3 dos últimos 12 meses bate 12 de 12 em cada fundo; os 58–59 dividendos do Yahoo batem em yield dentro de 1% (os do Yahoo antes de cada emissão vêm multiplicados pelo fator de direitos).
+- O histórico começa na semana depois da qual toda marca de dinheiro do primeiro ano tem aviso (aprovado pelo dono em dez/2026): BTLG11 em 16/01/2017, KNRI11 em 06/02/2017 (falta o aviso de janeiro de 2017), HGLG11 em 03/04/2017; o XPML11 mantém o início de 2020. O `check` sugere esse início para um fundo novo.
+- `DISTRIBUTION_COVERAGE` repete a conferência das marcas a cada geração para todo histórico brasileiro no Yahoo.
+
 ## Adicionar um ativo
 
 A skill `add-asset` (`.agents/skills/add-asset/SKILL.md`) traz o roteiro completo. Os comandos de apoio ficam em `br_history/workflow.py`:

@@ -30,6 +30,17 @@ YAHOO_OHLC_ROUNDOFF = 1e-10
 # A B3 reference close may differ from the archived close of the same session by rounding only.
 REFERENCE_TOLERANCE = 0.01
 APPLIED_KINDS = ("cash", "shares")
+# B3 may record a distribution days or weeks from the exchange's ex-date mark (GEPA4, ISAE3).
+RECORD_DATE_REACH = 45
+# Share of exchange cash marks the distributions may miss before the history needs review.
+MAX_UNMATCHED = 0.10
+# The exchange's cash ex-date marks: dividends and interest on equity of a company; income (ER, ERA,
+# ERA, ERB...), amortization (EA) and dividends of a fund quota.
+COMPANY_CASH_MARKS = ("ED", "EJ")
+FUND_CASH_MARKS = ("ER", "EA", "ED")
+# ERS marks a fund's subscription right; it falls on an income ex-date only by coincidence (HGLG11
+# 2022-04-13 and 2026-02-11: rights alone, confirmed by B3's list of the quota's distributions).
+NON_CASH_MARKS = ("ERS",)
 
 
 def traded_bars(frame):
@@ -232,6 +243,57 @@ def join_yahoo(archive, daily, sessions, gaps=(), reviewed_differences=None, arc
     if reviews["tail"]["added"]:
         output = pd.concat([output, tail])
     return output, reviews
+
+
+def nominal_close(db, lineage):
+    """The exchange's close of a lineage (standard lot, traded sessions), each segment in its own dates."""
+    parts = []
+    for segment in lineage:
+        daily, _ = select_quotes(db, segment["ticker"], segment["isin"], segment.get("from", "1900-01-01"),
+                                 segment.get("until", "9999-12-31"))
+        parts.append(daily["Close"])
+    close = pd.concat(parts).sort_index() if parts else pd.Series(dtype=float)
+    return close[~close.index.duplicated(keep="last")]
+
+
+def ledger_coverage(db, segments, events, first, last, traded=None, prefixes=COMPANY_CASH_MARKS):
+    """Exchange cash ex-date marks (ED/EJ for a company) and whether the ledger holds that distribution.
+
+    A distribution matches a mark within four days, or further away (up to RECORD_DATE_REACH days) when
+    the share has no trade from one date to the other: the adjustment then lands on the same session."""
+    isins = tuple(segment["isin"] for segment in segments)
+    placeholders = ",".join("?" for _ in isins)
+    marks = sorted({pd.Timestamp(ex) for ex, kind in db.execute(f"""
+        SELECT DISTINCT ex, kind FROM exdates WHERE isin IN ({placeholders}) AND ex BETWEEN ? AND ?""",
+        (*isins, str(first.date()), str(last.date())))
+        if any(token.startswith(prefixes) and token not in NON_CASH_MARKS for token in kind.split("+"))})
+    paid = pd.DatetimeIndex(sorted(pd.Timestamp(day) for day, event in events.items() if event.get("cash")))
+    traded = pd.DatetimeIndex([]) if traded is None else traded
+
+    def matched(mark):
+        if not len(paid):
+            return False
+        gaps = (paid - mark).days
+        if (abs(gaps) <= 4).any():
+            return True
+        for day in paid[abs(gaps) <= RECORD_DATE_REACH]:
+            low, high = sorted((mark, day))
+            if not ((traded >= low) & (traded < high)).any():
+                return True
+        return False
+
+    return [(mark, matched(mark)) for mark in marks]
+
+
+def coverage_anchor(marks, first):
+    """The Monday after the last unmatched mark of the first year, else the Monday of ``first``'s week.
+
+    From that week's close on, every exchange cash mark of the first year has a distribution; a later
+    unmatched mark is reported, not used to move the start."""
+    year = [mark for mark, matched in marks if not matched and mark < first + pd.Timedelta(days=366)]
+    if year:
+        return year[-1] + pd.Timedelta(days=7 - year[-1].weekday())
+    return first - pd.Timedelta(days=first.weekday())
 
 
 def day_in(stamp, rule):

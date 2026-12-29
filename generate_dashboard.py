@@ -5,6 +5,7 @@ Output: dashboard.html (open in browser)
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -31,11 +32,15 @@ os.environ.setdefault("CURL_CA_BUNDLE", "")
 # Reuse the existing data collection logic.
 from finance_stocks import (
     assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history,
-    cmc_global_history, cmc_global_source,
+    cmc_global_history, cmc_global_source, yahoo_raw_daily, clean_raw_daily,
 )
 from onchain import coinmetrics_weekly_price_series
-from br_history.archive import cached_public_archive
-from br_history.history import HistoricalPrices, yahoo_daily, yahoo_traded_close
+from br_history.archive import cached_public_archive, read_only
+from br_history import funds as fund_history
+from br_history.history import (
+    COMPANY_CASH_MARKS, FUND_CASH_MARKS, MAX_UNMATCHED, HistoricalPrices, ledger_coverage, nominal_close,
+    traded_bars, yahoo_daily, yahoo_traded_close,
+)
 import profitability
 from profitability.cdi import fetch_cdi
 from profitability.walkforward import chart_window_cagr
@@ -9622,7 +9627,9 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
     if notes.get("historical_seam"):
         out.append({"code": "ARCHIVE_SEAM_REVIEW", "level": "warn", "text": notes["historical_seam"]})
     if notes.get("historical_pending"):
-        out.append({"code": "ARCHIVE_PENDING", "level": "warn", "text": notes["historical_pending"]})
+        # A registered reason is a decision to keep the Yahoo history; its data has its own checks.
+        out.append({"code": "ARCHIVE_PENDING", "level": "info" if notes.get("historical_pending_reviewed") else "warn",
+                    "text": notes["historical_pending"]})
     for code, field, message in (
         ("INVALID_CLOSE", "invalid_close", "invalid closing price(s) excluded"),
         ("DUPLICATE_WEEK", "duplicate_weeks", "week(s) had duplicate bars"),
@@ -9861,6 +9868,60 @@ def _yahoo_traded_close(daily: Optional[pd.DataFrame]) -> Optional[pd.Series]:
     return yahoo_traded_close(daily)
 
 
+def _archive_lineage(historical: HistoricalPrices, sym: str) -> Optional[list]:
+    """The ticker's only archived identity as a one-segment lineage, or None."""
+    with contextlib.closing(read_only(historical.path)) as db:
+        identities = historical.archive_identities(db, sym)
+    return [{"ticker": sym.removesuffix(".SA"), "isin": identities[0][0]}] if len(identities) == 1 else None
+
+
+def _nominal_close(historical: HistoricalPrices, lineage: list) -> Optional[pd.Series]:
+    """The exchange's close of a lineage: the price traded at the time on every archived session."""
+    with contextlib.closing(read_only(historical.path)) as db:
+        close = nominal_close(db, lineage)
+    return close if len(close) else None
+
+
+def _fund_history(sym: str, fund: dict, nominal: Optional[pd.Series]) -> tuple:
+    """Daily bars of a listed fund: Yahoo's raw close adjusted by its FNET notices, then by Yahoo's dividends.
+
+    Returns the adjusted bars, the traded close (the exchange's where archived, else Yahoo's raw close with
+    later splits undone) and the distributions applied (br_history.funds.distribution_factor)."""
+    raw = yahoo_raw_daily(sym, "max", daily_attempts=3)
+    raw.index = pd.DatetimeIndex(raw.index).tz_localize(None).normalize()
+    raw = raw.loc[~raw.index.duplicated(keep="last")]
+    splits = raw["Stock Splits"].fillna(0.0).replace(0.0, 1.0)
+    yahoo_traded = raw["Close"] * (splits[::-1].cumprod()[::-1] / splits)
+    # Traded sessions with a valid range only, as in the Yahoo tail of a reviewed history.
+    keep = pd.Series(raw.index.isin(traded_bars(raw).index), index=raw.index)
+    daily, dividends = clean_raw_daily(raw, keep)
+    factor, used = fund_history.distribution_factor(
+        daily["Close"], fund_history.distributions(fund), nominal, dividends, yahoo_traded)
+    adjusted = daily[["Open", "High", "Low", "Close"]].mul(factor, axis=0)
+    adjusted["Volume"] = daily["Volume"]
+    traded = yahoo_traded if nominal is None else nominal.combine_first(yahoo_traded)
+    return adjusted, traded, used
+
+
+def _distribution_note(marks: list, first: pd.Timestamp, last: pd.Timestamp, source: str) -> Optional[dict]:
+    """DISTRIBUTION_COVERAGE: the exchange's cash ex-date marks against the distributions in the series.
+
+    Above MAX_UNMATCHED of the marks unmatched, returns and drawdowns leave out enough income to distort
+    the percentiles: critical. Fewer: review."""
+    if not marks:
+        return None
+    missing = [mark for mark, matched in marks if not matched]
+    span = f"from {first.date()} to {last.date()}"
+    if not missing:
+        return {"code": "DISTRIBUTION_COVERAGE", "level": "info",
+                "text": f"All {len(marks)} exchange cash ex-date marks {span} have a distribution in the series ({source})."}
+    level = "critical" if len(missing) / len(marks) > MAX_UNMATCHED else "warn"
+    return {"code": "DISTRIBUTION_COVERAGE", "level": level,
+            "text": f"{len(missing)} of {len(marks)} exchange cash ex-date marks {span} have no distribution in the "
+                    f"series ({source}; first {missing[0].date()}, last {missing[-1].date()}): returns and drawdowns "
+                    "leave them out."}
+
+
 def _traded_points(adjusted: Optional[pd.Series], traded: Optional[pd.Series], start: str) -> Optional[list]:
     """Where the traded/adjusted price ratio changes (ex-dates and splits): [days from start, ratio].
 
@@ -9960,12 +10021,15 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     # Known data problems (investigated by hand) are flagged in the Drawdown Map and Data Quality.
     issues = {str(a["ticker"]): str(a["data_issue"]) for a in assets if a.get("data_issue")}
     archive_symbols = set(historical.rules) if historical else set()
+    # Listed funds: Yahoo's raw close adjusted by their FNET notices (br_history/funds.py).
+    funds = {sym: fund for sym, fund in fund_history.load().items() if sym not in archive_symbols}
     batch = _download_batch([sym for _, setor, sym, *_ in specs
-                             if sym not in rebuilt and sym not in cmc and
+                             if sym not in rebuilt and sym not in cmc and sym not in funds and
                              (setor != "Brasil" or sym not in archive_symbols)],
                             interval="1wk", period="max")
     daily_batch = _download_dd_daily([sym for _, setor, sym, *_ in specs
-                                      if setor != "Cripto" and sym not in rebuilt and sym not in cmc])
+                                      if setor != "Cripto" and sym not in rebuilt and sym not in cmc
+                                      and sym not in funds])
 
     data: Dict[str, dict] = {}
     total = len(specs)
@@ -9989,9 +10053,18 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             daily_fallback = None
             # Adjusted and traded daily closes for the Price shown next to each adjusted price.
             traded_adjusted, traded_close = None, None
+            fund = funds.get(sym) if setor == "Brasil" else None
+            # A Brazilian history on Yahoo: the exchange's close and cash ex-date marks check it.
+            lineage, nominal, paid, paid_source = None, None, None, ""
             if historical and setor == "Brasil" and not use_archive:
-                notes["historical_pending"] = historical.registry.get("pending", {}).get(
+                pending = historical.registry.get("pending", {})
+                notes["historical_pending"] = pending.get(
                     sym, "This instrument's archived series has not passed the historical review.")
+                # A registered reason (fund, BDR, open ledger problem) is a decision; the Yahoo data is
+                # checked on its own (DISTRIBUTION_COVERAGE).
+                notes["historical_pending_reviewed"] = sym in pending
+                lineage = fund["lineage"] if fund else _archive_lineage(historical, sym)
+                nominal = _nominal_close(historical, lineage) if lineage else None
                 approved = historical.registry.get("yahoo_daily", {}).get(sym)
                 if anchor is not None and approved == anchor:
                     checked = yahoo_daily(daily_batch.get(sym))
@@ -10049,6 +10122,24 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 traded_adjusted = combined["Close"]
                 traded_close = summary["traded"].combine_first(yahoo_traded) if yahoo_traded is not None \
                     else summary["traded"]
+            elif fund is not None:
+                adjusted, traded_close, used = _fund_history(sym, fund, nominal)
+                sub = _weekly_bars_from_daily(adjusted)
+                close, open_, high, low, volume = (sub[col] for col in ("Close", "Open", "High", "Low", "Volume"))
+                daily_weeks = _dd_daily_weeks(adjusted, {})
+                weekly_open = False
+                traded_adjusted = adjusted["Close"]
+                fonte = "Yahoo + FNET"
+                notes["daily_rebuilt"] = True
+                if historical:
+                    # A distribution goes ex on the exchange's next session after its record date.
+                    sessions = historical.sessions
+                    paid = {sessions[position]: {"cash": value} for base, value in zip(used["base"], used["value"])
+                            for position in [sessions.searchsorted(base, side="right")] if position < len(sessions)}
+                notices = used[used["source"] != "Yahoo"]
+                paid_source = (f"FNET notices {fund['distributions'][0][0]} to {fund['distributions'][-1][0]}, "
+                               f"retrieved {fund.get('retrieved', '?')}; {int((used['source'] == 'Yahoo').sum())} "
+                               f"Yahoo dividends after them" if len(notices) else "Yahoo dividends")
             elif daily_fallback is not None:
                 traded_adjusted, traded_close = daily_fallback["Close"], _yahoo_traded_close(daily_batch.get(sym))
                 sub = _weekly_bars_from_daily(daily_fallback)
@@ -10130,9 +10221,15 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         weekly_open = False
                 if daily is not None:
                     daily_weeks = _dd_daily_weeks(daily, config.get(sym, {}))
-                    # A ratio fix rescales the adjusted bars; the traded close stays Yahoo's.
+                    # A ratio fix rescales the adjusted bars; the traded close stays Yahoo's, or the
+                    # exchange's where the archive has it (below).
                     fixed_daily = fix_price_history(daily.copy(), fixed[sym]) if sym in fixed else daily
                     traded_adjusted, traded_close = fixed_daily["Close"], _yahoo_traded_close(daily)
+                    if lineage and "Dividends" in daily:
+                        days = pd.DatetimeIndex(daily.index)
+                        days = (days.tz_localize(None) if days.tz is not None else days).normalize()
+                        paid = {day: {"cash": cash} for day, cash in zip(days, daily["Dividends"].fillna(0.0)) if cash > 0}
+                        paid_source = "Yahoo dividends"
                 else:
                     notes["daily_unavailable"] = True
                 close = sub["Close"]
@@ -10140,6 +10237,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 low = sub.get("Low")
                 open_ = sub.get("Open")
                 volume = sub.get("Volume")
+            if nominal is not None and fund is None and traded_close is not None:
+                # The exchange's nominal close is the price traded at the time (FRAS3's Yahoo raw close
+                # sits 2.5% low before 2022-03-29).
+                traded_close = nominal.combine_first(traded_close)
             if sym in fixed and not use_archive:
                 bars = {"Open": open_, "Close": close, "High": high, "Low": low, "Volume": volume}
                 frame = fix_price_history(pd.DataFrame({k: v for k, v in bars.items() if v is not None}), fixed[sym],
@@ -10163,29 +10264,50 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 entry["tf"] = traded_points
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
+                if fund and nominal is not None:
+                    # A fund's lineage can start under another ticker (BTLG11: TRXL11 until 2019).
+                    first_trade, status = str(nominal.index[0].date()), ""
                 first_week = date.fromisoformat(entry["start"])
                 offset = entry.get("sd", "-")[:1]
-                first_close = (f" First observed close: {first_week + timedelta(days=int(offset))}."
-                               if offset.isdigit() else "")
+                first_day = first_week + timedelta(days=int(offset)) if offset.isdigit() else first_week
+                first_close = f" First observed close: {first_day}." if offset.isdigit() else ""
                 archive_text = f"First eligible archive trade: {first_trade}." if first_trade else status
                 entry["dq"].append({"code": "ARCHIVE_COVERAGE", "level": "info", "text":
                                     f"{archive_text} Drawdown starts in the week of {first_week}.{first_close}"})
                 reviewed_start = (historical.rules.get(sym, {}).get("start") if use_archive else entry["start"])
                 if first_trade and first_trade < reviewed_start:
-                    default = ("Earlier trades come before the continuous-liquidity start approved for this lineage."
-                               if use_archive else
-                               "Earlier trades require a reviewed corporate-action ledger and risk comparison "
-                               "before extending the drawdown.")
-                    explanation = historical.registry.get("earlier_history", {}).get(sym, default)
-                    # A reviewed lineage starts at continuous liquidity on purpose; elsewhere it is open work.
-                    entry["dq"].append({"code": "ARCHIVE_EARLIER_REVIEW", "level": "info" if use_archive else "warn",
-                                        "text": explanation})
+                    registered = historical.registry.get("earlier_history", {}).get(sym)
+                    if use_archive:
+                        explanation = "Earlier trades come before the continuous-liquidity start approved for this lineage."
+                    elif fund:
+                        explanation = (f"Earlier trades have no known distributions: the fund's FNET notices start on "
+                                       f"{fund['distributions'][0][0]}, so the drawdown starts once every exchange cash "
+                                       "mark has a notice.")
+                    else:
+                        explanation = ("Earlier trades require a reviewed corporate-action ledger and risk comparison "
+                                       "before extending the drawdown.")
+                    # A reviewed lineage, a fund's notices or a registered decision fix the start on purpose;
+                    # elsewhere it is open work.
+                    entry["dq"].append({"code": "ARCHIVE_EARLIER_REVIEW",
+                                        "level": "info" if use_archive or fund or registered else "warn",
+                                        "text": registered or explanation})
+                if not use_archive and lineage and nominal is not None and paid is not None:
+                    first = max(pd.Timestamp(first_day), nominal.index[0])
+                    prefixes = FUND_CASH_MARKS if lineage[-1]["isin"][6:9] == "CTF" else COMPANY_CASH_MARKS
+                    with contextlib.closing(read_only(historical.path)) as db:
+                        marks = ledger_coverage(db, lineage, paid, first + pd.Timedelta(days=1),
+                                                historical.sessions[-1], nominal.index, prefixes)
+                    note = _distribution_note(marks, first + pd.Timedelta(days=1), historical.sessions[-1], paid_source)
+                    if note:
+                        entry["dq"].append(note)
             if setor == "Cripto" and fonte == "CoinMetrics" and high is not None:
                 entry["bt"]["scale_ohlc_source"] = "Yahoo"
             if use_archive:
                 entry["adjustment"] = "Corporate actions on ex-date"
                 if "Yahoo" in fonte:
                     entry["adjustment"] += " + validated Yahoo overlap"
+            elif fund is not None:
+                entry["adjustment"] = "Raw close + FNET distributions"
             elif sym in rebuilt:
                 entry["adjustment"] = entry["adjustment"].replace("Auto-adjusted", "Rebuilt adjusted")
             if sym in fixed and not use_archive:
@@ -11277,7 +11399,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
             warnings = [item["text"] for item in quality if item.get("level") == "warn"]
             visible_info = [item["text"] for item in quality if item.get("level") == "info" and
                             (item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC", "ARCHIVE_PROVENANCE",
-                                              "ARCHIVE_COVERAGE"}
+                                              "ARCHIVE_COVERAGE", "ARCHIVE_PENDING", "DISTRIBUTION_COVERAGE"}
                              or (asset.get("setor") == "Brasil" and item["code"] == "WEEKS_FILLED"))]
             quality_text = " ".join(warnings + visible_info)
 
