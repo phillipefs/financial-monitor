@@ -5786,7 +5786,7 @@ BACKTEST_SCRIPT = r"""
     const bt=a.bt;
     const scaleSource=bt.scale_ohlc_source?(" Scale OHLC source: "+bt.scale_ohlc_source+"."):"";
     return '<div class="btr-method-body">'+
-      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.'+'</p>'+
+      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.'+(bt.warmup_weeks?' No entry starts in the first '+bt.warmup_weeks+' weeks of the history, while the weekly RSI is still settling.':'')+'</p>'+
       '<p><b>Scaled entries</b>Up to two blue fills: the weekly low only needs to touch each price 10% below the previous fill. '+(bt.peak_basis==="Weekly high"?'A weekly high above the principal signal candle high':'A weekly close above the principal signal candle close')+' cancels the remaining plan.</p>'+
       '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Price under the buy price is the price traded at the time.</p>'+
       '<p><b>Holding clock</b>All horizons restart at the last fill in the operation; scaled fills remain inside the principal entry and do not increase Entries.</p>'+
@@ -9314,6 +9314,13 @@ def _monthly_rsi_at_week(close: pd.Series, window: int = 14) -> pd.Series:
     return pd.Series(out, index=close.index, dtype=float)
 
 
+# Weeks at the start of a history in which the backtest opens no entry. Across 228
+# assets (Dec 2026), a weekly RSI(14) started 52 weeks earlier sits 0.2 points from
+# the settled value (99th percentile 1.3) and puts a week in the buy zone that the
+# settled RSI leaves 3+ points out in 0.2% of zone weeks; at 26 weeks, 17.7%.
+RSI_WARMUP_WEEKS = 52
+
+
 def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
                         high: Optional[pd.Series] = None,
                         low: Optional[pd.Series] = None,
@@ -9360,6 +9367,11 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         # compares False, so no entry can happen there.
         in_buy_zone = in_buy_zone & (monthly_rounded <= int(monthly_cap))
     entries_mask = in_buy_zone & ~in_buy_zone.shift(1, fill_value=False) & rounded.shift(1).notna()
+    # The weekly RSI starts at the history's first week with no earlier data, so it
+    # is still settling there (UNIP6 read 33 on 1995-10-30 against 59 with six more
+    # months of quotes). No entry starts in the warm-up; a zone that began inside it
+    # is not a new entry when the warm-up ends.
+    entries_mask &= pd.Series(range(len(close)), index=close.index) >= RSI_WARMUP_WEEKS
 
     def rsi_at(series: pd.Series, day) -> Optional[int]:
         value = series.loc[pd.Timestamp(day)]
@@ -9555,6 +9567,7 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     return {
         "threshold": int(buy_threshold),
         "monthly_cap": None if monthly_cap is None else int(monthly_cap),
+        "warmup_weeks": RSI_WARMUP_WEEKS,
         "count": len(observations),
         "scaled_entry_count": sum(
             item["scale_count"] for item in observations
