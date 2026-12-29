@@ -3343,6 +3343,7 @@ SIGNAL_CHANGES_CSS = """
 .research-v2 .wc-tl-cell.s-b{background:rgba(46,230,166,.55);border-color:rgba(46,230,166,.7)}
 .research-v2 .wc-tl-cell.s-n{background:rgba(122,162,255,.28);border-color:rgba(122,162,255,.34)}
 .research-v2 .wc-tl-cell.s-s{background:rgba(255,100,114,.6);border-color:rgba(255,100,114,.75)}
+.research-v2 .wc-tl-cell.w-buy{background:var(--rm-green);border-color:var(--rm-green)}
 .research-v2 .wc-tl-cell:last-child{outline:1.5px solid var(--rm-text);outline-offset:1px}
 @media (max-width:980px){.research-v2 .wc-transition{justify-content:flex-start}}
 @media (max-width:560px){
@@ -3412,13 +3413,9 @@ SIGNAL_CHANGES_SCRIPT = r"""
      window.SIGNAL_HISTORY = { TICKER: [["YYYY-MM-DD","Signal"], ...] } */
   var HIST = window.SIGNAL_HISTORY || {};
   var TL_DAYS = 14;
+  var TL_WEEKS = 12;
   var CLS = {UltraBuy:'s-ub', Buy:'s-b', Neutral:'s-n', Sell:'s-s'};
-  function injectTimeline(row){
-    var d = row._detail;
-    if(!d || d.querySelector('.wc-detail')) return;
-    var tkEl = row.querySelector('.tk-badge');
-    var seq = HIST[tkEl ? tkEl.textContent.trim() : ''];
-    if(!seq || !seq.length) return;
+  function dailyStrip(seq){
     var cells = '';
     var shown = seq.slice(-TL_DAYS);
     for(var i = shown.length; i < TL_DAYS; i++)
@@ -3430,8 +3427,49 @@ SIGNAL_CHANGES_SCRIPT = r"""
     wrap.className = 'detail-item wc-detail';
     wrap.innerHTML = '<span class="k">Signal &middot; last '+TL_DAYS+'d</span>'
                    + '<span class="v wc-tl">'+cells+'</span>';
+    return wrap;
+  }
+  /* Weekly buy zone over the last 12 weeks: the RSI backtest's rule (weekly RSI at the
+     week's close <= buy threshold, with the monthly gate) on the drawdown series; the
+     week in progress takes the row's live signal, so the strip never contradicts it. */
+  function weeklyStrip(row, dd){
+    var rec = dd && dd.bt && dd.bt.recent_weeks;
+    if(!rec || !rec.length) return null;
+    var live = row.dataset.signal || '';
+    var inProgress = dd.nc != null && dd.nc < (dd.p || []).length;
+    var shown = rec.slice(-TL_WEEKS), cells = '';
+    for(var i = shown.length; i < TL_WEEKS; i++)
+      cells += '<span class="wc-tl-cell" title="no data"></span>';
+    shown.forEach(function(w, k){
+      var current = inProgress && k === shown.length - 1;
+      var buy = current ? (live === 'Buy' || live === 'UltraBuy') : w[3] === 1;
+      var rsi = w[1] == null ? 'no RSI' : 'RSIW ' + w[1] + (w[2] == null ? '' : ' &middot; RSIM ' + w[2]);
+      var title = 'Week of ' + w[0] + (current ? ' (in progress) &middot; live signal ' + (live || 'n/a')
+                                               : ' &middot; ' + rsi + ' at the close &middot; ' + (buy ? 'buy' : 'no buy'));
+      cells += '<span class="wc-tl-cell' + (buy ? ' w-buy' : '') + '" title="' + title + '"></span>';
+    });
+    var wrap = document.createElement('span');
+    wrap.className = 'detail-item wc-weeks';
+    wrap.innerHTML = '<span class="k">Signal &middot; last '+TL_WEEKS+'w</span>'
+                   + '<span class="v wc-tl">'+cells+'</span>';
+    return wrap;
+  }
+  function injectTimeline(row){
+    var d = row._detail;
+    if(!d) return;
     var inner = d.querySelector('.detail-inner');
-    if(inner) inner.insertBefore(wrap, inner.querySelector('.detail-links'));
+    if(!inner) return;
+    var tkEl = row.querySelector('.tk-badge');
+    var tk = tkEl ? tkEl.textContent.trim() : '';
+    var links = inner.querySelector('.detail-links');
+    if(!inner.querySelector('.wc-detail')){
+      var seq = HIST[tk];
+      if(seq && seq.length) inner.insertBefore(dailyStrip(seq), links);
+    }
+    if(!inner.querySelector('.wc-weeks')){
+      var weeks = weeklyStrip(row, (window.DD_DATA || {})[tk]);
+      if(weeks) inner.insertBefore(weeks, links);
+    }
   }
   /* runs after the row's own expand handler (document bubble phase) */
   document.addEventListener('click', function(e){
@@ -5434,6 +5472,7 @@ BACKTEST_CSS = """
 .btr-buy small{display:block;margin-top:3px;color:var(--rm-dim);font-size:.62rem;font-weight:600}
 .btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
 .btr-buy small.btr-rsi{color:var(--rm-green);font-size:.7rem}
+.btr-scale-list span.btr-scale-rsi{color:var(--rm-green);padding-left:1.2em}
 .btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
 .btr-scale-list span{display:block}
 .btr-h{min-width:132px}
@@ -5569,11 +5608,12 @@ BACKTEST_SCRIPT = r"""
       const scales=e.scale_entries||[];
       const avgBuy=e.average_buy==null?e.buy:e.average_buy;
       const badge=scales.length?'<span class="btr-scale-badge" title="'+scales.length+' scaled entr'+(scales.length===1?'y':'ies')+' inside this operation">+'+scales.length+'x</span>':"";
-      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>').join("")+'</span>':"";
+      const rsiText=(w,m)=>'RSIW '+w+(m==null?'':' · RSIM '+m);
+      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')).join("")+'</span>':"";
       const fills=[tradedOn(a,e.buy,e.entry_date)].concat(scales.map(s=>tradedOn(a,s.buy,s.entry_date)));
       const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
       const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
-      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">RSIW '+e.rsi_w+(e.rsi_m==null?'':' · RSIM '+e.rsi_m)+'</small>';
+      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">'+rsiText(e.rsi_w,e.rsi_m)+'</small>';
       const buyCell=scales.length
         ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
         :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine;
@@ -5606,7 +5646,7 @@ BACKTEST_SCRIPT = r"""
     const scaleSub=(bt.scaled_entry_count||0)+" scaled fills across "+(bt.scaled_operation_count||0)+" operations";
     h+=chip("Entries","<b>"+bt.count+"</b>","","weekly RSI(14) &le; "+bt.threshold+(bt.monthly_cap!=null?" + monthly &le; "+bt.monthly_cap:"")+" · "+scaleSub);
     h+=chip("Positive at 1Y",pct(positive,0).replace("+",""),positiveCls,bt.completed_1y?(bt.positive_count_1y+" of "+bt.completed_1y+" completed entries"):"no completed 1Y entries");
-    h+=chip("1Y Average Return",pct(bt.avg_return_1y),tone(bt.avg_return_1y),sampleLabel(bt,1),"Average 1-year return across RSI entries, using the latest available close for in-progress entries. Median is kept internally for distortion checks.");
+    h+=chip("1Y Average Return",pct(bt.avg_return_1y),tone(bt.avg_return_1y),sampleLabel(bt,1),"Average 1-year return across RSI entries, using the latest available close for in-progress entries.");
     h+=chip("1Y Peak Return",pct(bt.avg_peak_1y),tone(bt.avg_peak_1y),peakSub,"Average best return reached inside the first year after each completed entry.");
     h+=chip("1Y MAE",pct(bt.avg_mae_1y),tone(bt.avg_mae_1y),"average worst loss vs entry within 1 year","Average maximum adverse excursion inside the first year after each completed entry.");
     h+=chip("1Y Avg Edge vs Any Week",edgeValue,tone(edge),edgeSub);
@@ -5618,14 +5658,25 @@ BACKTEST_SCRIPT = r"""
     const live=Math.max(0,total-completed);
     return live?(total+" entries incl. "+live+" ongoing"):(total+" entries");
   }
+  function perYear(bt,y){
+    // Mean of each completed entry's annualised return at this horizon.
+    const done=(bt.entries||[]).filter(e=>e["complete_"+y+"y"]&&typeof e["return_"+y+"y"]==="number");
+    if(!done.length) return {v:null,n:0};
+    const sum=done.reduce((acc,e)=>acc+(Math.pow(1+e["return_"+y+"y"]/100,1/y)-1),0);
+    return {v:sum/done.length*100,n:done.length};
+  }
   function horizonComparison(bt){
     const rows=HOR.map(y=>{
-      const avg=bt["avg_return_"+y+"y"];
-      return '<tr><td>'+y+'Y</td><td title="'+esc(sampleLabel(bt,y))+'">'+(bt["return_count_"+y+"y"]??bt.count)+'</td><td class="'+tone(avg)+'">'+pct(avg)+'</td></tr>';
+      const avg=bt["avg_return_"+y+"y"],med=bt["med_return_"+y+"y"];
+      const py=perYear(bt,y);
+      const pyTitle=py.n?("Mean of each completed entry's annualised return ("+py.n+" completed "+y+"Y entr"+(py.n===1?"y":"ies")+")"):"No completed "+y+"Y entry yet";
+      return '<tr><td>'+y+'Y</td><td title="'+esc(sampleLabel(bt,y))+'">'+(bt["return_count_"+y+"y"]??bt.count)+'</td><td class="'+tone(avg)+'">'+pct(avg)+'</td>'+
+        '<td class="'+tone(med)+'">'+pct(med)+'</td>'+
+        '<td class="'+tone(py.v)+'" title="'+esc(pyTitle)+'">'+(py.v==null?"&mdash;":pct(py.v))+'</td></tr>';
     }).join("");
     return '<section class="btr-horizon" aria-labelledby="btr-horizon-title">'+
       '<div><h3 id="btr-horizon-title">Average Return by Holding Period</h3><p>Includes in-progress entries at latest close</p></div>'+
-      '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th>Entries</th><th>Average Return</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+      '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th>Entries</th><th>Average Return</th><th title="The middle entry: half of the entries returned more, half less">Median Return</th><th title="Mean of the annualised return of each completed entry; in-progress entries are left out">Avg / Year</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }
 
   function drawChart(host,a){
@@ -9302,6 +9353,19 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         in_buy_zone = in_buy_zone & (monthly_rounded <= int(monthly_cap))
     entries_mask = in_buy_zone & ~in_buy_zone.shift(1, fill_value=False) & rounded.shift(1).notna()
 
+    def rsi_at(series: pd.Series, day) -> Optional[int]:
+        value = series.loc[pd.Timestamp(day)]
+        return None if pd.isna(value) else int(value)
+
+    # The last twelve weekly bars (the last one can be the week in progress): RSI at
+    # each week's close and whether the week sat in the buy zone, for the matrix
+    # row's 12-week signal strip.
+    recent_weeks = [
+        [pd.Timestamp(day).strftime("%Y-%m-%d"), rsi_at(rounded, day), rsi_at(monthly_rounded, day),
+         int(bool(in_buy_zone.loc[day]))]
+        for day in close.index[-12:]
+    ]
+
     peak_series = close
     peak_basis = "Weekly close"
     if high is not None:
@@ -9340,6 +9404,10 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             entry_candle_high=entry_candle_high,
             next_entry_date=next_entry_date,
         )
+        for item in scale_entries:
+            # Weekly and in-progress monthly RSI at the close of the scaled fill's week.
+            item["rsi_w"] = rsi_at(rounded, item["entry_date"])
+            item["rsi_m"] = rsi_at(monthly_rounded, item["entry_date"])
         fills = [entry_price] + [float(item["buy"]) for item in scale_entries]
         average_buy = sum(fills) / len(fills)
         horizon_entry_date = (
@@ -9524,6 +9592,7 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         "peak_basis": peak_basis,
         "drawdown_basis": drawdown_basis,
         "entries": observations,
+        "recent_weeks": recent_weeks,
     }
 
 
