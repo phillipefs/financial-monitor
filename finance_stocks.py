@@ -627,11 +627,11 @@ def formatar_mensagem(df_sorted: pd.DataFrame) -> str:
 # Omitir o campo ou usar "n" para os demais.
 assets = [
     # Índices
-    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
-    {"ticker": "^GSPC", "name": "S&P 500", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
-    {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
-    {"ticker": "^DJI", "name": "Dow Jones", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
-    {"ticker": "^GDAXI", "name": "DAX", "buy": 30, "sell": 70, "ultra": 40, "setor": "Indices"},
+    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 35, "sell": 70, "ultra": 42, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^GSPC", "name": "S&P 500", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^DJI", "name": "Dow Jones", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
+    {"ticker": "^GDAXI", "name": "DAX", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
     {"ticker": "^SOX", "name": "PHLX Semis", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
 
     # Cripto
@@ -647,9 +647,9 @@ assets = [
     # O CoinMarketCap soma todas as moedas, então fica ~3,5% acima da TradingView. Antes de 2015
     # o BTC era >85% do mercado e a subtração amplifica o descompasso entre as fontes (erro
     # mediano de 42% em 2013, 4% em 2014, ~1% depois); history_start descarta esse trecho.
-    {"ticker": "TOTAL2", "name": "Altcoins", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto",
+    {"ticker": "TOTAL2", "name": "Altcoins", "buy": 35, "sell": 70, "ultra": 45, "setor": "Cripto",
      "cmc_global": "total2", "history_start": "2015-01-01"},
-    {"ticker": "TOTAL3", "name": "Altcoins ex-ETH", "buy": 30, "sell": 70, "ultra": 45, "setor": "Cripto",
+    {"ticker": "TOTAL3", "name": "Altcoins ex-ETH", "buy": 35, "sell": 70, "ultra": 45, "setor": "Cripto",
      "cmc_global": "total3", "history_start": "2015-01-01"},
 
     # EUA
