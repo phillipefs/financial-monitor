@@ -43,6 +43,7 @@ from br_history.history import (
 )
 import profitability
 from profitability.cdi import fetch_cdi
+from profitability.series import Weekly, weekly
 from profitability.walkforward import chart_window_cagr
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
@@ -953,6 +954,7 @@ RESEARCH_V2_SCRIPT = r"""
   const fundBtns = document.querySelectorAll('.fbtn[data-fund]');
   const favoritesBtn = document.getElementById('favoritesOnly');
   const holdBtn = document.getElementById('holdOnly');
+  const beatIndexBtn = document.getElementById('beatIndexOnly');
   // Original row order per table, restored when a setup is switched off.
   document.querySelectorAll('.t-assets tbody').forEach(tb => {
     tb.querySelectorAll('tr.asset-row').forEach((r, i) => { r.dataset.ord = i; });
@@ -971,6 +973,7 @@ RESEARCH_V2_SCRIPT = r"""
     fund: new Set(),  // Fundamentals conservative rating ('5'..'1') or 'na'; any combination
     favoritesOnly: false,
     holdOnly: false,  // long-term holds: profitable, perennial companies (hold="s")
+    beatIndexOnly: false,
     query: ''
   };
 
@@ -1014,6 +1017,7 @@ RESEARCH_V2_SCRIPT = r"""
   function rowMatches(row) {
     if(state.favoritesOnly && row.dataset.favorite !== 's') return false;
     if(state.holdOnly && row.dataset.hold !== 's') return false;
+    if(state.beatIndexOnly && row.dataset.beatIndex !== 's') return false;
     const signalMatch = selectedMatches(state.signals, row.dataset.signal);
     const marketMatch = selectedMatches(state.markets, row.dataset.market);
     const sectorMatch = selectedMatches(state.sectors, row.dataset.sector);
@@ -1069,7 +1073,7 @@ RESEARCH_V2_SCRIPT = r"""
   }
   byId('mxFilterReset').addEventListener('click',()=>{
     [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund].forEach(v=>v.clear());
-    state.favoritesOnly=false;state.holdOnly=false;state.query='';searchInput.value='';
+    state.favoritesOnly=false;state.holdOnly=false;state.beatIndexOnly=false;state.query='';searchInput.value='';
     document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
     panels.forEach(p=>restoreOrder(p.id.slice(6)));
     rankedSetups.clear();
@@ -1132,13 +1136,13 @@ RESEARCH_V2_SCRIPT = r"""
   }
 
   function syncResetButton() {
-    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.query||
+    document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.beatIndexOnly||state.query||
       [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund].some(v=>v.size)||
       document.querySelector('.t-assets .th-sort.asc, .t-assets .th-sort.desc'));
   }
 
   // Setups are "on" while the filters are exactly the preset for the selected markets
-  // (search, favorites and hold independently narrow the results). Both markets can be on together.
+  // Search and quick filters independently narrow the results. Both markets can be on together.
   function activeSetups() {
     const none = new Set();
     if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size) return none;
@@ -1182,6 +1186,8 @@ RESEARCH_V2_SCRIPT = r"""
     favoritesBtn.setAttribute('aria-pressed', String(state.favoritesOnly));
     holdBtn.classList.toggle('active', state.holdOnly);
     holdBtn.setAttribute('aria-pressed', String(state.holdOnly));
+    beatIndexBtn.classList.toggle('active', state.beatIndexOnly);
+    beatIndexBtn.setAttribute('aria-pressed', String(state.beatIndexOnly));
     syncButtonGroup(setupGroup, setupBtns, setups, 'setup');
     syncButtonGroup(signalGroup, signalBtns, state.signals, 'filter');
     syncButtonGroup(marketGroup, marketBtns, state.markets, 'market');
@@ -1209,6 +1215,11 @@ RESEARCH_V2_SCRIPT = r"""
 
   holdBtn.addEventListener('click', () => {
     state.holdOnly = !state.holdOnly;
+    applyViewState();
+  });
+
+  beatIndexBtn.addEventListener('click', () => {
+    state.beatIndexOnly = !state.beatIndexOnly;
     applyViewState();
   });
 
@@ -10839,8 +10850,10 @@ def _build_sector_radar(df: pd.DataFrame) -> str:
 
 
 def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict | None = None,
-                       show_sector: bool = False, fund: dict | None = None) -> str:
+                       show_sector: bool = False, fund: dict | None = None,
+                       beat_index: set[str] | None = None) -> str:
     dd_data = dd_data or {}
+    beat_index = beat_index or set()
     fund_by = (fund or {}).get("by_ticker") or {}
     rows_html = ""
     for sig in SIGNAL_ORDER:
@@ -10963,6 +10976,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             asset_name = str(r["Name"])
             favorite = "s" if r.get("Favorite", False) else "n"
             hold = "s" if r.get("Hold", False) else "n"
+            beat = "s" if tkey in beat_index else "n"
             favorite_icon = (
                 '<span class="favorite-star" role="img" aria-label="Favorite" title="Favorite">★</span>'
                 if favorite == "s" else ""
@@ -10981,7 +10995,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_sort = industria.lower() if industria else ""
             fund_sort, fund_attr, fund_cell = _fund_cell(tkey, fund_by.get(tkey))
             rows_html += f'''
-            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -11866,7 +11880,7 @@ body.fm #matrix .matrix-radar-visual{overflow:hidden}
 @media(max-width:1180px) and (min-width:761px){
   #matrix .mxc-bar{flex-wrap:wrap}
   #matrix .mxc-trig{flex:1 1 calc(20% - 8px)}
-  #matrix .mxc .mxc-tog{flex:1 1 calc(25% - 8px);justify-content:center;min-height:44px}
+  #matrix .mxc .mxc-tog{flex:1 1 calc(20% - 8px);justify-content:center;min-height:44px}
 }
 @media(max-width:760px){
   #matrix .mxc-bar{flex-wrap:wrap}
@@ -11897,7 +11911,7 @@ MATRIX_COMMAND_SCRIPT = r"""
   const search = document.getElementById('globalSearch');
   const total = document.querySelectorAll('.asset-row').length;
   const COLOR = {market:'#5ed6e8', signal:'#8ab5ff', zone:'#fc8786', cagr:'#56dfa9', fund:'#f1bc4b',
-    setup:'#35d08f', fav:'#f1bc4b', hold:'#48c8dc', sector:'#43d7e8', search:'#9cabb9'};
+    setup:'#35d08f', fav:'#f1bc4b', hold:'#48c8dc', beat:'#79d9a8', sector:'#43d7e8', search:'#9cabb9'};
   const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"]';
   let open = null;
   let chipActions = [];
@@ -11992,6 +12006,8 @@ MATRIX_COMMAND_SCRIPT = r"""
     const fav = document.getElementById('favoritesOnly'), hold = document.getElementById('holdOnly');
     if(fav.classList.contains('active')) chip(parts, 'fav', 'List', '★ Favorites', () => fav.click());
     if(hold.classList.contains('active')) chip(parts, 'hold', 'List', 'Hold', () => hold.click());
+    const beat = document.getElementById('beatIndexOnly');
+    if(beat.classList.contains('active')) chip(parts, 'beat', 'List', 'Beat Index', () => beat.click());
     const sectors = [...document.querySelectorAll('.radar-sector-chip.active')].filter(c => c.dataset.sectorCard !== 'all');
     if(sectors.length) {
       const allCard = document.querySelector('.radar-sector-chip[data-sector-card="all"]');
@@ -12295,8 +12311,9 @@ def _build_fund_filter(df: pd.DataFrame, fund: dict) -> str:
     return f'<div class="mxc-flist">{buttons}</div>'
 
 
-def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hold_count: int, total: int) -> str:
-    """Matrix command bar: five menus, then Setup Buy, Favorites and Hold on one row.
+def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hold_count: int, total: int,
+                          *, beat_index_count: int = 0) -> str:
+    """Matrix command bar with the menus, Setup Buy and quick filters.
 
     The menus hold the same .fbtn buttons and data attributes RESEARCH_V2_SCRIPT binds,
     so the filter state, Setup Buy and Clear filters keep their behavior. The readout
@@ -12329,6 +12346,9 @@ def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hol
         </button>
         <button type="button" class="fbtn mxc-tog" id="holdOnly" data-label="Hold" style="--c:#48c8dc" aria-pressed="false" title="Show only long-term holds (profitable, perennial companies) matching the active filters">
           <span class="mxc-ck" aria-hidden="true"></span>Hold<span class="fc">{hold_count}</span>
+        </button>
+        <button type="button" class="fbtn mxc-tog" id="beatIndexOnly" data-label="Beat Index" style="--c:#79d9a8" aria-pressed="false" title="Stocks with higher total-return CAGR than Ibovespa or SPY in 5Y, 10Y and the full common history. Stock and index use the same observed weeks.">
+          <span class="mxc-ck" aria-hidden="true"></span>Beat Index<span class="fc">{beat_index_count}</span>
         </button>
         {pops}
       </div>
@@ -12477,6 +12497,67 @@ def _profitability_payload(dd_data: dict, cdi=None, cdi_error: str | None = None
     return text.replace("</", "<\\/")
 
 
+def _beats_index(ticker: str, entry: dict, index: Weekly) -> bool:
+    """Strict wins on the stock's chart windows and on both series' common history."""
+    stock = weekly(ticker, entry, complete_only=False)
+    offset = stock.shift_to(index)
+    if offset is None or stock.n < 2:
+        return False
+    last = stock.n - 1
+    index_last = last + offset
+    if not 0 <= index_last < index.n or not (stock.obs[last] and index.obs[index_last]):
+        return False
+
+    starts = []
+    for years in (5, 10):
+        window = chart_window_cagr(entry, years)
+        if window is None:
+            return False
+        start = date.fromisoformat(window["from"])
+        starts.append((start - stock.start).days // 7)
+
+    overlap = max(0, -offset)
+    common = np.flatnonzero(stock.obs[overlap:last] & index.obs[overlap + offset:index_last])
+    if not common.size:
+        return False
+    starts.append(overlap + int(common[0]))
+
+    # Comparing growth factors on identical dates is equivalent to comparing unrounded CAGRs.
+    for i in starts:
+        j = i + offset
+        if not 0 <= j < index_last or not (stock.obs[i] and index.obs[j]):
+            return False
+        if stock.p[last] / stock.p[i] <= index.p[index_last] / index.p[j]:
+            return False
+    return True
+
+
+def _beat_index_matches(df: pd.DataFrame, dd_data: dict) -> set[str]:
+    """Screen stocks against the same local benchmarks as Profitability."""
+    try:
+        universe = profitability.load_config()["universe"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+    benchmarks = {}
+    for market, spec in universe["markets"].items():
+        key = spec["benchmark"]
+        if key in dd_data:
+            benchmarks[market] = weekly(key, dd_data[key], complete_only=False)
+
+    winners = set()
+    for ticker, market in df[["Ticker", "Setor"]].itertuples(index=False, name=None):
+        ticker = str(ticker)
+        entry, index = dd_data.get(ticker), benchmarks.get(market)
+        if entry is None or index is None or ticker in universe["excluded"]:
+            continue
+        # Brazilian depositary receipts (suffixes 31–39) are outside the local stock universe.
+        if market == "Brasil" and "31" <= ticker[-2:] <= "39":
+            continue
+        if _beats_index(ticker, entry, index):
+            winners.add(ticker)
+    return winners
+
+
 def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None, dd_missing: dict | None = None,
@@ -12503,6 +12584,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     fund_json = _fund_payload(df, fund)
     favorite_count = int(df["Favorite"].sum()) if "Favorite" in df else 0
     hold_count = int(df["Hold"].sum()) if "Hold" in df else 0
+    beat_index = _beat_index_matches(df, dd_data)
     matrix_filters_html = _build_matrix_filters(
         {
             "market": _build_market_filter(df),
@@ -12511,7 +12593,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
             "cagr": _build_cagr_filter(df, dd_data),
             "fund": _build_fund_filter(df, fund),
         },
-        _build_setup_filter(df, dd_data), favorite_count, hold_count, total)
+        _build_setup_filter(df, dd_data), favorite_count, hold_count, total, beat_index_count=len(beat_index))
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
     signal_history = signal_history or []
@@ -12539,7 +12621,8 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
 
         s_counts = sub["Signal"].value_counts().to_dict()
 
-        rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors, fund=fund)
+        rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors,
+                                  fund=fund, beat_index=beat_index)
         sector_panels += f'''
       <div class="sector-panel {"active" if first else ""}" id="panel-{grupo.lower()}">
         <div class="panel-summary"><h3>{title} <span class="market-n"></span></h3>
