@@ -656,7 +656,7 @@ assets = [
     {"ticker": "AMZN", "name": "Amazon", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer", "favorite": "s", "hold": "s"},
     {"ticker": "GOOGL", "name": "Google", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s", "hold": "s"},
     {"ticker": "AAPL", "name": "Apple", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s", "hold": "s"},
-    {"ticker": "MSFT", "name": "Microsoft", "buy": 35, "sell": 70, "ultra": 40, "buy_mensal": 40, "setor": "EUA", "industria": "Technology", "favorite": "s", "hold": "s"},
+    {"ticker": "MSFT", "name": "Microsoft", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s", "hold": "s"},
     {"ticker": "TSLA", "name": "Tesla", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer", "favorite": "s"},
     {"ticker": "MSTR", "name": "Strategy", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology"},
     {"ticker": "TM", "name": "Toyota", "buy": 25, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Consumer"},
