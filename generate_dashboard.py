@@ -45,7 +45,7 @@ from br_history.history import (
 import profitability
 from profitability.cdi import fetch_cdi
 from profitability.series import Weekly, weekly
-from profitability.walkforward import chart_window_cagr
+from profitability.walkforward import chart_window_cagr, wf_lines
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
@@ -3704,9 +3704,12 @@ DATA_CONTRACT_SCRIPT = r"""
 
 
 BACKTEST_RESULTS_CSS = r"""
-/* ===== BACKTEST RESULTS (consolidated ranking board) ===== */
-.research-v2.profile-field-v3 .backtest-board{
+/* ===== BACKTEST RESULTS (consolidated RSI backtest with the Setup builder filters) ===== */
+$B{
   max-width:1380px;margin:20px auto 0;padding:0 clamp(16px,3vw,34px);
+  --btb-med-pos:color-mix(in srgb,var(--rm-green) 45%,#fff);
+  --btb-med-neg:color-mix(in srgb,var(--rm-red) 45%,#fff);
+  --btb-sans:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;
 }
 body.research-v2.profile-field-v3:not(.backtest-open) .backtest-board{display:none}
 body.research-v2.profile-field-v3.backtest-open .executive-board,
@@ -3716,68 +3719,414 @@ body.research-v2.profile-field-v3.backtest-open .footer{display:none!important}
 body.research-v2.profile-field-v3.backtest-open .backtest-board{
   display:block;min-height:calc(100vh - var(--chrome-h,118px));padding-top:28px;padding-bottom:42px;
 }
-.research-v2.profile-field-v3 .btb-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
-.research-v2.profile-field-v3 .btb-stats .dq-stat strong{font-size:1.35rem}
-@media(max-width:1200px){
-  .research-v2.profile-field-v3 .btb-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+$B button,$B select,$B input{font-family:inherit}
+$B button:disabled{opacity:.45;cursor:default!important}
+$B .btb-shell{
+  position:relative;border:1px solid var(--rm-line);border-radius:var(--radius);
+  background:linear-gradient(165deg,var(--rm-surface) 0%,var(--rm-surface-2) 100%);
 }
-@media(max-width:960px){
-  .research-v2.profile-field-v3 .btb-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+$B .btb-shell::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;border-radius:14px 14px 0 0;background:linear-gradient(90deg,var(--rm-cyan),color-mix(in srgb,var(--rm-cyan) 30%,transparent) 60%,transparent)}
+
+/* hero banner: layered tints, a dot grid on the right, the 3-step flow and the universe */
+$B .btb-head{
+  position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 34px;align-items:center;
+  padding:26px 24px 22px;border-bottom:1px solid var(--rm-line-soft);border-radius:var(--radius) var(--radius) 0 0;
+  background:
+    radial-gradient(560px 240px at 0% 0%,rgba(38,208,232,.13),transparent 70%),
+    radial-gradient(460px 260px at 100% 0%,rgba(179,150,255,.11),transparent 72%),
+    radial-gradient(420px 220px at 62% 135%,rgba(46,230,166,.09),transparent 72%);
 }
-.research-v2.profile-field-v3 .btb-kpi-sub{display:block;margin-top:5px;color:var(--rm-dim);font-size:.66rem;font-weight:700;font-style:normal}
-.research-v2.profile-field-v3 .btb-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:16px 22px 0}
-.research-v2.profile-field-v3 .btb-fbtn{
-  border:1px solid var(--rm-line);border-radius:999px;background:transparent;color:var(--rm-muted);
-  cursor:pointer;font-size:.68rem;font-weight:800;padding:6px 12px;text-transform:uppercase;
+$B .btb-head::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(148,170,200,.16) 1px,transparent 1.2px);background-size:16px 16px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 35%,#000 85%);mask-image:linear-gradient(90deg,transparent 35%,#000 85%);opacity:.55;
 }
-.research-v2.profile-field-v3 .btb-fbtn .fc{color:var(--rm-dim);font-family:var(--mono);margin-left:4px}
-.research-v2.profile-field-v3 .btb-fbtn:hover{border-color:rgba(67,215,232,.4)}
-.research-v2.profile-field-v3 .btb-fbtn.active{border-color:rgba(67,215,232,.5);background:rgba(67,215,232,.10);color:var(--rm-cyan)}
-.research-v2.profile-field-v3 .btb-fbtn.active .fc{color:var(--rm-cyan)}
-.research-v2.profile-field-v3 .btb-evidence-wrap{display:flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap}
-.research-v2.profile-field-v3 .btb-evidence-wrap label{color:var(--rm-dim);font-family:var(--mono);font-size:.62rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.research-v2.profile-field-v3 .btb-evidence{border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);font-size:.7rem;font-weight:700;padding:7px 9px;cursor:pointer}
-.research-v2.profile-field-v3 .btb-evidence:hover{border-color:rgba(67,215,232,.4)}
-.research-v2.profile-field-v3 .btb-evidence option{background:#0c151c;color:#edf4f6;font-weight:700}
-.research-v2.profile-field-v3 .btb-evidence option:checked{background:rgba(67,215,232,.16);color:#fff}
-.research-v2.profile-field-v3 .btb-table{min-width:1160px}
-.research-v2.profile-field-v3 .btb-table th,.research-v2.profile-field-v3 .btb-table td{padding-left:9px;padding-right:9px}
-.research-v2.profile-field-v3 .btb-table th:last-child,.research-v2.profile-field-v3 .btb-table td:last-child{width:52px;text-align:center;padding-right:14px}
-.research-v2.profile-field-v3 .btb-table th:nth-child(5),.research-v2.profile-field-v3 .btb-table td:nth-child(5),
-.research-v2.profile-field-v3 .btb-table th:nth-child(10),.research-v2.profile-field-v3 .btb-table td:nth-child(10){border-left:1px solid var(--rm-line-soft)}
-.research-v2.profile-field-v3 .btb-table th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}
-.research-v2.profile-field-v3 .btb-table th[data-sort]:hover{color:var(--rm-text)}
-.research-v2.profile-field-v3 .btb-table th[data-sort]::after{content:"\2195";margin-left:5px;opacity:.35}
-.research-v2.profile-field-v3 .btb-table th.is-desc::after{content:"\2193";color:var(--rm-cyan);opacity:1}
-.research-v2.profile-field-v3 .btb-table th.is-asc::after{content:"\2191";color:var(--rm-cyan);opacity:1}
-.research-v2.profile-field-v3 .btb-table td{vertical-align:middle}
-.research-v2.profile-field-v3 .btb-row{cursor:pointer}
-.research-v2.profile-field-v3 .btb-row:hover td{background:rgba(67,215,232,.035)}
-.research-v2.profile-field-v3 .btb-rank{font-family:var(--mono);font-size:.8rem;font-weight:800;color:var(--rm-dim);white-space:nowrap}
-.research-v2.profile-field-v3 .btb-row.is-top .btb-rank{color:var(--rm-cyan)}
-.research-v2.profile-field-v3 .btb-asset{min-width:170px}
-.research-v2.profile-field-v3 .btb-asset b{display:block;color:var(--rm-text);font-size:.84rem;line-height:1.25}
-.research-v2.profile-field-v3 .btb-num{
-  font-family:var(--mono);font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--rm-text);
+$B .btb-head>*{position:relative;z-index:1}
+$B .btb-eyebrow{display:inline-flex;align-items:center;gap:10px;color:var(--rm-cyan);font:700 .66rem var(--mono);letter-spacing:2.2px;text-transform:uppercase}
+$B .btb-eyebrow::before{content:"";width:28px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--rm-cyan),#b396ff)}
+$B .btb-eyebrow i{font-style:normal;color:#b396ff}
+$B .btb-head h2{margin:10px 0 8px;font-size:1.42rem;font-weight:800;line-height:1.22;letter-spacing:-.02em;color:var(--rm-text)}
+$B .btb-head h2 .btb-grad{background:linear-gradient(90deg,#26d0e8,#2ee6a6 55%,#b8f36b);-webkit-background-clip:text;background-clip:text;color:transparent}
+$B .btb-head p{margin:0;max-width:640px;color:var(--rm-muted);font-size:.86rem;line-height:1.55}
+$B .btb-head p b{color:var(--rm-text);font-weight:700}
+$B .btb-uni{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+$B .btb-uchip{
+  --uc:var(--rm-cyan);display:inline-flex;align-items:center;gap:8px;padding:6px 11px 6px 8px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--uc) 34%,transparent);background:color-mix(in srgb,var(--uc) 9%,rgba(10,13,18,.6));
+  color:var(--rm-muted);font-size:.72rem;font-weight:700;white-space:nowrap;
 }
-.research-v2.profile-field-v3 .btb-num.pos{color:var(--rm-green)}
-.research-v2.profile-field-v3 .btb-num.neg{color:var(--rm-red)}
-.research-v2.profile-field-v3 .btb-num.warn{color:var(--rm-yellow)}
-.research-v2.profile-field-v3 .btb-num.na{color:var(--rm-dim);font-weight:600}
-.research-v2.profile-field-v3 .btb-sub{display:block;margin-top:3px;color:var(--rm-dim);font-size:.64rem;font-weight:700;white-space:nowrap}
-.research-v2.profile-field-v3 .btb-fresh{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:999px;background:rgba(67,215,232,.14);border:1px solid rgba(67,215,232,.3);color:var(--rm-cyan);font-family:var(--mono);font-size:.62rem;font-weight:800;text-transform:uppercase;vertical-align:middle}
-.research-v2.profile-field-v3 .btb-open{
-  display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;
-  border:1px solid var(--rm-line);border-radius:8px;background:rgba(67,215,232,.06);color:var(--rm-cyan);cursor:pointer;
+$B .btb-uchip .btb-ui{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:color-mix(in srgb,var(--uc) 20%,transparent);color:var(--uc)}
+$B .btb-uchip .btb-ui svg{width:12px;height:12px}
+$B .btb-uchip b{color:var(--rm-text);font:800 .82rem var(--mono);font-variant-numeric:tabular-nums}
+$B .btb-mdots{display:inline-flex;gap:3px}
+$B .btb-mdots i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+$B .btb-flow-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+$B .btb-flow{display:flex;align-items:stretch}
+$B .btb-step{
+  --sc:var(--rm-cyan);display:flex;gap:10px;align-items:flex-start;width:234px;padding:12px 13px;border-radius:12px;
+  border:1px solid color-mix(in srgb,var(--sc) 32%,transparent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--sc) 15%,rgba(10,13,18,.75)),color-mix(in srgb,var(--sc) 4%,rgba(10,13,18,.75)));
+  box-shadow:0 10px 26px -18px var(--sc);
 }
-.research-v2.profile-field-v3 .btb-open svg{width:16px;height:16px}
-.research-v2.profile-field-v3 .btb-open:hover{border-color:rgba(67,215,232,.5);background:rgba(67,215,232,.14)}
-.research-v2.profile-field-v3 .btb-empty{padding:30px;text-align:center;color:var(--rm-muted)}
-@media(max-width:560px){
-  .research-v2.profile-field-v3 .btb-filters{padding-left:14px;padding-right:14px}
-  .research-v2.profile-field-v3 .btb-evidence-wrap{margin-left:0}
+$B .btb-step .btb-si{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:color-mix(in srgb,var(--sc) 20%,transparent);color:var(--sc)}
+$B .btb-step .btb-si svg{width:17px;height:17px}
+$B .btb-step em{display:block;font:800 .62rem var(--mono);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:var(--sc)}
+$B .btb-step b{display:block;margin-top:3px;font-size:.8rem;font-weight:800;line-height:1.25;color:var(--rm-text);white-space:nowrap}
+$B .btb-step span{display:block;margin-top:3px;color:var(--rm-muted);font-size:.68rem;font-weight:600;line-height:1.35}
+$B .btb-link{align-self:center;flex:none;width:26px;height:2px;margin:0 -1px;position:relative;background:linear-gradient(90deg,var(--a),var(--b));opacity:.8}
+$B .btb-link::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:6px solid var(--b);border-right:0}
+$B .btb-hints{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;color:var(--rm-dim);font-size:.7rem;font-weight:700}
+$B .btb-hints span{display:inline-flex;align-items:center;gap:6px}
+$B .btb-hints kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--rm-line);border-radius:6px;background:var(--rm-surface-3);color:var(--rm-muted);font:800 .66rem var(--mono)}
+
+/* shared numbers */
+$B .btb-n{font-family:var(--mono);font-weight:800;font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--rm-text)}
+$B .pos{color:var(--rm-green)}$B .neg{color:var(--rm-red)}$B .warn{color:var(--rm-yellow)}
+$B .btb-n.na{color:var(--rm-dim);font-weight:600}
+$B .btb-md{display:block;margin-top:3px;font:700 .76rem var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--rm-muted)}
+$B .btb-md.pos{color:var(--btb-med-pos)}$B .btb-md.neg{color:var(--btb-med-neg)}$B .btb-md.na{color:var(--rm-dim)}
+$B .btb-sub{display:block;margin-top:3px;color:var(--rm-dim);font-size:.66rem;font-weight:700;white-space:nowrap}
+$B .btb-dl{font:800 .72rem var(--mono);white-space:nowrap}
+$B .btb-dl.up{color:var(--rm-green)}$B .btb-dl.down{color:var(--rm-red)}$B .btb-dl.flat{color:var(--rm-muted)}
+$B .btb-vs{display:block;margin-top:6px;color:var(--rm-dim);font-size:.68rem;font-weight:700;line-height:1.5;white-space:normal}
+$B .btb-vs em{display:block;font-style:normal;font-size:.62rem;letter-spacing:.06em;text-transform:uppercase}
+
+/* Setup builder: the matrix command bar's tiles, one accent per control */
+$B .btb-setup{
+  position:relative;margin:16px 22px 0;padding:10px;border:1px solid rgba(148,170,200,.14);border-radius:14px;
+  background:linear-gradient(180deg,#0b1620,#08111a);
 }
-"""
+$B .btb-setup::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#26d0e8,#fc8786 28%,#ff9d5c 52%,#8ab5ff 76%,#b396ff)}
+$B .btb-sbar{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+$B .btb-ctl{position:relative;display:flex;min-width:0}
+$B .btb-ctl.grow{flex:1 1 160px}
+$B .btb-ctl>.btb-stile{flex:1;min-width:0}
+$B .btb-stile{
+  --mk:var(--rm-cyan);position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:7px 12px 7px 8px;border-radius:10px;
+  border:1px solid color-mix(in srgb,var(--mk) 34%,transparent);color:var(--rm-text);text-align:left;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 13%,#0d1823),color-mix(in srgb,var(--mk) 4%,#0b141d));
+  transition:border-color .16s,background .16s,transform .16s;
+}
+$B button.btb-stile{padding-right:32px;cursor:pointer}
+$B button.btb-stile::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--mk);border-bottom:2px solid var(--mk);opacity:.85;transform:translateY(-70%) rotate(45deg);transition:transform .16s}
+$B button.btb-stile[aria-expanded="true"]::after{transform:translateY(-20%) rotate(225deg)}
+$B button.btb-stile:hover{border-color:color-mix(in srgb,var(--mk) 65%,transparent);transform:translateY(-1px)}
+$B .btb-stile.is-set,$B button.btb-stile[aria-expanded="true"]{border-color:var(--mk);background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 24%,#0d1823),color-mix(in srgb,var(--mk) 8%,#0b141d));box-shadow:0 0 0 1px color-mix(in srgb,var(--mk) 25%,transparent)}
+$B .btb-stile .btb-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--mk);background:color-mix(in srgb,var(--mk) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mk) 30%,transparent)}
+$B .btb-stile .btb-ic svg{width:17px;height:17px}
+$B .btb-stile .btb-tx{display:grid;gap:1px;min-width:0}
+$B .btb-stile .btb-tx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mk);font:800 .66rem var(--mono);letter-spacing:.11em;text-transform:uppercase}
+$B .btb-stile .btb-val{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:#d3dde6;font-size:.86rem;font-weight:700}
+$B .btb-stile.is-set .btb-val{color:#fff}
+$B .btb-stile.base{cursor:help}
+$B .btb-stile.zt{flex:none;gap:8px;padding-right:8px}
+$B .btb-stile.zt .btb-tx{min-width:76px;margin-right:2px}
+$B .btb-sw{flex:none;width:9px;height:9px;border-radius:50%}
+$B .btb-dots{display:inline-flex}
+$B .btb-mdot{width:10px;height:10px;margin-left:-3px;border-radius:50%;background:var(--c);border:1.5px solid #0d1823}
+$B .btb-dots .btb-mdot:first-child{margin-left:0}
+$B .btb-plus{align-self:center;color:var(--rm-dim);font-weight:900}
+$B .btb-ztog{
+  --c:var(--rm-yellow);display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;
+  border:1px solid color-mix(in srgb,var(--c) 40%,transparent);color:color-mix(in srgb,var(--c) 75%,#fff);font:800 .8rem var(--mono);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,#0d1823),color-mix(in srgb,var(--c) 4%,#0b141d));transition:transform .16s,border-color .16s;
+}
+$B .btb-ztog.p95{--c:var(--rm-red)}
+$B .btb-ztog .btb-ck{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);font-size:.62rem;line-height:1}
+$B .btb-ztog b{padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);font:800 .68rem var(--mono)}
+$B .btb-ztog:hover{border-color:color-mix(in srgb,var(--c) 75%,transparent);transform:translateY(-1px)}
+$B .btb-ztog.on{color:#061016;border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 88%,#fff),var(--c));box-shadow:0 6px 20px color-mix(in srgb,var(--c) 28%,transparent)}
+$B .btb-ztog.on .btb-ck{background:#061016;border-color:#061016;color:var(--c)}
+$B .btb-ztog.on .btb-ck::before{content:"\2713"}
+$B .btb-ztog.on b{color:#061016;background:rgba(6,16,22,.16)}
+$B .btb-reset{flex:none;display:inline-flex;align-items:center;gap:7px;padding:0 13px;border:1px solid rgba(148,170,200,.18);border-radius:10px;background:none;color:var(--rm-muted);font-size:.78rem;font-weight:800;cursor:pointer}
+$B .btb-reset svg{width:15px;height:15px}
+$B .btb-reset:not(:disabled){border-color:color-mix(in srgb,var(--rm-red) 45%,transparent);color:#ffb7be;background:linear-gradient(160deg,rgba(255,100,114,.15),rgba(255,100,114,.04))}
+$B .btb-reset:not(:disabled):hover{border-color:var(--rm-red);color:#fff}
+$B .btb-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:10px 4px 0;padding-top:10px;border-top:1px solid var(--rm-line-soft);color:var(--rm-muted);font-size:.76rem;font-weight:700}
+$B .btb-sum .btb-cnt b{color:var(--rm-cyan);font:800 1.05rem var(--mono)}
+$B .btb-sum .btb-nt{color:var(--rm-dim);font-weight:600}
+$B .btb-achips{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+$B .btb-achip{--c:var(--rm-cyan);display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:999px;background:color-mix(in srgb,var(--c) 12%,transparent);color:color-mix(in srgb,var(--c) 50%,#fff);font-size:.72rem;font-weight:800;white-space:nowrap}
+$B .btb-achip button{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:inherit;font-size:.8rem;line-height:1;cursor:pointer}
+$B .btb-achip button:hover{background:rgba(255,100,114,.35);color:#fff}
+$B .btb-notes{margin:6px 4px 0;color:var(--rm-dim);font-size:.72rem;font-weight:600;line-height:1.5}
+
+/* popovers: the accent of their control */
+$B .btb-pop{
+  position:absolute;z-index:40;top:calc(100% + 8px);left:0;min-width:230px;padding:8px;border-radius:13px;
+  border:1px solid color-mix(in srgb,var(--mk,#26d0e8) 38%,transparent);background:#0c1620;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.4);
+}
+$B .btb-pop.right,$B .btb-pop.flip{left:auto;right:0}
+$B .btb-pop{max-width:calc(100vw - 24px)}
+$B .btb-pop[hidden]{display:none}
+$B .btb-pop-h{margin:2px 2px 10px;color:var(--mk,var(--rm-muted));font:800 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+$B .btb-pop.rk{width:420px;padding:12px}
+$B .btb-rk-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 10px}
+$B .btb-rk-h b{color:var(--mk);font:800 .8rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+$B .btb-rk-h span{color:var(--rm-dim);font-size:.7rem;font-weight:700}
+$B .btb-rk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+$B .btb-rk-opt{
+  --rc:#94a2b8;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:11px 9px 9px;
+  border:1px solid color-mix(in srgb,var(--rc) 30%,transparent);border-radius:9px;background:color-mix(in srgb,var(--rc) 8%,#0d1823);
+  color:var(--rm-text);cursor:pointer;text-align:left;transition:border-color .15s,transform .15s;
+}
+$B .btb-rk-opt::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--rc)}
+$B .btb-rk-opt .v{font:800 .86rem var(--mono);white-space:nowrap}
+$B .btb-rk-opt .c{color:var(--rm-dim);font:700 .66rem var(--mono);white-space:nowrap}
+$B .btb-rk-opt:hover{border-color:color-mix(in srgb,var(--rc) 70%,transparent);transform:translateY(-1px)}
+$B .btb-rk-opt.on{border-color:var(--rc);background:color-mix(in srgb,var(--rc) 22%,#0d1823);box-shadow:0 0 0 1px color-mix(in srgb,var(--rc) 30%,transparent)}
+$B .btb-rk-opt.on .v{color:#fff}
+$B .btb-rk-opt.on .c{color:color-mix(in srgb,var(--rc) 55%,#fff)}
+$B .btb-rk-scale{position:relative;height:8px;margin:14px 2px 0;border-radius:999px;background:var(--grad)}
+$B .btb-rk-scale::after{content:"";position:absolute;top:0;bottom:0;left:var(--cut);right:0;border-radius:0 999px 999px 0;background:rgba(6,10,15,.74)}
+$B .btb-rk-scale i{display:none;position:absolute;top:-4px;bottom:-4px;left:var(--cut);width:3px;margin-left:-1.5px;border-radius:2px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6)}
+$B .btb-rk-scale.has-cut i{display:block}
+$B .btb-rk-ax{display:flex;justify-content:space-between;margin:6px 2px 0;color:var(--rm-dim);font:700 .64rem var(--mono)}
+$B .btb-pop.hzp{width:548px}
+$B .btb-rk-grid.hz{grid-template-columns:repeat(6,minmax(0,1fr))}
+$B .btb-hb{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-items:end;margin:14px 2px 0}
+$B .btb-hb-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+$B .btb-hb-col b{color:var(--rm-dim);font:700 .66rem var(--mono)}
+$B .btb-hb-col i{display:block;width:100%;border-radius:4px 4px 0 0;background:rgba(148,170,200,.16)}
+$B .btb-hb-col span{color:var(--rm-dim);font:700 .64rem var(--mono);white-space:nowrap}
+$B .btb-hb-col.in i{background:linear-gradient(180deg,var(--mk),color-mix(in srgb,var(--mk) 35%,transparent))}
+$B .btb-hb-col.in b{color:color-mix(in srgb,var(--mk) 60%,#fff)}
+$B .btb-hb-col.in span{color:var(--rm-muted)}
+$B .btb-hb-cap{margin:6px 2px 0;color:var(--rm-dim);font-size:.66rem;font-weight:700;text-align:center}
+$B .btb-pop.period{width:400px;padding:12px}
+$B .btb-pop-hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 10px}
+$B .btb-pop-hrow .btb-pop-h{margin:0}
+$B .btb-pclear{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--rm-red) 45%,transparent);border-radius:999px;background:color-mix(in srgb,var(--rm-red) 12%,transparent);color:#ffb7be;font-size:.68rem;font-weight:800;cursor:pointer}
+$B .btb-pclear:not(:disabled):hover{background:color-mix(in srgb,var(--rm-red) 24%,transparent);color:#fff}
+$B .btb-hist{display:flex;align-items:flex-end;gap:2px;height:76px;padding:6px 6px 0;border-radius:9px 9px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.008))}
+$B .btb-hbar{flex:1;min-width:4px;height:100%;display:flex;align-items:flex-end;padding:0;border:0;background:none;cursor:pointer}
+$B .btb-hbar i{display:block;width:100%;border-radius:3px 3px 1px 1px;background:color-mix(in srgb,var(--bc) 24%,#141c27);transition:background .12s,box-shadow .12s,filter .12s}
+$B .btb-hbar:hover i{background:color-mix(in srgb,var(--bc) 50%,#141c27)}
+$B .btb-hbar.in i{background:linear-gradient(180deg,color-mix(in srgb,var(--bc) 55%,#fff) 0%,var(--bc) 55%,color-mix(in srgb,var(--bc) 70%,#000) 100%)}
+$B .btb-hbar.in:hover i{filter:brightness(1.18)}
+$B .btb-hbar.picked i{box-shadow:0 0 0 1px color-mix(in srgb,var(--bc) 65%,transparent),0 0 12px color-mix(in srgb,var(--bc) 50%,transparent)}
+$B .btb-hbar:focus-visible{outline:2px solid #fff;outline-offset:1px}
+$B .btb-hist-ax{display:flex;gap:2px;padding:5px 6px 0;border-top:1px solid rgba(148,170,200,.2)}
+$B .btb-hist-ax span{flex:1;min-width:4px;color:var(--rm-muted);font:700 .62rem var(--mono);text-align:center;white-space:nowrap}
+$B .btb-hist-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 2px 0;color:var(--rm-muted);font-size:.66rem;font-weight:700}
+$B .btb-hist-legend i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px;background:var(--bc);vertical-align:-1px}
+$B .btb-hist-tip{margin:7px 2px 0;color:var(--rm-dim);font-size:.68rem;font-weight:600}
+$B .btb-yr{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0 10px}
+$B .btb-yr label{display:flex;align-items:center;gap:7px;color:var(--rm-dim);font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+$B .btb-ysel,$B .btb-evidence select{
+  padding:6px 8px;border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);
+  font:700 .78rem var(--mono);cursor:pointer;
+}
+$B .btb-ysel option,$B .btb-evidence select option{background:#0c151c;color:#edf4f6}
+$B .btb-pop.period .btb-ysel{border-color:color-mix(in srgb,var(--mk) 38%,transparent);background:color-mix(in srgb,var(--mk) 9%,#0c151c)}
+$B .btb-presets{display:flex;flex-wrap:wrap;gap:6px}
+$B .btb-presets button{padding:5px 10px;border:1px solid var(--rm-line);border-radius:999px;background:none;color:var(--rm-muted);font-size:.72rem;font-weight:800;cursor:pointer}
+$B .btb-presets button b{margin-left:5px;color:var(--rm-dim);font:700 .64rem var(--mono)}
+$B .btb-presets button:hover{color:var(--rm-text)}
+$B .btb-presets button.on{border-color:var(--mk,var(--rm-cyan));background:linear-gradient(160deg,color-mix(in srgb,var(--mk,var(--rm-cyan)) 85%,#fff),var(--mk,var(--rm-cyan)));color:#061016}
+$B .btb-presets button.on b{color:#061016;opacity:.75}
+$B .btb-pop.assets{width:372px;padding:10px}
+$B .btb-qsel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--rm-line-soft)}
+$B .btb-qlbl{width:100%;color:var(--mk,var(--rm-dim));font:800 .64rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+$B .btb-qtog{
+  --c:#f1bc4b;display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:9px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,#0d1823),color-mix(in srgb,var(--c) 4%,#0b141d));
+  color:color-mix(in srgb,var(--c) 75%,#fff);font-size:.76rem;font-weight:800;white-space:nowrap;cursor:pointer;transition:transform .15s,border-color .15s;
+}
+$B .btb-qtog .btb-star{color:var(--c)}
+$B .btb-qtog .btb-ck{display:grid;place-items:center;width:15px;height:15px;border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);border-radius:50%;font-size:.62rem;line-height:1}
+$B .btb-qtog b{padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);font:800 .66rem var(--mono)}
+$B .btb-qtog:hover{border-color:color-mix(in srgb,var(--c) 75%,transparent);transform:translateY(-1px)}
+$B .btb-qtog.on{color:#061016;border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 88%,#fff),var(--c));box-shadow:0 6px 18px color-mix(in srgb,var(--c) 28%,transparent)}
+$B .btb-qtog.on .btb-star{color:#061016}
+$B .btb-qtog.on .btb-ck{background:#061016;border-color:#061016;color:var(--c)}
+$B .btb-qtog.on .btb-ck::before{content:"\2713"}
+$B .btb-qtog.on b{color:#061016;background:rgba(6,16,22,.16)}
+$B .btb-qhint{width:100%;color:var(--rm-dim);font-size:.66rem;font-weight:600}
+$B .btb-asearch{width:100%;padding:8px 10px;border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);font-size:.8rem;outline:none}
+$B .btb-asearch:focus{border-color:color-mix(in srgb,var(--mk,var(--rm-cyan)) 60%,transparent)}
+$B .btb-aact{display:flex;align-items:center;gap:6px;margin-top:8px}
+$B .btb-aact button{padding:4px 9px;border:1px solid var(--rm-line);border-radius:7px;background:none;color:var(--rm-muted);font-size:.68rem;font-weight:800;cursor:pointer}
+$B .btb-aact button:hover{color:var(--rm-text);border-color:color-mix(in srgb,var(--mk,var(--rm-cyan)) 50%,transparent)}
+$B .btb-aact span{margin-left:auto;color:var(--rm-dim);font-size:.68rem;font-weight:700}
+$B .btb-alist{max-height:270px;overflow:auto;margin-top:8px;scrollbar-width:thin}
+$B .btb-arow{display:flex;align-items:center;gap:9px;padding:6px 6px;border-radius:7px;color:var(--rm-muted);font-size:.78rem;cursor:pointer}
+$B .btb-arow[hidden]{display:none}
+$B .btb-arow:hover{background:rgba(255,255,255,.05)}
+$B .btb-arow input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--mk,var(--rm-cyan))}
+$B .btb-arow b{color:var(--rm-text);font:800 .76rem var(--mono)}
+$B .btb-arow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+$B .btb-arow small{margin-left:auto;padding-left:8px;color:var(--rm-dim);font:700 .68rem var(--mono)}
+$B .btb-arow .btb-fl{margin-left:4px;font-style:normal;color:var(--c);font-size:.74rem}
+
+/* market pills and evidence */
+$B .btb-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 22px 4px}
+$B .btb-mkt{
+  --c:var(--rm-cyan);display:inline-flex;align-items:center;gap:8px;padding:7px 13px 7px 10px;
+  border:1px solid var(--rm-line);border-radius:999px;background:rgba(255,255,255,.02);color:var(--rm-muted);
+  font-size:.72rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s;
+}
+$B .btb-mkt i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent)}
+$B .btb-mkt.all i{background:var(--allg);box-shadow:none}
+$B .btb-mkt .fc{font-family:var(--mono);color:var(--rm-dim);font-weight:700}
+$B .btb-mkt:hover{border-color:color-mix(in srgb,var(--c) 60%,var(--rm-line));color:var(--rm-text)}
+$B .btb-mkt.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent);color:#fff}
+$B .btb-mkt.on .fc{color:color-mix(in srgb,var(--c) 35%,#fff)}
+$B .btb-evidence{display:flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap}
+$B .btb-evidence label{color:var(--rm-dim);font:800 .64rem var(--mono);letter-spacing:.08em;text-transform:uppercase}
+
+/* tinted KPI panels */
+$B .btb-kpis{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2.7fr) minmax(220px,1fr);gap:14px;padding:18px 22px 6px}
+$B .btb-panel{position:relative;overflow:hidden;min-width:0;padding:14px 16px;border:1px solid var(--rm-line);border-radius:12px;background:rgba(255,255,255,.016)}
+$B .btb-panel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--pc),transparent 85%)}
+$B .btb-panel h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin:0 0 10px;color:var(--pc);font:800 .66rem var(--mono);letter-spacing:.12em;text-transform:uppercase}
+$B .btb-panel h3 em{font:600 .7rem var(--btb-sans);font-style:normal;letter-spacing:0;text-transform:none;color:var(--rm-dim)}
+$B .btb-p-sample{
+  --pc:var(--rm-cyan);border-color:rgba(38,208,232,.3);
+  background:radial-gradient(130% 100% at 0% 0%,rgba(38,208,232,.2),transparent 58%),linear-gradient(165deg,rgba(38,208,232,.07),rgba(255,255,255,.012));
+}
+$B .btb-p-hz{
+  --pc:var(--rm-green);display:flex;flex-direction:column;border-color:rgba(46,230,166,.26);
+  background:radial-gradient(90% 130% at 50% -25%,rgba(46,230,166,.15),transparent 62%),linear-gradient(165deg,rgba(46,230,166,.05),rgba(255,255,255,.012));
+}
+$B .btb-p-rob{
+  --pc:var(--rm-yellow);border-color:rgba(245,195,75,.26);
+  background:radial-gradient(130% 100% at 100% 0%,rgba(255,100,114,.16),transparent 58%),linear-gradient(165deg,rgba(245,195,75,.07),rgba(255,255,255,.012));
+}
+$B .btb-sstat{padding:9px 0}
+$B .btb-sstat+.btb-sstat{border-top:1px solid var(--rm-line-soft)}
+$B .btb-sstat strong{display:block;font:800 1.4rem var(--mono);line-height:1.05;font-variant-numeric:tabular-nums;color:var(--rm-text)}
+$B .btb-sstat strong small{font-size:.9rem;color:var(--rm-dim)}
+$B .btb-sstat strong.pos{color:var(--rm-green)}$B .btb-sstat strong.neg{color:var(--rm-red)}
+$B .btb-sstat span{display:block;margin-top:5px;color:var(--rm-muted);font-size:.7rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+$B .btb-sstat em{display:block;margin-top:2px;color:var(--rm-dim);font-size:.7rem;font-style:normal;font-weight:600}
+$B .btb-p-rob h3{margin-bottom:4px}
+$B .btb-p-rob .btb-sstat{padding:6px 0}
+$B .btb-p-rob .btb-sstat strong{font-size:1.2rem}
+$B .btb-p-rob .btb-sstat span{margin-top:3px}
+$B .btb-p-rob .btb-sstat em{margin-top:1px}
+$B .btb-p-rob .btb-ratio{margin-top:5px}
+$B .btb-ratio{display:block;height:5px;margin-top:7px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+$B .btb-ratio i{display:block;height:100%;width:var(--w);border-radius:999px;background:var(--wc,var(--rm-cyan))}
+$B .btb-tile-wrap{flex:1;display:flex;align-items:center;overflow-x:auto}
+$B .btb-tiles{flex:1;display:grid;grid-template-columns:repeat(5,minmax(118px,1fr));gap:9px}
+$B .btb-tile{
+  min-width:0;padding:12px 13px 11px;border:1px solid color-mix(in srgb,var(--wc) 34%,transparent);border-radius:11px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--wc) 19%,transparent),color-mix(in srgb,var(--wc) 4%,transparent));
+}
+$B .btb-tile .btb-hz{display:flex;justify-content:space-between;align-items:baseline;color:var(--rm-text);font:800 .84rem var(--mono)}
+$B .btb-tile .btb-hz small{color:var(--rm-dim);font:700 .64rem var(--btb-sans);letter-spacing:.06em;text-transform:uppercase}
+$B .btb-tile .btb-avg{display:block;margin-top:10px;font:800 1.34rem var(--mono);letter-spacing:-.01em;white-space:nowrap}
+$B .btb-tile .btb-avg.na{color:var(--rm-dim)}
+$B .btb-tile .btb-md{font-size:.9rem}
+$B .btb-tile .btb-wrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:11px;font:800 .95rem var(--mono)}
+$B .btb-tile .btb-wrow .na{color:var(--rm-dim)}
+$B .btb-tile .btb-wrow small{color:var(--rm-dim);font:700 .64rem var(--btb-sans);letter-spacing:.06em;text-transform:uppercase}
+$B .btb-tile .btb-ratio{margin-top:5px}
+$B .btb-tile .btb-cl{display:block;margin-top:7px;color:var(--rm-dim);font-size:.66rem;font-weight:700}
+
+/* table: each column group wears its accent; horizons are pills that fill in when they sort the table */
+$B .btb-twrap{margin:14px 22px 6px;border:1px solid rgba(148,170,200,.16);border-radius:var(--radius-sm);overflow:auto;background:var(--rm-surface)}
+$B table.btb-table{width:100%;min-width:1500px;border-collapse:separate;border-spacing:0;font-size:.8rem}
+$B .btb-table th,$B .btb-table td{padding:10px 6px;border-bottom:1px solid var(--rm-line-soft);text-align:left;vertical-align:middle;background:var(--rm-surface)}
+$B .btb-table thead th{background:#0d141d;border-bottom-color:rgba(148,170,200,.14);color:var(--rm-dim);font-size:.64rem;font-weight:900;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+$B .btb-table thead th.grp{padding:9px 10px 7px;text-align:center;font-size:.7rem;letter-spacing:.08em;border-bottom:1px solid color-mix(in srgb,var(--gc) 32%,transparent)}
+$B .btb-table thead th.grp small{margin-left:6px;color:color-mix(in srgb,var(--gc) 35%,var(--rm-dim));font-weight:700;letter-spacing:0;text-transform:none}
+$B .btb-table .gl{border-left:1px solid rgba(148,170,200,.16)}
+$B .btb-table tbody tr:last-child td{border-bottom:0}
+$B .btb-table [data-sort]{cursor:pointer;user-select:none}
+$B .btb-table [data-sort]:hover{color:var(--rm-text)}
+$B .btb-table th[data-sort]::after{content:"\2195";margin-left:5px;opacity:.35;color:var(--gc,var(--rm-muted))}
+$B .btb-table th.is-desc::after{content:"\2193"!important;color:var(--gc,var(--rm-cyan))!important;opacity:1!important}
+$B .btb-table th.is-asc::after{content:"\2191"!important;color:var(--gc,var(--rm-cyan))!important;opacity:1!important}
+$B .btb-table .st{position:sticky;left:0;z-index:2;box-shadow:1px 0 0 var(--rm-line)}
+$B .btb-table thead .st{z-index:3}
+$B .btb-table tbody tr{cursor:pointer}
+$B .btb-table .g-id{--gc:#5ed6e8}
+$B .btb-table .g-win{--gc:#2ee6a6}
+$B .btb-table .g-conf{--gc:#f5c34b}
+$B .btb-table .g-ret{--gc:#7aa2ff}
+$B .btb-table .g-mae{--gc:#ff6472}
+$B .btb-table .g-edge{--gc:#ff9d5c}
+$B .btb-table .g-last{--gc:#b396ff}
+$B .btb-table thead th:is(.g-id,.g-win,.g-conf,.g-ret,.g-mae,.g-edge,.g-last){
+  color:color-mix(in srgb,var(--gc) 62%,#fff);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--gc) 16%,#0d141d),color-mix(in srgb,var(--gc) 5%,#0d141d));
+}
+$B .btb-table thead tr:first-child th:is(.g-id,.g-win,.g-conf,.g-ret,.g-mae,.g-edge,.g-last){box-shadow:inset 0 2px 0 var(--gc)}
+$B .btb-table thead th.st.g-id{box-shadow:inset 0 2px 0 var(--gc),1px 0 0 var(--rm-line)}
+$B .btb-table .btb-gd{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--gc);box-shadow:0 0 0 3px color-mix(in srgb,var(--gc) 22%,transparent);vertical-align:1px}
+$B .btb-table .btb-hp{display:inline-block;min-width:36px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--gc) 38%,transparent);border-radius:999px;background:color-mix(in srgb,var(--gc) 12%,transparent);color:color-mix(in srgb,var(--gc) 55%,#fff);font:800 .7rem var(--mono);text-align:center;letter-spacing:.02em}
+$B .btb-table th.is-asc .btb-hp,$B .btb-table th.is-desc .btb-hp{border-color:var(--gc);background:var(--gc);color:#061016}
+$B .btb-table :is(th,td).gl:is(.g-win,.g-conf,.g-ret,.g-mae){border-left:1px solid color-mix(in srgb,var(--gc) 40%,transparent)}
+$B .btb-table tbody td:is(.g-id,.g-win,.g-conf,.g-ret,.g-mae,.g-edge,.g-last){background:color-mix(in srgb,var(--gc) 4%,var(--rm-surface))}
+$B .btb-table tbody tr:hover td{background:color-mix(in srgb,var(--gc,var(--rm-cyan)) 8%,#0e151e)}
+$B .btb-rank{width:44px;color:var(--rm-dim);font:800 .82rem var(--mono)}
+$B .btb-top .btb-rank{color:var(--rm-cyan)}
+$B .btb-asset{min-width:168px}
+$B .btb-aw{display:flex;align-items:center;gap:9px}
+$B .btb-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent)}
+$B .btb-asset b{display:block;color:var(--rm-text);font-size:.85rem;line-height:1.25;white-space:nowrap}
+$B .btb-table .r{text-align:right}
+$B .btb-fresh{display:inline-block;margin-left:7px;padding:2px 7px;border:1px solid rgba(38,208,232,.3);border-radius:999px;background:rgba(38,208,232,.14);color:var(--rm-cyan);font:800 .62rem var(--mono);text-transform:uppercase;vertical-align:middle}
+$B .btb-open{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--rm-line);border-radius:8px;background:rgba(38,208,232,.06);color:var(--rm-cyan);cursor:pointer}
+$B .btb-open svg{width:16px;height:16px}
+$B .btb-open:hover{border-color:rgba(38,208,232,.5);background:rgba(38,208,232,.14)}
+$B .btb-table td.btb-empty{padding:30px;text-align:center;color:var(--rm-muted);cursor:default}
+$B .btb-foot{padding:6px 22px 20px;color:var(--rm-dim);font-size:.72rem;line-height:1.5}
+
+/* responsive */
+@media(max-width:1520px){
+  $B .btb-head{grid-template-columns:1fr}
+  $B .btb-head p{max-width:900px}
+  $B .btb-flow-wrap{align-items:stretch}
+  $B .btb-flow .btb-step{flex:1;width:auto}
+  $B .btb-hints{justify-content:flex-start}
+}
+@media(max-width:1180px){
+  $B .btb-kpis{grid-template-columns:1fr 1fr}
+  $B .btb-kpis .btb-p-hz{grid-column:1/-1;order:-1}
+}
+@media(max-width:760px){
+  $B .btb-head{padding:20px 14px 16px;gap:16px}
+  $B .btb-head h2{font-size:1.2rem}
+  $B .btb-head p{font-size:.82rem}
+  $B .btb-uni{gap:6px;margin-top:13px}
+  $B .btb-uchip{padding:5px 9px 5px 6px;font-size:.68rem}
+  $B .btb-flow{flex-direction:column}
+  $B .btb-step{width:auto;padding:9px 12px;align-items:center}
+  $B .btb-step .btb-si{width:28px;height:28px}
+  $B .btb-step span{display:none}
+  $B .btb-step b{margin-top:2px}
+  $B .btb-link{width:2px;height:12px;margin:-1px 0 -1px 25px;background:linear-gradient(180deg,var(--a),var(--b))}
+  $B .btb-link::after{display:none}
+  $B .btb-hints{display:none}
+  $B .btb-setup{margin:14px 14px 0}
+  $B .btb-plus{display:none}
+  $B .btb-stile.base,$B .btb-stile.zt{flex:1 1 100%}
+  $B .btb-stile.zt{flex-wrap:wrap}
+  $B .btb-stile.zt .btb-tx{flex:1 1 calc(100% - 48px)}
+  $B .btb-stile.zt .btb-ztog{flex:1 1 40%;justify-content:center}
+  $B .btb-ctl.grow{flex:1 1 calc(50% - 4px)}
+  $B .btb-stile{gap:8px;padding-left:7px}
+  $B .btb-stile .btb-ic{width:26px;height:26px}
+  $B button.btb-stile{padding-right:24px}
+  $B button.btb-stile::after{right:10px}
+  $B .btb-reset{flex:1 1 100%;justify-content:center;padding:9px}
+  $B .btb-achips{margin-left:0}
+  $B .btb-rk-grid.hz{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* bottom sheets, above the dashboard's fixed bottom navigation (84px reserved on the body) */
+  $B .btb-pop,$B .btb-pop.period,$B .btb-pop.assets,$B .btb-pop.rk{position:fixed;top:auto;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;min-width:0;max-height:min(72vh,calc(100vh - 180px));overflow:auto;z-index:130}
+  $B .btb-filters{padding-left:14px;padding-right:14px}
+  $B .btb-evidence{margin-left:0}
+  $B .btb-kpis{grid-template-columns:1fr;padding-left:14px;padding-right:14px}
+  $B .btb-twrap{margin-left:14px;margin-right:14px}
+  $B .btb-asset{min-width:150px}
+  $B .btb-foot{padding-left:14px;padding-right:14px}
+}
+""".replace("$B", ".research-v2.profile-field-v3 .backtest-board")
 
 
 BACKTEST_RESULTS_SCRIPT = r"""
@@ -3791,350 +4140,675 @@ BACKTEST_RESULTS_SCRIPT = r"""
   var mainLinks=navLinks.filter(function(link){ return !link.hasAttribute('data-backtest-tab'); });
   var search=document.getElementById('globalSearch');
   var normalPlaceholder=search?search.getAttribute('placeholder'):'';
+
+  var HOR=[1,2,3,5,10];
+  /* RISK_CUTS = RISK_FILTER_CUTS in the generator; colors: the RISK_PALETTE band of each level */
+  var RISK_CUTS=[0.5,0.4,0.3,0.2];
+  var RISK_COL={'0.5':'#97d2b8','0.4':'#6dca9f','0.3':'#3ec98a','0.2':'#1fd17a'};
+  var PAL=['#00e676','#1fd17a','#3ec98a','#6dca9f','#97d2b8','#6fa8ff','#f2d24b','#f7a531','#fb7a2c','#f24a4a'];
+  var PAL_GRAD='linear-gradient(90deg,'+PAL.map(function(c,i){return c+' '+(i*10)+'% '+((i+1)*10)+'%';}).join(',')+')';
+  var NOW=Date.now(),MS_DAY=86400000,YMS=365.25*MS_DAY;
+  /* Market colors: the dataviz dark categorical slots, validated on the board's surfaces. The color follows the
+     market, never its rank or the active filter; a market without a color reads gray with its own name. */
+  var MARKETS={
+    EUA:{name:'U.S.',c:'#338ced'},Brasil:{name:'Brazil',c:'#e76624'},Cripto:{name:'Crypto',c:'#00a888'},
+    ETF:{name:'ETFs',c:'#d28e05'},Commodities:{name:'Commodities',c:'#e24d8b'},Indices:{name:'Indices',c:'#0aac23'},
+    Moeda:{name:'Currency',c:'#9887ef'}
+  };
+  var mk=function(g){return MARKETS[g]||{name:g,c:'#94a2b8'};};
+  /* The matrix's toggle colors */
+  var GROUPS=[
+    {k:'fav',label:'Favorites',short:'&#9733; Fav',c:'#f1bc4b',tip:'Assets flagged favorite: good companies you monitor closely'},
+    {k:'hold',label:'Hold',short:'Hold',c:'#48c8dc',tip:'Assets flagged hold: profitable, perennial companies to buy and keep for the long term'},
+    {k:'beat',label:'Beat Index',short:'Beat',c:'#79d9a8',tip:'Stocks with a higher total-return CAGR than Ibovespa or SPY in 5Y, 10Y and the full common history (the matrix&#39;s Beat Index)'}
+  ];
+  var ACC={base:'#26d0e8',zone:'#fc8786',risk:'#ff9d5c',period:'#6ea2ff',hist:'#f1bc4b',assets:'#b396ff'};
+  var HB={good:'#2ee6a6',mid:'#f5c34b',bad:'#ff6472',open:'#6ea2ff'};
+  var HIST_CUTS=[5,10,15,20,25];
+  var SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  var IC={
+    base:SVG+'<path d="M2 12h4l3-7 4 14 3-7h6"/></svg>',
+    zone:SVG+'<path d="M3 6l6 6 4-4 8 8"/><path d="M15 16h6v-6"/></svg>',
+    risk:SVG+'<path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4-5"/></svg>',
+    period:SVG+'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+    assets:SVG+'<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1.4"/><circle cx="4.5" cy="12" r="1.4"/><circle cx="4.5" cy="18" r="1.4"/></svg>',
+    hist:SVG+'<path d="M6 2h12M6 22h12"/><path d="M7 2v4a5 5 0 0 0 10 0V2"/><path d="M7 22v-4a5 5 0 0 1 10 0v4"/></svg>',
+    reset:SVG+'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+    funnel:SVG+'<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>',
+    bars:SVG+'<path d="M3 21h18"/><path d="M6 17v-5M11 17V6M16 17v-8M21 17V9"/></svg>',
+    dot:SVG+'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>'
+  };
   var ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg>';
 
   var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
   var num=function(v){return (v==null||isNaN(v))?null:Number(v);};
-  var fmtPct=function(v,d){return v==null?'&mdash;':((v>0?'+':'')+v.toFixed(d==null?1:d)+'%');};
-  var tone=function(v){return v==null?'na':(v>0?'pos':(v<0?'neg':''));};
-  var median=function(arr){
+  var nKeys=function(o){return Object.keys(o).length;};
+  /* Python's round(x, 1), as the generator and the backtest report round: toFixed rounds the exact binary value,
+     except that an exact tie (4x an odd integer: .25 or .75) goes to the even digit. */
+  function pyRound1(x){
+    if(x==null||!isFinite(x))return null;
+    if(Number.isInteger(4*x)&&Math.abs(4*x)%2===1){var n=Math.floor(x*10);return (n%2===0?n:n+1)/10;}
+    return Number(x.toFixed(1));
+  }
+  var mean=function(v){return v.reduce(function(s,x){return s+x;},0)/v.length;};
+  function median(arr){
     if(!arr.length)return null;
-    var s=arr.slice().sort(function(a,b){return a-b;});
-    var mid=Math.floor(s.length/2);
-    return s.length%2?s[mid]:(s[mid-1]+s[mid])/2;
-  };
-  /* 95% Wilson lower bound of the win rate: a 100% hit on 2 trades has a
-     floor of ~34%, on 10 trades ~72% — sample size becomes visible. */
-  var wilson=function(wins,n){
+    var s=arr.slice().sort(function(a,b){return a-b;}),m=Math.floor(s.length/2);
+    return s.length%2?s[m]:(s[m-1]+s[m])/2;
+  }
+  /* 95% Wilson lower bound of the win rate: a 100% hit on 2 trades has a floor of ~34%, on 10 trades ~72%. */
+  function wilson(w,n){
     if(!n)return null;
-    var z=1.96,p=wins/n,den=1+z*z/n;
+    var z=1.96,p=w/n,den=1+z*z/n;
     return 100*(p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/den;
-  };
+  }
+  var fmtPct=function(v){if(v==null)return '&mdash;';var r=pyRound1(v);return (r>0?'+':'')+r.toFixed(1)+'%';};
+  var tone=function(v){if(v==null)return 'na';var r=pyRound1(v);return r>0?'pos':(r<0?'neg':'');};
+  /* Win rates read as in the backtest report (round to one decimal like the generator, then to an integer). */
+  var winR=function(w){return w==null?null:pyRound1(w);};
+  var wcls=function(w){w=winR(w);return w==null?'na':(w>=60?'pos':(w>=45?'warn':'neg'));};
+  var wcol=function(w){w=winR(w);return w==null?'var(--rm-dim)':(w>=60?'var(--rm-green)':(w>=45?'var(--rm-yellow)':'var(--rm-red)'));};
+  var fmtWin=function(w){return w==null?'&mdash;':winR(w).toFixed(0)+'%';};
+  var fmtRate=function(v){return v==null?'&mdash;':(v>=100?v.toFixed(0):v.toFixed(1));};
 
-  var NOW=Date.now();
-  var MS_DAY=86400000;
-
-  var records=Object.keys(DATA).map(function(key){
-    var a=DATA[key],bt=a.bt||{};
+  /* ================= data: every asset of the drawdown payload, with its RSI backtest entries ================= */
+  var THIS_YEAR=new Date(NOW).getUTCFullYear();
+  var ASSETS=Object.keys(DATA).map(function(key){
+    var a=DATA[key]||{},bt=a.bt||{};
+    var start=Date.parse(String(a.start)+'T00:00:00Z'),end=Date.parse(String(a.as_of||a.start)+'T00:00:00Z');
+    var rows=(bt.entries||[]).map(function(e){return {e:e,y:Number(String(e.entry_date||e.entry).slice(0,4))};});
     var base=bt.base_12m||null;
-    var avg1=num(bt.avg_return_1y);
-    var entries=bt.entries||[];
-    var yearsV=num(a.years);
-    var ret1list=[],ret2list=[],maeClosedList=[],closed1=[],recent12=0,lastMs=null;
-    entries.forEach(function(e){
-      var r=num(e.return_1y);
-      if(r!=null)ret1list.push(r);
-      var r2=num(e.return_2y);
-      if(r2!=null)ret2list.push(r2);
-      if(e.complete_1y){
-        if(r!=null)closed1.push(r);
-        var m=num(e.mae_1y);if(m!=null)maeClosedList.push(m);
-      }
-      var ms=Date.parse((e.entry_date||(e.entry+'-01'))+'T00:00:00');
-      if(!isNaN(ms)){
-        if(NOW-ms<=365*MS_DAY)recent12++;
-        if(lastMs==null||ms>lastMs)lastMs=ms;
-      }
-    });
-    var medClosed1=median(closed1);
-    /* Median-based edge: robust to the hypergrowth outliers that made the
-       average edge absurd for young crypto (SOL avg edge -830pp vs med +366pp). */
-    var edge=(medClosed1!=null&&base&&base.med!=null)?Math.round((medClosed1-base.med)*10)/10:null;
-    var hitN=bt.positive_count_1y||0,hitD=bt.completed_1y||0;
-    return {
-      key:key,name:String(a.name||key),tk:String(a.tk||key),grupo:String(a.grupo||''),
-      years:yearsV,rate:(yearsV&&yearsV>0)?(bt.count||0)/yearsV:null,
-      threshold:(bt.threshold==null?null:bt.threshold),
-      mcap:(bt.monthly_cap==null?null:bt.monthly_cap),
-      count:bt.count||0,ret1list:ret1list,ret2list:ret2list,maeClosedList:maeClosedList,recent12:recent12,
-      fresh:(lastMs!=null&&(NOW-lastMs)<=183*MS_DAY),
-      hit:num(bt.positive_rate_1y),hitN:hitN,hitD:hitD,
-      hit2:num(bt.positive_rate_2y),hit2N:bt.positive_count_2y||0,hit2D:bt.completed_2y||0,
-      conf:wilson(hitN,hitD),
-      avg1:avg1,med1:num(bt.med_return_1y),
-      avg2:num(bt.avg_return_2y),med2:num(bt.med_return_2y),avg3:num(bt.avg_return_3y),
-      rc1:bt.return_count_1y||0,rc2:bt.return_count_2y||0,rc3:bt.return_count_3y||0,
-      cd1:bt.completed_1y||0,cd2:bt.completed_2y||0,cd3:bt.completed_3y||0,
-      mae:num(bt.avg_mae_1y),edge:edge,
-      last:entries.length?String(entries[entries.length-1].entry):null
-    };
+    return {key:key,tk:String(a.tk||key),name:String(a.name||key),grupo:String(a.grupo||''),years:num(a.years),
+      start:start,end:isNaN(end)?NOW:end,threshold:(bt.threshold==null?null:bt.threshold),mcap:(bt.monthly_cap==null?null:bt.monthly_cap),
+      rows:rows,baseMed:(base&&base.med!=null)?Number(base.med):null,fav:false,hold:false,beat:false};
   });
-
-  /* Best asset first: win rate, then average return 1y -> 3y (user rule). Nulls last. */
-  function cmpDesc(x,y){
-    if(x==null&&y==null)return 0;
-    if(x==null)return 1;
-    if(y==null)return -1;
-    return y-x;
-  }
-  function defaultCmp(a,b){
-    return cmpDesc(a.hit,b.hit)||cmpDesc(a.avg1,b.avg1)||cmpDesc(a.avg2,b.avg2)||
-      cmpDesc(a.avg3,b.avg3)||cmpDesc(a.count,b.count)||
-      a.name.localeCompare(b.name);
-  }
-  records.sort(defaultCmp);
-
-  var tbody=null,tableEl=null,statsEl=null,activeGroup='',minClosed=0;
-
-  function universe(){
-    return records.filter(function(r){
-      if(activeGroup&&r.grupo!==activeGroup)return false;
-      if(minClosed&&r.hitD<minClosed)return false;
-      return true;
+  var BY_KEY={};ASSETS.forEach(function(a){BY_KEY[a.key]=a;});
+  var MINY=THIS_YEAR,MAXY=THIS_YEAR,TOTAL_OPS=0;
+  ASSETS.forEach(function(a){a.rows.forEach(function(r){if(r.y<MINY)MINY=r.y;if(r.y>MAXY)MAXY=r.y;TOTAL_OPS++;});});
+  var TOTAL_ASSETS=ASSETS.length;
+  var PRESETS=[['All',MINY,MAXY],['Since 2010',2010,MAXY],['Last 10Y',MAXY-9,MAXY],['Last 5Y',MAXY-4,MAXY]];
+  /* favorite / hold flags and the Beat Index set, as the matrix rows carry them */
+  function readFlags(){
+    var rows=document.querySelectorAll('tr.asset-row[data-ticker]'),byTk={};
+    Array.prototype.forEach.call(rows,function(row){byTk[row.getAttribute('data-ticker')]=row;});
+    ASSETS.forEach(function(a){
+      var row=byTk[a.key.toLowerCase()];
+      a.fav=!!row&&row.getAttribute('data-favorite')==='s';
+      a.hold=!!row&&row.getAttribute('data-hold')==='s';
+      a.beat=!!row&&row.getAttribute('data-beat-index')==='s';
     });
   }
-  /* Rank always restarts at 1 inside whatever market + evidence filters are
-     active, so a filtered view reads 1..n. */
-  var rankMap={};
-  function refreshRanks(){
-    rankMap={};
-    universe().forEach(function(r,i){rankMap[r.key]=i+1;});
-  }
-  function rankOf(r){return rankMap[r.key]||null;}
-  refreshRanks();
 
-  var sortKey='rank',sortDir='asc';
+  /* ================= the setup filters, operation by operation ================= */
+  /* RiskD1/RiskW1 keep the fills (entry and scaled fills) at or below the level, on two decimals, as the backtest
+     report's cards (riskView): an operation with no kept fill leaves; one with only some is measured from those (rv). */
+  function passes(fill,key,cut){return cut==null||(fill[key]!=null&&Number(fill[key].toFixed(2))<=cut);}
+  /* DD zone: the drawdown at the signal week's close against that week's Walk-Forward lines (zone, set by the
+     generator): P95 = at or below P95, P90 = between P90 and P95, both = at or below P90. No line: no zone. */
+  function zoneOK(e,zones){if(!nKeys(zones))return true;return e.zone!=null&&!!zones[e.zone];}
+  /* elig (the "vs RSI only" baseline): only the entries the active filter can judge, i.e. with a Walk-Forward line
+     for a zone and with a RiskD1 / RiskW1 score on some fill for a Risk level. */
+  function judged(e,el){
+    if(el.zone&&e.zone==null)return false;
+    if(!el.rd&&!el.rw)return true;
+    var fills=[e].concat(e.scale_entries||[]);
+    return (!el.rd||fills.some(function(x){return x.risk!=null;}))&&(!el.rw||fills.some(function(x){return x.risk_w!=null;}));
+  }
+  function opsOf(a,f){
+    var out=[];
+    a.rows.forEach(function(r){
+      var e=r.e;
+      if(f.years&&!f.years[r.y])return;
+      if(f.elig&&!judged(e,f.elig))return;
+      if(!zoneOK(e,f.zones))return;
+      if(f.rd==null&&f.rw==null){out.push(e);return;}
+      var fills=[e].concat(e.scale_entries||[]);
+      var keep=fills.map(function(x){return passes(x,'risk',f.rd)&&passes(x,'risk_w',f.rw);});
+      if(!keep.some(Boolean))return;
+      if(keep.every(Boolean)){out.push(e);return;}
+      var part=(e.rv||{})[keep.map(function(k){return k?1:0;}).join('')];
+      if(part)out.push(Object.assign({},e,part,{_kept:keep}));
+    });
+    return out;
+  }
+  /* Years of the selected period inside the asset's history (the whole history when no period is set). */
+  function yearsOverlap(a,ys){
+    if(!ys)return Math.max(0,a.end-a.start)/YMS;
+    var t=0;
+    Object.keys(ys).forEach(function(k){
+      var y=+k,s0=Math.max(Date.UTC(y,0,1),a.start),e0=Math.min(Date.UTC(y+1,0,1),a.end);
+      if(e0>s0)t+=e0-s0;
+    });
+    return t/YMS;
+  }
+  /* The tab's aggregates for one asset: _build_rsi_backtest's formulas on the operations that remain. Average and
+     median include in-progress operations at their latest close; win rate and the Wilson floor count completed holds. */
+  function statsOf(a,ops,f){
+    var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,
+      count:ops.length,total:a.rows.length,h:{}};
+    HOR.forEach(function(y){
+      var list=[],closed=[];
+      ops.forEach(function(x){
+        var v=x['return_'+y+'y'];if(v==null)return;
+        list.push(v);if(x['complete_'+y+'y'])closed.push(v);
+      });
+      var wn=closed.filter(function(v){return v>0;}).length;
+      rec.h[y]={list:list,wn:wn,wd:closed.length,closed:closed};
+      rec['avg'+y]=list.length?pyRound1(mean(list)):null;
+      rec['med'+y]=list.length?pyRound1(median(list)):null;
+      rec['win'+y]=closed.length?100*wn/closed.length:null;
+      rec['wn'+y]=wn;rec['wd'+y]=closed.length;rec['rc'+y]=list.length;
+    });
+    rec.hitD=rec.wd1;
+    rec.conf=wilson(rec.wn1,rec.wd1);
+    var maes=ops.filter(function(x){return x.complete_1y&&x.mae_1y!=null;}).map(function(x){return x.mae_1y;});
+    rec.maeList=maes;rec.mae=maes.length?pyRound1(mean(maes)):null;
+    var mc=median(rec.h[1].closed);
+    /* Any week stays the asset's whole history, as in the report */
+    rec.edge=(mc==null||a.baseMed==null)?null:pyRound1(mc-a.baseMed);
+    var ov=yearsOverlap(a,f.years);
+    rec.rate=ov>0.25?ops.length/ov:null;
+    var lastMs=null,recent=0;
+    ops.forEach(function(x){
+      var ms=Date.parse(String(x.entry_date)+'T00:00:00Z');if(isNaN(ms))return;
+      if(NOW-ms<=365*MS_DAY)recent++;
+      if(lastMs==null||ms>lastMs)lastMs=ms;
+    });
+    rec.recent12=recent;rec.last=ops.length?String(ops[ops.length-1].entry):null;
+    rec.fresh=lastMs!=null&&(NOW-lastMs)<=183*MS_DAY;
+    rec.partial=ops.filter(function(x){return x._kept;}).length;
+    return rec;
+  }
+  function cmpDesc(x,y){if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return y-x;}
+  /* Best asset first: win rate 1Y, then average return 1Y -> 3Y. Nulls last. */
+  function defaultCmp(a,b){
+    return cmpDesc(a.win1,b.win1)||cmpDesc(a.avg1,b.avg1)||cmpDesc(a.avg2,b.avg2)||cmpDesc(a.avg3,b.avg3)||
+      cmpDesc(a.count,b.count)||a.name.localeCompare(b.name);
+  }
+  /* Pooled KPIs: trade-weighted across every operation of the assets shown. */
+  function pooled(s){
+    var o={assets:s.length,entries:0,recent:0,hz:{}};
+    s.forEach(function(r){o.entries+=r.count;o.recent+=r.recent12;});
+    var rates=s.map(function(r){return r.rate;}).filter(function(v){return v!=null;});
+    o.perYear=rates.length?rates.reduce(function(a,b){return a+b;},0):null;
+    o.perAsset=rates.length?o.perYear/rates.length:null;
+    HOR.forEach(function(y){
+      var all=[],wn=0,wd=0;
+      s.forEach(function(r){all=all.concat(r.h[y].list);wn+=r.h[y].wn;wd+=r.h[y].wd;});
+      o.hz[y]={avg:all.length?mean(all):null,med:median(all),win:wd?100*wn/wd:null,wn:wn,wd:wd,n:all.length};
+    });
+    var maes=[];s.forEach(function(r){maes=maes.concat(r.maeList);});
+    o.mae=maes.length?mean(maes):null;o.maeN=maes.length;
+    var rb=s.filter(function(r){return r.hitD>=5;});
+    o.relBase=rb.length;o.rel=rb.filter(function(r){return r.win1>=80;}).length;
+    var edges=s.map(function(r){return r.edge;}).filter(function(v){return v!=null;});
+    o.edgeN=edges.length;o.edgePos=edges.filter(function(v){return v>0;}).length;
+    return o;
+  }
+
+  /* ================= state ================= */
+  var F={zones:{},rd:null,rw:null,years:null,minHist:0,assets:{},groups:{},aq:''};
+  var lastYear=null,markets={},minClosed=0,sortKey='rank',sortDir='asc',openMenu=null,RANK={},CTX=null;
   var ASC_DEFAULT={rank:true,name:true};
+  function coreOn(){return nKeys(F.zones)>0||F.rd!=null||F.rw!=null;}
+  /* Period: a set of signal years (null = every year). Bars toggle years; From/To and presets set a range. */
+  function rangeSet(y0,y1){if(y0<=MINY&&y1>=MAXY)return null;var o={};for(var y=y0;y<=y1;y++)o[y]=true;return o;}
+  function normYears(o){var n=nKeys(o);return (!n||n>=MAXY-MINY+1)?null:o;}
+  function inYears(ys,y){return !ys||!!ys[y];}
+  function yearList(){return F.years?Object.keys(F.years).map(Number).sort(function(a,b){return a-b;}):null;}
+  function sameYears(a,b){if(!a||!b)return !a&&!b;var ka=Object.keys(a);return ka.length===nKeys(b)&&ka.every(function(k){return b[k];});}
+  function yearsLabel(short){
+    var l=yearList();if(!l)return MINY+'&ndash;'+MAXY;
+    var runs=[],st=l[0],pv=l[0];
+    for(var i=1;i<=l.length;i++){var y=l[i];if(y===pv+1){pv=y;continue;}runs.push(st===pv?String(st):st+'-'+pv);st=pv=y;}
+    if(short&&runs.length>1)return l.length+' years';
+    var txt=runs.join(', ');
+    return (txt.length>22?l.length+' years &middot; '+l[0]+'-'+l[l.length-1]:txt).replace(/-/g,'&ndash;');
+  }
+  function periodOn(){return !!F.years;}
+  function setupOn(){return coreOn()||periodOn();}
+  /* Quick select: Favorites, Hold, Beat Index tick their assets; two or more = assets in all of them, as in the matrix */
+  function groupOK(a){return Object.keys(F.groups).every(function(k){return a[k];});}
+  function groupsLabel(short){return GROUPS.filter(function(g){return F.groups[g.k];}).map(function(g){return short?g.short:g.label;}).join(' + ');}
+  function applyGroups(){
+    F.assets={};
+    if(nKeys(F.groups))ASSETS.forEach(function(a){if(groupOK(a))F.assets[a.key]=true;});
+  }
+  function assetSelOK(a){return (!nKeys(F.assets)||!!F.assets[a.key])&&(!nKeys(F.groups)||groupOK(a));}
+  function marketOK(a){return !nKeys(markets)||!!markets[a.grupo];}
+  function histOK(a,c){return !c||(a.years!=null&&a.years>=c);}
+  function inScope(a){return marketOK(a)&&assetSelOK(a)&&histOK(a,F.minHist);}
+
+  function compute(){
+    var f={zones:F.zones,rd:F.rd,rw:F.rw,years:F.years};
+    var fb={zones:{},rd:null,rw:null,years:F.years,elig:{zone:nKeys(F.zones)>0,rd:F.rd!=null,rw:F.rw!=null}};
+    var so=setupOn(),co=coreOn();
+    var scope=ASSETS.filter(inScope);
+    var all=scope.map(function(a){
+      var r=statsOf(a,opsOf(a,f),f);
+      r.base=co?statsOf(a,opsOf(a,fb),fb):r;     /* the pure RSI setup on the same asset, period and judgeable entries */
+      return r;
+    });
+    var noEntry=so?all.filter(function(r){return !r.count;}).length:0;
+    var uni=all.filter(function(r){return (!so||r.count>0)&&(!minClosed||r.hitD>=minClosed);});
+    uni.sort(defaultCmp);
+    var rank={};uni.forEach(function(r,i){rank[r.key]=i+1;});
+    var ctx={f:f,scope:scope,uni:uni,rank:rank,noEntry:noEntry,so:so,co:co};
+    ctx.s=pooled(uni);
+    ctx.b=co?pooled(uni.map(function(r){return r.base;})):null;
+    ctx.ops=uni.reduce(function(s,r){return s+r.count;},0);
+    ctx.partial=uni.reduce(function(s,r){return s+r.partial;},0);
+    ctx.noLine=nKeys(F.zones)?scope.reduce(function(s,a){return s+a.rows.filter(function(r){return inYears(F.years,r.y)&&r.e.zone==null;}).length;},0):0;
+    /* each option counts the operations it would keep together with the other active filters, Evidence included */
+    var closed1=function(ops){return ops.filter(function(x){return x.complete_1y&&x.return_1y!=null;}).length;};
+    var kept=function(ops){return (!minClosed||closed1(ops)>=minClosed)?ops.length:0;};
+    var cnt=function(g){return scope.reduce(function(s,a){return s+kept(opsOf(a,g));},0);};
+    var w=function(o){return Object.assign({},f,o);};
+    ctx.cZone={0:cnt(w({zones:{}})),90:cnt(w({zones:{90:1}})),95:cnt(w({zones:{95:1}}))};
+    ctx.cRd={};ctx.cRw={};
+    [null].concat(RISK_CUTS).forEach(function(c){ctx.cRd[c]=cnt(w({rd:c}));ctx.cRw[c]=cnt(w({rw:c}));});
+    ctx.cPreset=PRESETS.map(function(p){return cnt(w({years:rangeSet(p[1],p[2])}));});
+    var noHist=ASSETS.filter(function(a){return marketOK(a)&&assetSelOK(a);});
+    ctx.cHist={};
+    /* each History option counts the assets the table would show with it */
+    var shown=noHist.map(function(a){var ops=opsOf(a,f);return (!so||ops.length>0)&&(!minClosed||closed1(ops)>=minClosed);});
+    [0].concat(HIST_CUTS).forEach(function(c){
+      ctx.cHist[c]=noHist.filter(function(a,i){return shown[i]&&histOK(a,c);}).length;
+    });
+    ctx.hBuckets=[0,0,0,0,0,0];
+    noHist.forEach(function(a){if(a.years!=null)ctx.hBuckets[Math.min(5,Math.floor(a.years/5))]++;});
+    var hist={},hw={};
+    scope.forEach(function(a){opsOf(a,w({years:null})).forEach(function(e){
+      var y=Number(String(e.entry_date).slice(0,4));
+      hist[y]=(hist[y]||0)+1;
+      var o=hw[y]||(hw[y]={wn:0,wd:0});
+      if(e.complete_1y){o.wd++;if(e.return_1y>0)o.wn++;}
+    });});
+    ctx.hist=hist;ctx.histW=hw;
+    ctx.aCount={};ASSETS.forEach(function(a){ctx.aCount[a.key]=opsOf(a,f).length;});
+    return ctx;
+  }
+  function rankOf(r){return RANK[r.key]||null;}
   function keyCmp(a,b){
-    if(sortKey==='rank'){
-      var ra=rankOf(a),rb=rankOf(b);
-      if(ra==null&&rb==null)return defaultCmp(a,b);
-      if(ra==null)return 1;
-      if(rb==null)return -1;
-      return sortDir==='asc'?ra-rb:rb-ra;
-    }
+    if(sortKey==='rank'){var ra=rankOf(a),rb=rankOf(b);if(ra==null&&rb==null)return defaultCmp(a,b);if(ra==null)return 1;if(rb==null)return -1;return sortDir==='asc'?ra-rb:rb-ra;}
     if(sortKey==='name')return sortDir==='asc'?a.name.localeCompare(b.name):b.name.localeCompare(a.name);
     var x=a[sortKey],y=b[sortKey];
-    if(sortKey==='last'){
-      if(!x&&!y)return defaultCmp(a,b);
-      if(!x)return 1;
-      if(!y)return -1;
-      return (sortDir==='asc'?x.localeCompare(y):y.localeCompare(x))||defaultCmp(a,b);
-    }
-    if(x==null&&y==null)return defaultCmp(a,b);
-    if(x==null)return 1;
-    if(y==null)return -1;
+    if(sortKey==='last'){if(!x&&!y)return defaultCmp(a,b);if(!x)return 1;if(!y)return -1;return (sortDir==='asc'?x.localeCompare(y):y.localeCompare(x))||defaultCmp(a,b);}
+    if(x==null&&y==null)return defaultCmp(a,b);if(x==null)return 1;if(y==null)return -1;
     return (sortDir==='asc'?x-y:y-x)||defaultCmp(a,b);
   }
 
-  function sample(total,completed){
-    var live=Math.max(0,(total||0)-(completed||0));
-    return live?(total+' entries incl. '+live+' ongoing'):(total+' entries');
+  /* ================= render pieces ================= */
+  function med(v){return '<span class="btb-md '+tone(v)+'" title="Median">'+fmtPct(v)+'</span>';}
+  function sample(total,completed){var live=Math.max(0,total-completed);return live?(total+' entries incl. '+live+' ongoing'):(total+' entries');}
+  function dl(cur,base,dec){
+    if(cur==null||base==null)return '<span class="btb-dl flat">&mdash;</span>';
+    var d=cur-base,t=Math.abs(d).toFixed(dec);
+    if(Number(t)===0)return '<span class="btb-dl flat">'+t+' pp</span>';
+    return '<span class="btb-dl '+(d>0?'up':'down')+'">'+(d>0?'+':'-')+t+' pp</span>';
   }
-  function avgCell(v,total,completed,label,subHtml){
-    return '<td><span class="btb-num '+tone(v)+'" title="'+esc('Average '+label+' return · '+sample(total,completed))+'">'+fmtPct(v)+'</span>'+(subHtml||'')+'</td>';
+  function vsLine(ctx,y){
+    if(!ctx.co)return '';
+    var a=ctx.s.hz[y],b=ctx.b.hz[y];
+    return '<span class="btb-vs" title="Against the pure RSI setup on the same assets and period, among the entries the active zone and Risk filters can judge (with a Walk-Forward line; with a Risk score)"><em>vs RSI only</em>win '+dl(a.win,b.win,0)+'<br>avg '+dl(a.avg,b.avg,1)+'</span>';
   }
-  function rowHtml(r){
-    var hitCls,hitSub;
-    if(r.hitD>0){
-      hitCls=r.hit>=60?'pos':(r.hit>=45?'warn':'neg');
-      hitSub=r.hitN+' of '+r.hitD+' closed';
-    }else{
-      hitCls='na';
-      hitSub=r.count>0?'no closed 1Y yet':'no entries';
-    }
-    var confTitle='95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed entries. A 100% win rate on 2 trades has a floor of ~34%; a large sample keeps the floor close to the observed rate.';
-    var medSub=r.med1==null?'':'<span class="btb-sub" title="Median 1-year return of this asset&#39;s entries — robust to one lucky or unlucky entry">med '+fmtPct(r.med1)+'</span>';
-    var searchText=(r.tk+' '+r.name+' '+marketName(r.grupo)+' '+r.grupo).toLowerCase();
-    var rk=rankOf(r);
-    return '<tr class="btb-row'+(rk!=null&&rk<=3?' is-top':'')+'" data-key="'+esc(r.key)+'" data-grupo="'+esc(r.grupo)+'" data-closed="'+r.hitD+'" data-search="'+esc(searchText)+'">'+
-      '<td class="btb-rank">'+(rk==null?'&mdash;':rk)+'</td>'+
-      '<td class="btb-asset"><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+(r.grupo?' &middot; '+esc(marketName(r.grupo)):'')+'</span></td>'+
-      '<td><span class="btb-num">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
-      '<td><span class="btb-num">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+' (buy_mensal filter)"':'')+'>RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
-      '<td><span class="btb-num '+hitCls+'">'+(r.hit==null?'&mdash;':r.hit.toFixed(0)+'%')+'</span><span class="btb-sub">'+hitSub+'</span></td>'+
-      '<td title="'+esc(confTitle)+'"><span class="btb-num '+(r.conf==null?'na':(r.conf>=50?'pos':'warn'))+'">'+(r.conf==null?'&mdash;':r.conf.toFixed(0)+'%')+'</span><span class="btb-sub">95% floor</span></td>'+
-      avgCell(r.avg1,r.rc1,r.cd1,'1-year',medSub)+
-      avgCell(r.avg2,r.rc2,r.cd2,'2-year')+
-      avgCell(r.avg3,r.rc3,r.cd3,'3-year')+
-      '<td><span class="btb-num '+(r.mae==null?'na':(r.mae<0?'neg':''))+'" title="Average worst loss vs entry within the first year (completed entries)">'+fmtPct(r.mae)+'</span></td>'+
-      '<td><span class="btb-num '+tone(r.edge)+'" title="Median completed 1Y return minus the median 12-month return of any week in the same history — robust to outliers">'+(r.edge==null?'&mdash;':(r.edge>0?'+':'')+r.edge.toFixed(1)+' pp')+'</span></td>'+
-      '<td><span class="btb-num">'+(r.last?esc(r.last):'&mdash;')+'</span>'+(r.fresh?'<span class="btb-fresh" title="Most recent RSI entry happened within the last 6 months">new</span>':'')+'</td>'+
-      '<td><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'" title="Open the full RSI backtest report (keeps the full 5-year view)" aria-label="Open RSI backtest report for '+esc(r.name)+'">'+ICON+'</button></td>'+
-      '</tr>';
+  function groupCounts(){
+    var g={};ASSETS.forEach(function(a){g[a.grupo]=(g[a.grupo]||0)+1;});
+    return Object.keys(g).sort(function(a,b){return g[b]-g[a]||a.localeCompare(b);}).map(function(k){return {k:k,n:g[k]};});
   }
-
-  function marketName(k){
-    return ({EUA:'U.S.',Brasil:'Brazil',Cripto:'Crypto',Moeda:'Currency',ETF:'ETFs'})[k]||k;
+  function scopeLabel(){
+    var m=Object.keys(markets).map(function(k){return mk(k).name;});
+    return (m.length?m.join(' + '):'All markets')+(nKeys(F.assets)?' · '+nKeys(F.assets)+' assets':'')+(minClosed?' · '+minClosed+'+ closed':'');
   }
-  var HEADERS=[
-    ['rank','#','Rank inside the active filters: 1Y win rate, then average 1Y/2Y/3Y returns'],
-    ['name','Asset',''],
-    ['years','History','Weekly history used by the backtest'],
-    ['count','Entries','Number of RSI buy-zone entries'],
-    ['hit','Win rate 1Y','Share of completed entries that closed positive one year later'],
-    ['conf','Confidence','95% Wilson lower bound of the 1Y win rate — punishes small samples'],
-    ['avg1','Avg 1Y','Average 1-year return (in-progress entries at latest close); median below'],
-    ['avg2','Avg 2Y',''],
-    ['avg3','Avg 3Y',''],
-    ['mae','Avg MAE 1Y','Average worst loss vs entry within the first year (across completed entries)'],
-    ['edge','Med edge 1Y','Median completed 1Y return minus the median 12-month base rate of the same history'],
-    ['last','Last entry','Most recent RSI entry; "new" = within the last 6 months'],
-    ['','','']
+  var STEPS=[
+    {c:'#26d0e8',n:'01 &middot; Signal',t:'Weekly RSI(14) buy zone',d:'every entry of the pure RSI setup',ic:'base'},
+    {c:'#ff9d5c',n:'02 &middot; Narrow',t:'Setup builder',d:'zone &middot; Risk &middot; period &middot; history &middot; assets',ic:'funnel'},
+    {c:'#2ee6a6',n:'03 &middot; Measure',t:'Hold 1 to 10 years',d:'average, median and win rate',ic:'bars'}
   ];
-
-  function chip(value,label,sub,cls,title){
-    return '<div class="dq-stat '+(cls||'')+'"'+(title?' title="'+esc(title)+'"':'')+'><strong>'+value+'</strong><span>'+label+'</span>'+
-      (sub?'<em class="btb-kpi-sub">'+sub+'</em>':'')+'</div>';
+  function uchip(c,icon,val,label){
+    return '<span class="btb-uchip" style="--uc:'+c+'"><span class="btb-ui">'+icon+'</span><b>'+val+'</b>'+label+'</span>';
   }
-  /* KPIs describe the visible universe: market filter AND evidence filter. */
-  function statsChips(){
-    var subset=universe();
-    var scope=(marketName(activeGroup)||'all markets')+(minClosed?(' &middot; '+minClosed+'+ closed'):'');
-    var totalEntries=subset.reduce(function(acc,r){return acc+r.count;},0);
-    var recent=subset.reduce(function(acc,r){return acc+r.recent12;},0);
-    var rates=subset.map(function(r){return r.rate;}).filter(function(v){return v!=null;});
-    var perYear=rates.length?rates.reduce(function(acc,v){return acc+v;},0):null;
-    var perAsset=(perYear!=null&&rates.length)?perYear/rates.length:null;
-    var hitNsum=subset.reduce(function(acc,r){return acc+(r.hitN||0);},0);
-    var hitDsum=subset.reduce(function(acc,r){return acc+(r.hitD||0);},0);
-    var winRate=hitDsum>0?(100*hitNsum/hitDsum):null;
-    var hit2Nsum=subset.reduce(function(acc,r){return acc+(r.hit2N||0);},0);
-    var hit2Dsum=subset.reduce(function(acc,r){return acc+(r.hit2D||0);},0);
-    var winRate2=hit2Dsum>0?(100*hit2Nsum/hit2Dsum):null;
-    var allRet=[];subset.forEach(function(r){allRet=allRet.concat(r.ret1list);});
-    var avgRet1=allRet.length?allRet.reduce(function(a,b){return a+b;},0)/allRet.length:null;
-    var medRet1=median(allRet);
-    var allRet2=[];subset.forEach(function(r){allRet2=allRet2.concat(r.ret2list);});
-    var avgRet2=allRet2.length?allRet2.reduce(function(a,b){return a+b;},0)/allRet2.length:null;
-    var medRet2=median(allRet2);
-    var allMae=[];subset.forEach(function(r){allMae=allMae.concat(r.maeClosedList);});
-    var avgMae=allMae.length?allMae.reduce(function(a,b){return a+b;},0)/allMae.length:null;
-    var reliableBase=subset.filter(function(r){return r.hitD>=5;});
-    var reliable=reliableBase.filter(function(r){return r.hit>=80;}).length;
-    var edges=subset.map(function(r){return r.edge;}).filter(function(v){return v!=null;});
-    var edgePos=edges.filter(function(v){return v>0;}).length;
-    return chip(subset.length,'Assets analyzed',scope,'is-info')+
-      chip(totalEntries,'RSI entries',recent+' in the last 12 months','',
-        'Total RSI buy-zone entries in the current filter; the sub-line counts entries that happened in the last 12 months.')+
-      chip(perYear==null?'&mdash;':(perYear>=100?perYear.toFixed(0):perYear.toFixed(1)),'Avg entries / year',
-        perAsset==null?'':('~'+perAsset.toFixed(1)+' per asset'),'',
-        'Expected RSI entries per year across the current filter: sum of each asset&#39;s entries divided by its own history length.')+
-      chip(winRate==null?'&mdash;':winRate.toFixed(0)+'%','Win rate 1Y',hitNsum+' of '+hitDsum+' closed entries',
-        (winRate!=null&&winRate>=60?'is-ok':'is-warn'),
-        'System win rate pooled across every completed 1Y entry (trade-weighted).')+
-      chip(winRate2==null?'&mdash;':winRate2.toFixed(0)+'%','Win rate 2Y',hit2Nsum+' of '+hit2Dsum+' closed entries',
-        (winRate2!=null&&winRate2>=60?'is-ok':'is-warn'),
-        'System win rate pooled across every completed 2Y entry (trade-weighted).')+
-      chip(fmtPct(avgRet1),'Average 1Y return','median '+fmtPct(medRet1),
-        (avgRet1!=null&&avgRet1>0?'is-ok':'is-warn'),
-        'Trade-weighted mean 1Y return across all entries (in-progress at latest close). A few crypto outliers can inflate the mean; the median below is robust to them.')+
-      chip(fmtPct(avgRet2),'Average 2Y return','median '+fmtPct(medRet2),
-        (avgRet2!=null&&avgRet2>0?'is-ok':'is-warn'),
-        'Trade-weighted mean 2Y return across all entries with 2 years of history (in-progress at latest close). The median below is robust to outliers.')+
-      chip(fmtPct(avgMae),'Avg MAE 1Y','avg worst dip inside year 1','',
-        'Average maximum adverse excursion pooled across '+allMae.length+' completed 1Y entries: the typical worst paper loss during the first year of holding.')+
-      chip(reliable+'/'+reliableBase.length,'Win rate &ge;80%','5+ closed &middot; robust sample','is-ok',
-        'Assets with at least 5 completed 1Y entries AND a win rate of 80% or more.')+
-      chip(edgePos+'/'+edges.length,'Positive edge 1Y','median edge &gt; 0','is-info',
-        'Assets whose median completed 1Y return beats the median 12-month return of any week in their own history (robust to outliers).');
+  function headHtml(){
+    var mks=groupCounts();
+    var uni='<div class="btb-uni" aria-label="Universe">'+
+      uchip('#26d0e8',IC.assets,TOTAL_ASSETS,'assets')+
+      '<span class="btb-uchip" style="--uc:#94a2b8" title="'+esc(mks.map(function(g){return mk(g.k).name;}).join(', '))+'"><span class="btb-mdots">'+
+        mks.map(function(g){return '<i style="--c:'+mk(g.k).c+'"></i>';}).join('')+'</span><b>'+mks.length+'</b>markets</span>'+
+      uchip('#6ea2ff',IC.dot,TOTAL_OPS,'RSI entries')+
+      uchip('#b396ff',IC.period,MINY+'&ndash;'+MAXY,'')+
+    '</div>';
+    var flow='<div class="btb-flow">'+STEPS.map(function(s,i){
+      return (i?'<i class="btb-link" style="--a:'+STEPS[i-1].c+';--b:'+s.c+'"></i>':'')+
+        '<div class="btb-step" style="--sc:'+s.c+'"><span class="btb-si">'+IC[s.ic]+'</span><div><em>'+s.n+'</em><b>'+s.t+'</b><span>'+s.d+'</span></div></div>';
+    }).join('')+'</div>';
+    var hints='<div class="btb-hints"><span><kbd>&#8645;</kbd>Click a header to re-sort</span><span><kbd>&#8599;</kbd>Click a row for its per-entry report</span></div>';
+    return '<div class="btb-head"><div><div class="btb-eyebrow">RSI backtest <i>&middot;</i> consolidated</div>'+
+      '<h2>Which assets historically rewarded buying their <span class="btb-grad">RSI zone</span>.</h2>'+
+      '<p>Every buy-zone entry of every asset, held for <b>1, 2, 3, 5 and 10 years</b>, from the same data behind each asset&#39;s backtest report. The rank and every KPI restart inside the active setup.</p>'+
+      uni+'</div><div class="btb-flow-wrap">'+flow+hints+'</div></div>';
   }
-  function updateStats(){if(statsEl)statsEl.innerHTML=statsChips();}
-
-  function renderRows(){
-    if(!tbody)return;
-    var sorted=records.slice().sort(keyCmp);
-    tbody.innerHTML=sorted.map(rowHtml).join('')||'<tr><td colspan="13" class="btb-empty">No backtest data available in this run.</td></tr>';
-    if(tableEl){
-      Array.prototype.forEach.call(tableEl.querySelectorAll('th[data-sort]'),function(th){
-        var active=th.getAttribute('data-sort')===sortKey;
-        th.classList.toggle('is-asc',active&&sortDir==='asc');
-        th.classList.toggle('is-desc',active&&sortDir==='desc');
-        if(active)th.setAttribute('aria-sort',sortDir==='asc'?'ascending':'descending');
-        else th.removeAttribute('aria-sort');
-      });
-    }
-    applyFilters();
+  function pillsHtml(){
+    var gc=groupCounts(),tot=gc.reduce(function(s,g){return s+g.n;},0),acc=0;
+    var allg='conic-gradient('+gc.map(function(g){var a=acc;acc+=g.n;return mk(g.k).c+' '+(100*a/tot).toFixed(1)+'% '+(100*acc/tot).toFixed(1)+'%';}).join(',')+')';
+    return '<button class="btb-mkt all'+(nKeys(markets)?'':' on')+'" type="button" data-group="" style="--allg:'+allg+'"><i></i>All <span class="fc">'+TOTAL_ASSETS+'</span></button>'+
+      gc.map(function(g){var m=mk(g.k);
+        return '<button class="btb-mkt'+(markets[g.k]?' on':'')+'" type="button" data-group="'+esc(g.k)+'" style="--c:'+m.c+'" aria-pressed="'+(!!markets[g.k])+'"><i></i>'+esc(m.name)+' <span class="fc">'+g.n+'</span></button>';
+      }).join('');
   }
-  function applyFilters(){
-    if(!tbody)return;
-    var query=search&&document.body.classList.contains('backtest-open')?search.value.trim().toLowerCase():'';
-    Array.prototype.forEach.call(tbody.querySelectorAll('tr.btb-row'),function(row){
-      var okGroup=!activeGroup||row.getAttribute('data-grupo')===activeGroup;
-      var okClosed=!minClosed||parseInt(row.getAttribute('data-closed'),10)>=minClosed;
-      var okQuery=!query||(row.getAttribute('data-search')||'').indexOf(query)!==-1;
-      row.hidden=!(okGroup&&okClosed&&okQuery);
+  function evidenceHtml(){
+    var opts=[[0,'All samples'],[3,'3+ closed'],[5,'5+ closed'],[10,'10+ closed']];
+    return '<div class="btb-evidence"><label for="btb-ev">Evidence</label><select id="btb-ev" title="Keep only assets with at least this many completed 1Y operations. KPIs and rank recalculate.">'+
+      opts.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===minClosed?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';
+  }
+  function zoneTitle(z){
+    return z===95?'Signal week&#39;s close at or below that week&#39;s Walk-Forward P95 line (no look-ahead)':
+      'Signal week&#39;s close between that week&#39;s Walk-Forward P90 and P95 lines (no look-ahead). With P95 also on: at or below P90';
+  }
+  function zoneLabel(){var a=F.zones[90],b=F.zones[95];return a&&b?'P90 + P95':(a?'P90':(b?'P95':'Any'));}
+  function stileBtn(id,icon,label,val,isSet){
+    return '<button type="button" class="btb-stile'+(isSet?' is-set':'')+'" data-pop-toggle="'+id+'" aria-haspopup="dialog" aria-expanded="false"><span class="btb-ic">'+icon+'</span><span class="btb-tx"><small>'+label+'</small><span class="btb-val">'+val+'</span></span></button>';
+  }
+  function zoneTile(ctx){
+    return '<div class="btb-stile zt'+(nKeys(F.zones)?' is-set':'')+'" style="--mk:'+ACC.zone+'" role="group" aria-label="Drawdown zone at the signal week (Walk-Forward lines)">'+
+      '<span class="btb-ic">'+IC.zone+'</span><span class="btb-tx"><small>DD zone</small><span class="btb-val">'+zoneLabel()+'</span></span>'+
+      [90,95].map(function(z){
+        return '<button type="button" class="btb-ztog p'+z+(F.zones[z]?' on':'')+'" data-zone="'+z+'" aria-pressed="'+(!!F.zones[z])+'" title="'+zoneTitle(z)+'"><span class="btb-ck"></span>P'+z+'<b>'+ctx.cZone[z]+'</b></button>';
+      }).join('')+'</div>';
+  }
+  function riskCtl(k,name,sub,counts,cur){
+    var id='btb-pop-'+k;
+    var opts=[null].concat(RISK_CUTS).map(function(c){
+      return '<button type="button" role="menuitemradio" aria-checked="'+(c===cur)+'" class="btb-rk-opt'+(c===cur?' on':'')+'" data-'+k+'="'+(c==null?'':c)+'" style="--rc:'+(c==null?'#94a2b8':RISK_COL[String(c)])+'"><span class="v">'+(c==null?'All':'&le; '+c.toFixed(2))+'</span><span class="c">'+counts[c]+' ops</span></button>';
+    }).join('');
+    var val=cur==null?'All levels':'<i class="btb-sw" style="background:'+RISK_COL[String(cur)]+'"></i>&le; '+cur.toFixed(2);
+    return '<div class="btb-ctl grow" style="--mk:'+ACC.risk+'">'+stileBtn(id,IC.risk,name,val,cur!=null)+
+      '<div class="btb-pop rk" data-pop="'+id+'" role="menu" hidden><div class="btb-rk-h"><b>'+name+'</b><span>'+sub+'</span></div>'+
+      '<div class="btb-rk-grid">'+opts+'</div>'+
+      '<div class="btb-rk-scale'+(cur==null?'':' has-cut')+'" style="--grad:'+PAL_GRAD+';--cut:'+(cur==null?100:cur*100)+'%"><i></i></div>'+
+      '<div class="btb-rk-ax"><span>0 low</span><span>0.5</span><span>high 1</span></div></div></div>';
+  }
+  function histHtml(ctx){
+    var max=0,ys=[];
+    for(var y=MINY;y<=MAXY;y++){var c=ctx.hist[y]||0;ys.push([y,c]);if(c>max)max=c;}
+    var tick=function(y){return y===MINY||y===MAXY||(y%5===0&&y-MINY>=3&&MAXY-y>=3);};
+    /* bar height = operations of the year; color = their 1Y win rate (blue: none closed yet) */
+    var col=function(y){var o=ctx.histW[y];if(!o||!o.wd)return HB.open;var w=winR(100*o.wn/o.wd);return w>=60?HB.good:(w>=45?HB.mid:HB.bad);};
+    var tip=function(p){var o=ctx.histW[p[0]];return p[0]+': '+p[1]+' operation'+(p[1]===1?'':'s')+(o&&o.wd?' · win 1Y '+fmtWin(100*o.wn/o.wd)+' ('+o.wn+'/'+o.wd+' closed)':' · 1Y not closed yet');};
+    return '<div class="btb-hist" role="group" aria-label="Signal years: click to pick, Shift-click for a range">'+ys.map(function(p){
+      var on=inYears(F.years,p[0]),picked=!!F.years&&on;
+      return '<button type="button" class="btb-hbar'+(on?' in':'')+(picked?' picked':'')+'" data-year="'+p[0]+'" aria-pressed="'+picked+'" style="--bc:'+col(p[0])+'" title="'+tip(p)+'"><i style="height:'+(max?Math.max(4,Math.round(100*p[1]/max)):4)+'%"></i></button>';
+    }).join('')+'</div><div class="btb-hist-ax">'+ys.map(function(p){return '<span>'+(tick(p[0])?'&#39;'+String(p[0]).slice(2):'')+'</span>';}).join('')+'</div>'+
+    '<div class="btb-hist-legend"><span style="--bc:'+HB.good+'"><i></i>win 1Y &ge; 60%</span><span style="--bc:'+HB.mid+'"><i></i>45&ndash;60%</span><span style="--bc:'+HB.bad+'"><i></i>&lt; 45%</span><span style="--bc:'+HB.open+'"><i></i>not closed yet</span></div>';
+  }
+  function yearSel(id,val){var h='<select id="'+id+'" class="btb-ysel">';for(var y=MINY;y<=MAXY;y++)h+='<option value="'+y+'"'+(y===val?' selected':'')+'>'+y+'</option>';return h+'</select>';}
+  function periodCtl(ctx){
+    var l=yearList(),a=l?l[0]:MINY,b=l?l[l.length-1]:MAXY;
+    var inner=histHtml(ctx)+'<div class="btb-hist-tip">Click bars to pick years &middot; Shift-click selects a range</div>'+
+      '<div class="btb-yr"><label>From '+yearSel('btb-y0',a)+'</label><label>To '+yearSel('btb-y1',b)+'</label></div>'+
+      '<div class="btb-presets">'+PRESETS.map(function(p,i){var on=sameYears(F.years,rangeSet(p[1],p[2]));return '<button type="button" data-preset="'+i+'" class="'+(on?'on':'')+'">'+p[0]+'<b>'+ctx.cPreset[i]+'</b></button>';}).join('')+'</div>';
+    return '<div class="btb-ctl grow" style="--mk:'+ACC.period+'">'+stileBtn('btb-pop-period',IC.period,'Period',yearsLabel(true),periodOn())+
+      '<div class="btb-pop period" data-pop="btb-pop-period" hidden><div class="btb-pop-hrow"><span class="btb-pop-h">Operations by signal year</span>'+
+      '<button type="button" class="btb-pclear" data-clear="period"'+(periodOn()?'':' disabled')+'>&times; Clear</button></div>'+inner+'</div></div>';
+  }
+  function histCtl(ctx){
+    var cur=F.minHist;
+    var opts=[0].concat(HIST_CUTS).map(function(c){
+      return '<button type="button" role="menuitemradio" aria-checked="'+(c===cur)+'" class="btb-rk-opt'+(c===cur?' on':'')+'" data-hist="'+c+'" style="--rc:'+(c?ACC.hist:'#94a2b8')+'"><span class="v">'+(c?'&ge; '+c+'y':'All')+'</span><span class="c">'+ctx.cHist[c]+' assets</span></button>';
+    }).join('');
+    var max=Math.max.apply(null,ctx.hBuckets)||1,labels=['0&ndash;5','5&ndash;10','10&ndash;15','15&ndash;20','20&ndash;25','25+'];
+    var bars='<div class="btb-hb">'+ctx.hBuckets.map(function(n,i){
+      return '<div class="btb-hb-col'+(!cur||i*5>=cur?' in':'')+'"><b>'+n+'</b><i style="height:'+Math.max(4,Math.round(52*n/max))+'px"></i><span>'+labels[i]+'</span></div>';
+    }).join('')+'</div><div class="btb-hb-cap">assets by years of history</div>';
+    return '<div class="btb-ctl grow" style="--mk:'+ACC.hist+'">'+stileBtn('btb-pop-hist',IC.hist,'History',cur?'&ge; '+cur+' years':'All',!!cur)+
+      '<div class="btb-pop rk hzp" data-pop="btb-pop-hist" role="menu" hidden><div class="btb-rk-h"><b>Min history</b><span>years of price history per asset</span></div>'+
+      '<div class="btb-rk-grid hz">'+opts+'</div>'+bars+'</div></div>';
+  }
+  function assetListHtml(ctx){
+    var q=F.aq.trim().toLowerCase();
+    var inView=function(a){return marketOK(a)&&histOK(a,F.minHist);};
+    var list=ASSETS.filter(inView).slice().sort(function(x,y){return x.name.localeCompare(y.name);});
+    var gn=nKeys(F.groups);
+    var quick='<div class="btb-qsel"><span class="btb-qlbl">Quick select</span>'+GROUPS.map(function(g){
+      var n=ASSETS.filter(function(a){return a[g.k]&&inView(a);}).length,on=!!F.groups[g.k];
+      return '<button type="button" class="btb-qtog'+(on?' on':'')+'" data-group-sel="'+g.k+'" style="--c:'+g.c+'" aria-pressed="'+on+'" title="'+g.tip+'">'+
+        (g.k==='fav'?'<span class="btb-star" aria-hidden="true">&#9733;</span>':'<span class="btb-ck" aria-hidden="true"></span>')+g.label+'<b>'+n+'</b></button>';
+    }).join('')+(gn>1?'<span class="btb-qhint">Assets in all selected groups</span>':'')+'</div>';
+    var status=gn?groupsLabel()+' &middot; '+ctx.scope.length+' assets':(nKeys(F.assets)?nKeys(F.assets)+' selected':'all assets');
+    return quick+'<input type="search" class="btb-asearch" data-asset-q placeholder="Search assets" value="'+esc(F.aq)+'" autocomplete="off" aria-label="Search assets">'+
+      '<div class="btb-aact"><button type="button" data-asset-all>Select visible</button><button type="button" data-asset-clear>Clear</button><span>'+status+'</span></div>'+
+      '<div class="btb-alist" data-alist>'+list.map(function(a){
+        var m=mk(a.grupo),hay=(a.tk+' '+a.name+' '+m.name).toLowerCase();
+        return '<label class="btb-arow" data-hay="'+esc(hay)+'"'+(q&&hay.indexOf(q)===-1?' hidden':'')+'><input type="checkbox" data-asset="'+esc(a.key)+'"'+(F.assets[a.key]?' checked':'')+'>'+
+          '<i class="btb-dot" style="--c:'+m.c+'"></i><b>'+esc(a.tk)+'</b><span>'+esc(a.name)+'</span>'+
+          (a.fav?'<em class="btb-fl" style="--c:#f1bc4b" title="Favorite">&#9733;</em>':'')+
+          '<small title="operations under the current setup">'+ctx.aCount[a.key]+'</small></label>';
+      }).join('')+'</div>';
+  }
+  function assetsCtl(ctx){
+    var keys=Object.keys(F.assets),n=keys.length,gn=nKeys(F.groups);
+    var dots=keys.slice(0,5).map(function(k){var a=BY_KEY[k];return a?'<i class="btb-mdot" style="--c:'+mk(a.grupo).c+'"></i>':'';}).join('');
+    var val=gn?groupsLabel(true)+' &middot; '+ctx.scope.length:(n?'<span class="btb-dots">'+dots+'</span>'+n+' selected':'All '+TOTAL_ASSETS);
+    /* 5. the asset list is built only while its popover is open */
+    return '<div class="btb-ctl grow" style="--mk:'+ACC.assets+'">'+stileBtn('btb-pop-assets',IC.assets,'Assets',val,n>0||gn>0)+
+      '<div class="btb-pop assets right" data-pop="btb-pop-assets" hidden>'+(openMenu==='btb-pop-assets'?assetListHtml(ctx):'')+'</div></div>';
+  }
+  function notesList(ctx){
+    var notes=[];
+    if(ctx.noEntry)notes.push(ctx.noEntry+' asset'+(ctx.noEntry>1?'s':'')+' with no entry under these filters');
+    if(ctx.noLine)notes.push(ctx.noLine+' entr'+(ctx.noLine>1?'ies':'y')+' without a Walk-Forward line at the signal week (the first 5 years of history or a week without a trade) left');
+    if(ctx.partial)notes.push(ctx.partial+' operation'+(ctx.partial>1?'s':'')+' measured from part of their fills');
+    return notes;
+  }
+  function achip(t,c,k){return '<span class="btb-achip" style="--c:'+c+'">'+t+'<button type="button" data-clear="'+k+'" aria-label="Remove this filter">&times;</button></span>';}
+  function activeChips(ctx){
+    var ch=[];
+    if(nKeys(F.zones))ch.push(achip(zoneLabel()+' zone',F.zones[95]&&!F.zones[90]?'#ff6472':(F.zones[90]&&!F.zones[95]?'#f5c34b':ACC.zone),'zone'));
+    if(F.rd!=null)ch.push(achip('RiskD1 &le; '+F.rd.toFixed(2),RISK_COL[String(F.rd)],'rd'));
+    if(F.rw!=null)ch.push(achip('RiskW1 &le; '+F.rw.toFixed(2),RISK_COL[String(F.rw)],'rw'));
+    if(periodOn())ch.push(achip(yearsLabel(),ACC.period,'period'));
+    if(F.minHist)ch.push(achip('History &ge; '+F.minHist+'y',ACC.hist,'hist'));
+    if(nKeys(F.groups))ch.push(achip(groupsLabel()+' &middot; '+ctx.scope.length+' assets',GROUPS.filter(function(g){return F.groups[g.k];})[0].c,'assets'));
+    else if(nKeys(F.assets))ch.push(achip(nKeys(F.assets)+' assets',ACC.assets,'assets'));
+    return ch.length?'<span class="btb-achips">'+ch.join('')+'</span>':'';
+  }
+  function anyFilter(){return setupOn()||nKeys(F.assets)>0||nKeys(F.groups)>0||!!F.minHist;}
+  function setupBar(ctx){
+    var notes=notesList(ctx);
+    return '<section class="btb-setup" aria-label="Setup builder"><div class="btb-sbar">'+
+      '<div class="btb-stile base" style="--mk:'+ACC.base+'" title="Weekly RSI(14) at or below each asset&#39;s buy threshold (plus the monthly cap where set): the entries of the RSI backtest"><span class="btb-ic">'+IC.base+'</span><span class="btb-tx"><small>Base setup</small><span class="btb-val">RSI buy zone</span></span></div>'+
+      '<span class="btb-plus" aria-hidden="true">+</span>'+
+      zoneTile(ctx)+
+      riskCtl('rd','RiskD1','daily &middot; fills at or below',ctx.cRd,F.rd)+
+      riskCtl('rw','RiskW1','weekly &middot; fills at or below',ctx.cRw,F.rw)+
+      periodCtl(ctx)+histCtl(ctx)+assetsCtl(ctx)+
+      '<button type="button" class="btb-reset" data-reset="setup"'+(anyFilter()?'':' disabled')+' title="Back to the pure RSI setup">'+IC.reset+'<span>Clear filters</span></button>'+
+      '</div><div class="btb-sum"><span class="btb-cnt"><b>'+ctx.ops+'</b> operations</span><span class="btb-cnt"><b>'+ctx.uni.length+'</b> assets</span>'+
+      '<span class="btb-nt">of '+TOTAL_OPS+' RSI entries in '+TOTAL_ASSETS+' assets</span>'+activeChips(ctx)+'</div>'+
+      (notes.length?'<div class="btb-notes">'+notes.join(' &middot; ')+'</div>':'')+'</section>';
+  }
+  function hzTiles(ctx){
+    return '<div class="btb-tile-wrap"><div class="btb-tiles">'+HOR.map(function(y){
+      var h=ctx.s.hz[y];
+      return '<div class="btb-tile" data-hz="'+y+'" style="--wc:'+wcol(h.win)+'"><span class="btb-hz">'+y+'Y<small>hold</small></span>'+
+        '<span class="btb-avg '+tone(h.avg)+'" title="Mean '+y+'Y return across '+h.n+' operations">'+fmtPct(h.avg)+'</span>'+med(h.med)+
+        '<div class="btb-wrow"><span class="'+wcls(h.win)+'" title="'+h.wn+' positive of '+h.wd+' completed '+y+'Y holds">'+fmtWin(h.win)+'</span><small>win rate</small></div>'+
+        '<span class="btb-ratio" style="--w:'+(h.win||0)+'%;--wc:'+wcol(h.win)+'"><i></i></span>'+
+        '<span class="btb-cl">'+h.wd+' closed of '+h.n+' operations</span>'+vsLine(ctx,y)+'</div>';
+    }).join('')+'</div></div>';
+  }
+  function kpisHtml(ctx){
+    var s=ctx.s,pct=function(a,b){return b?(100*a/b):0;};
+    return '<div class="btb-kpis">'+
+      '<section class="btb-panel btb-p-sample"><h3>Sample <em>'+esc(scopeLabel())+'</em></h3>'+
+        '<div class="btb-sstat" data-k="assets"><strong style="color:var(--rm-cyan)">'+s.assets+'<small> / '+TOTAL_ASSETS+'</small></strong><span>Assets analyzed</span></div>'+
+        '<div class="btb-sstat" data-k="ops"><strong>'+s.entries+'</strong><span>Operations</span><em>'+s.recent+' in the last 12 months'+(ctx.so?' &middot; of '+TOTAL_OPS+' RSI entries':'')+'</em></div>'+
+        '<div class="btb-sstat" data-k="rate" title="Operations kept per year of each asset&#39;s history inside the selected period, summed over the assets shown; the years before a Walk-Forward line or a Risk score count too"><strong>'+fmtRate(s.perYear)+'</strong><span>Operations / year</span><em>'+(s.perAsset==null?'':'~'+s.perAsset.toFixed(1)+' per asset')+'</em></div>'+
+      '</section>'+
+      '<section class="btb-panel btb-p-hz"><h3>Returns &amp; win rate by holding period <em>bold = average &middot; light = median</em></h3>'+hzTiles(ctx)+'</section>'+
+      '<section class="btb-panel btb-p-rob"><h3>Robustness</h3>'+
+        '<div class="btb-sstat" data-k="mae"><strong class="'+(s.mae!=null&&pyRound1(s.mae)<0?'neg':'')+'">'+fmtPct(s.mae)+'</strong><span>Avg MAE 1Y</span><em>avg worst dip inside year 1 &middot; '+s.maeN+' holds</em></div>'+
+        '<div class="btb-sstat" data-k="rel"><strong class="pos">'+s.rel+'<small> / '+s.relBase+'</small></strong><span>Win rate &ge; 80%</span><em>assets with 5+ closed 1Y</em><span class="btb-ratio" style="--w:'+pct(s.rel,s.relBase)+'%;--wc:var(--rm-green)"><i></i></span></div>'+
+        '<div class="btb-sstat" data-k="edge"><strong style="color:var(--rm-cyan)">'+s.edgePos+'<small> / '+s.edgeN+'</small></strong><span>Positive edge 1Y</span><em>median edge &gt; 0</em><span class="btb-ratio" style="--w:'+pct(s.edgePos,s.edgeN)+'%;--wc:var(--rm-cyan)"><i></i></span></div>'+
+      '</section></div>';
+  }
+  function sortCls(key){return key===sortKey?(sortDir==='asc'?' is-asc':' is-desc'):'';}
+  function th(key,label,extra,title,attrs){
+    var on=key===sortKey;
+    return '<th data-sort="'+key+'" class="'+(extra||'')+sortCls(key)+'"'+(title?' title="'+esc(title)+'"':'')+(attrs||'')+(on?' aria-sort="'+(sortDir==='asc'?'ascending':'descending')+'"':'')+'>'+label+'</th>';
+  }
+  function visibleRows(ctx){
+    var q=search&&document.body.classList.contains('backtest-open')?search.value.trim().toLowerCase():'';
+    return ctx.uni.slice().sort(keyCmp).filter(function(r){
+      return !q||(r.tk+' '+r.name+' '+mk(r.grupo).name+' '+r.grupo).toLowerCase().indexOf(q)!==-1;
     });
   }
-  function refreshView(){
-    refreshRanks();
-    renderRows();
-    updateStats();
-  }
-
-  function renderBoard(){
-    var groups={};
-    records.forEach(function(r){if(r.grupo)groups[r.grupo]=(groups[r.grupo]||0)+1;});
-    var groupNames=Object.keys(groups).sort(function(a,b){return groups[b]-groups[a]||a.localeCompare(b);});
-    var filterHtml='<button class="btb-fbtn active" type="button" data-group="">All <span class="fc">'+records.length+'</span></button>'+
-      groupNames.map(function(g){
-        return '<button class="btb-fbtn" type="button" data-group="'+esc(g)+'">'+esc(marketName(g))+' <span class="fc">'+groups[g]+'</span></button>';
+  function rowHtml(r,ctx){
+    var rk=rankOf(r),m=mk(r.grupo);
+    return '<tr class="btb-row'+(rk&&rk<=3?' btb-top':'')+'" data-key="'+esc(r.key)+'">'+
+      '<td class="btb-rank g-id">'+(rk==null?'&mdash;':rk)+'</td>'+
+      '<td class="btb-asset st g-id"><div class="btb-aw"><i class="btb-dot" style="--c:'+m.c+'" title="'+esc(m.name)+'"></i><div><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+' &middot; '+esc(m.name)+'</span></div></div></td>'+
+      '<td class="r g-id"><span class="btb-n">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
+      '<td class="r g-id" data-c="count"><span class="btb-n">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+'"':'')+'>'+(ctx.so?'of '+r.total+' &middot; ':'')+'RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
+      HOR.map(function(y,i){var w=r['win'+y],wd=r['wd'+y];
+        return '<td class="r g-win'+(i===0?' gl':'')+'" data-c="win'+y+'" title="'+r['wn'+y]+' of '+wd+' completed '+y+'Y holds positive"><span class="btb-n '+wcls(w)+'">'+fmtWin(w)+'</span><span class="btb-sub">'+(wd?r['wn'+y]+'/'+wd:'0 closed')+'</span></td>';
       }).join('')+
-      '<div class="btb-evidence-wrap"><label for="btb-evidence">Evidence</label>'+
-      '<select id="btb-evidence" class="btb-evidence" title="Keep only assets with at least this many completed 1Y entries. KPIs and rank recalculate.">'+
-      '<option value="0">All samples</option><option value="3">3+ closed</option><option value="5">5+ closed</option><option value="10">10+ closed</option>'+
-      '</select></div>';
+      '<td class="r gl g-conf" data-c="conf" title="95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed operations"><span class="btb-n '+(r.conf==null?'na':(r.conf>=50?'pos':'warn'))+'">'+(r.conf==null?'&mdash;':r.conf.toFixed(0)+'%')+'</span><span class="btb-sub">95% floor</span></td>'+
+      HOR.map(function(y,i){var v=r['avg'+y];
+        return '<td class="r g-ret'+(i===0?' gl':'')+'" data-c="avg'+y+'" title="Average '+y+'-year return &middot; '+sample(r['rc'+y],r['wd'+y])+'"><span class="btb-n '+tone(v)+'">'+fmtPct(v)+'</span>'+(r['med'+y]==null?'':med(r['med'+y]))+'</td>';
+      }).join('')+
+      '<td class="r gl g-mae" data-c="mae"><span class="btb-n '+(r.mae==null?'na':(r.mae<0?'neg':''))+'" title="Average worst loss vs entry within the first year (completed operations)">'+fmtPct(r.mae)+'</span></td>'+
+      '<td class="r g-edge" data-c="edge"><span class="btb-n '+tone(r.edge)+'" title="Median completed 1Y return minus the median 12-month return of any week in the same history">'+(r.edge==null?'&mdash;':(r.edge>0?'+':'')+r.edge.toFixed(1)+' pp')+'</span></td>'+
+      '<td class="g-last" data-c="last"><span class="btb-n">'+(r.last?esc(r.last):'&mdash;')+'</span>'+(r.fresh?'<span class="btb-fresh" title="Most recent kept entry happened within the last 6 months">new</span>':'')+'</td>'+
+      '<td class="g-last"><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'" title="Open the full RSI backtest report" aria-label="Open RSI backtest report for '+esc(r.name)+'">'+ICON+'</button></td></tr>';
+  }
+  function tableHtml(ctx){
+    var RS=' rowspan="2"';
+    var hp=function(y){return '<span class="btb-hp">'+y+'Y</span>';};
+    var gh=function(cls,label,sub){return '<th colspan="5" class="grp gl '+cls+'"><i class="btb-gd"></i>'+label+' <small>'+sub+'</small></th>';};
+    var head='<thead><tr>'+
+        th('rank','#','g-id','Rank inside the active filters: 1Y win rate, then average 1Y/2Y/3Y returns',RS)+th('name','Asset','st g-id','',RS)+
+        th('years','History','r g-id','Weekly history used by the backtest',RS)+th('count','Operations','r g-id','RSI buy-zone operations kept by the active setup',RS)+
+        gh('g-win','Win rate','completed holds')+
+        th('conf','Confidence','r gl g-conf','95% Wilson lower bound of the 1Y win rate: punishes small samples',RS)+
+        gh('g-ret','Average return','median below')+
+        th('mae','Avg MAE 1Y','r gl g-mae','Average worst loss vs entry within the first year (completed operations)',RS)+
+        th('edge','Med edge 1Y','r g-edge','Median completed 1Y return minus the median 12-month return of any week in the same history',RS)+
+        th('last','Last entry','g-last','Most recent kept entry; "new" = within the last 6 months',RS)+'<th class="g-last"'+RS+'></th>'+
+      '</tr><tr>'+
+        HOR.map(function(y,i){return th('win'+y,hp(y),'r g-win'+(i===0?' gl':''),'Sort by '+y+'Y win rate');}).join('')+
+        HOR.map(function(y,i){return th('avg'+y,hp(y),'r g-ret'+(i===0?' gl':''),'Sort by average '+y+'Y return');}).join('')+
+      '</tr></thead>';
+    var rows=visibleRows(ctx).map(function(r){return rowHtml(r,ctx);}).join('')||
+      '<tr><td colspan="21" class="btb-empty">'+(ASSETS.length?'No asset matches the active filters.':'No backtest data available in this run.')+'</td></tr>';
+    return '<div class="btb-twrap"><table class="btb-table">'+head+'<tbody>'+rows+'</tbody></table></div>';
+  }
+  var FOOT='<div class="btb-foot">Average and median include in-progress operations at their latest close, like the per-asset report&#39;s holding-period table; win rate and the 95% floor count completed holds only. DD zone looks at the signal week (Walk-Forward Historical lines, earlier weeks only); Risk looks at each fill, as the report&#39;s RiskD1 and RiskW1 cards; the period at the signal year. Prices are adjusted for dividends and splits.</div>';
 
-    var headHtml=HEADERS.map(function(h){
-      return h[0]
-        ?'<th data-sort="'+h[0]+'"'+(h[2]?' title="'+esc(h[2])+'"':'')+'>'+h[1]+'</th>'
-        :'<th>'+h[1]+'</th>';
-    }).join('');
-
-    board.innerHTML=
-      '<div class="dq-shell">'+
-        '<div class="dq-head">'+
-          '<div>'+
-            '<div class="eyebrow">RSI backtest &middot; consolidated</div>'+
-            '<h2>Which assets historically rewarded buying their RSI zone.</h2>'+
-            '<p>Every asset&#39;s weekly RSI(14) buy-zone entries measured over 1&ndash;3 year holding windows, from the same data behind each asset&#39;s backtest report (the per-asset report keeps the full 5-year view). Default ranking: 1Y win rate, then average 1Y&rarr;3Y returns; the rank and every KPI restart inside the active market and evidence filters. Click a column header to re-sort; click a row to open the per-entry report.</p>'+
-          '</div>'+
-        '</div>'+
-        '<div class="dq-stats btb-stats" aria-label="Backtest summary">'+statsChips()+'</div>'+
-        '<div class="btb-filters" role="group" aria-label="Filter by market and evidence">'+filterHtml+'</div>'+
-        '<div class="dq-table-wrap"><table class="dq-table btb-table">'+
-          '<thead><tr>'+headHtml+'</tr></thead><tbody></tbody>'+
-        '</table></div>'+
-      '</div>';
-
-    tableEl=board.querySelector('.btb-table');
-    tbody=tableEl.querySelector('tbody');
-    statsEl=board.querySelector('.btb-stats');
-    renderRows();
-
+  /* ================= render + events ================= */
+  function syncPops(){
+    Array.prototype.forEach.call(board.querySelectorAll('[data-pop]'),function(p){p.hidden=p.getAttribute('data-pop')!==openMenu;});
+    Array.prototype.forEach.call(board.querySelectorAll('[data-pop-toggle]'),function(b){b.setAttribute('aria-expanded',String(b.getAttribute('data-pop-toggle')===openMenu));});
+    var p=openMenu&&board.querySelector('[data-pop="'+openMenu+'"]');
+    if(!p)return;
+    if(openMenu==='btb-pop-assets'&&!p.firstChild&&CTX)p.innerHTML=assetListHtml(CTX);
+    p.classList.remove('flip');
+    if(window.innerWidth>760&&p.getBoundingClientRect().right>document.documentElement.clientWidth-8)p.classList.add('flip');
+  }
+  function filterAssetList(){
+    var q=F.aq.trim().toLowerCase();
+    Array.prototype.forEach.call(board.querySelectorAll('.btb-arow'),function(row){row.hidden=!!q&&(row.getAttribute('data-hay')||'').indexOf(q)===-1;});
+  }
+  /* recompute: false re-renders from the last computation (sorting, search) */
+  function render(recompute){
+    if(recompute!==false||!CTX){CTX=compute();RANK=CTX.rank;}
+    var ctx=CTX;
+    var al=board.querySelector('[data-alist]'),alTop=al?al.scrollTop:0;
+    board.innerHTML='<div class="btb-shell">'+headHtml()+setupBar(ctx)+kpisHtml(ctx)+
+      '<div class="btb-filters" role="group" aria-label="Filter by market and evidence">'+pillsHtml()+evidenceHtml()+'</div>'+
+      tableHtml(ctx)+FOOT+'</div>';
+    al=board.querySelector('[data-alist]');if(al)al.scrollTop=alTop;
+    syncPops();
+  }
+  function renderTable(){
+    var w=board.querySelector('.btb-twrap');
+    if(!w||!CTX){render();return;}
+    var x=w.scrollLeft;
+    w.outerHTML=tableHtml(CTX);
+    if(x){w=board.querySelector('.btb-twrap');if(w)w.scrollLeft=x;}
+  }
+  function renderRows(){
+    var tb=board.querySelector('.btb-table tbody');
+    if(!tb||!CTX){render();return;}
+    tb.innerHTML=visibleRows(CTX).map(function(r){return rowHtml(r,CTX);}).join('')||
+      '<tr><td colspan="21" class="btb-empty">No asset matches the active filters.</td></tr>';
+  }
+  function resetSetup(){F.zones={};F.rd=null;F.rw=null;F.years=null;F.minHist=0;F.assets={};F.groups={};F.aq='';lastYear=null;}
+  function clearOne(k){
+    if(k==='zone')F.zones={};else if(k==='rd')F.rd=null;else if(k==='rw')F.rw=null;
+    else if(k==='period'){F.years=null;lastYear=null;}else if(k==='hist')F.minHist=0;else if(k==='assets'){F.assets={};F.groups={};}
+  }
+  function bind(){
     board.addEventListener('change',function(ev){
-      if(ev.target&&ev.target.id==='btb-evidence'){
-        minClosed=parseInt(ev.target.value,10)||0;
-        refreshView();
+      var t=ev.target;
+      if(t.id==='btb-ev'){minClosed=parseInt(t.value,10)||0;render();}
+      else if(t.id==='btb-y0'||t.id==='btb-y1'){
+        var y0=+board.querySelector('#btb-y0').value,y1=+board.querySelector('#btb-y1').value;
+        if(y0>y1){var tmp=y0;y0=y1;y1=tmp;}
+        F.years=rangeSet(y0,y1);lastYear=null;render();
+      }else if(t.hasAttribute('data-asset')){
+        var k=t.getAttribute('data-asset');F.groups={};if(t.checked)F.assets[k]=true;else delete F.assets[k];render();
       }
+    });
+    board.addEventListener('input',function(ev){
+      if(ev.target.hasAttribute('data-asset-q')){F.aq=ev.target.value;filterAssetList();}
     });
     board.addEventListener('click',function(ev){
-      var fbtn=ev.target.closest&&ev.target.closest('.btb-fbtn');
-      if(fbtn){
-        var g=fbtn.getAttribute('data-group')||'';
-        /* Clicking the already-active market clears the filter (back to All). */
-        activeGroup=(g&&g===activeGroup)?'':g;
-        Array.prototype.forEach.call(board.querySelectorAll('.btb-fbtn'),function(b){
-          b.classList.toggle('active',(b.getAttribute('data-group')||'')===activeGroup);
-        });
-        refreshView();
-        return;
+      var t=ev.target,x;
+      if(!t.closest)return;
+      if((x=t.closest('[data-pop-toggle]'))){var id=x.getAttribute('data-pop-toggle');openMenu=openMenu===id?null:id;syncPops();return;}
+      if((x=t.closest('[data-zone]'))){var z=+x.getAttribute('data-zone');if(F.zones[z])delete F.zones[z];else F.zones[z]=true;render();return;}
+      if((x=t.closest('[data-rd]'))){var vd=x.getAttribute('data-rd');F.rd=vd===''?null:+vd;openMenu=null;render();return;}
+      if((x=t.closest('[data-rw]'))){var vw=x.getAttribute('data-rw');F.rw=vw===''?null:+vw;openMenu=null;render();return;}
+      if((x=t.closest('[data-hist]'))){F.minHist=+x.getAttribute('data-hist');openMenu=null;render();return;}
+      if((x=t.closest('[data-year]'))){
+        var yy=+x.getAttribute('data-year'),set;
+        if(ev.shiftKey&&lastYear!=null){                       /* Shift-click: the range from the last year clicked */
+          set=F.years?Object.assign({},F.years):{};
+          for(var k=Math.min(lastYear,yy);k<=Math.max(lastYear,yy);k++)set[k]=true;
+        }else if(!F.years){set={};set[yy]=true;}                 /* from All: this year only */
+        else{set=Object.assign({},F.years);if(set[yy])delete set[yy];else set[yy]=true;}
+        F.years=normYears(set);lastYear=yy;render();return;
       }
-      var th=ev.target.closest&&ev.target.closest('th[data-sort]');
-      if(th){
-        var key=th.getAttribute('data-sort');
-        if(key===sortKey)sortDir=sortDir==='asc'?'desc':'asc';
-        else{sortKey=key;sortDir=ASC_DEFAULT[key]?'asc':'desc';}
-        renderRows();
-        return;
+      if((x=t.closest('[data-preset]'))){var p=PRESETS[+x.getAttribute('data-preset')];F.years=rangeSet(p[1],p[2]);lastYear=null;render();return;}
+      if((x=t.closest('[data-group-sel]'))){var gk=x.getAttribute('data-group-sel');if(F.groups[gk])delete F.groups[gk];else F.groups[gk]=true;applyGroups();render();return;}
+      if(t.closest('[data-asset-all]')){
+        F.groups={};
+        Array.prototype.forEach.call(board.querySelectorAll('.btb-arow:not([hidden]) input[data-asset]'),function(i){F.assets[i.getAttribute('data-asset')]=true;});
+        render();return;
       }
+      if(t.closest('[data-asset-clear]')){F.assets={};F.groups={};render();return;}
+      if(t.closest('[data-reset]')){resetSetup();openMenu=null;render();return;}
+      if((x=t.closest('[data-clear]'))){clearOne(x.getAttribute('data-clear'));render();return;}
+      if((x=t.closest('[data-group]'))){
+        var g=x.getAttribute('data-group')||'';
+        if(!g)markets={};else if(markets[g])delete markets[g];else markets[g]=true;
+        render();return;
+      }
+      if((x=t.closest('th[data-sort]'))){
+        var key=x.getAttribute('data-sort');
+        if(key===sortKey)sortDir=sortDir==='asc'?'desc':'asc';else{sortKey=key;sortDir=ASC_DEFAULT[key]?'asc':'desc';}
+        renderTable();return;
+      }
+      if(t.closest('.btb-pop,.btb-ctl'))return;
       /* .bt-ico clicks are handled (and stopped) by the backtest modal's capture listener */
-      var row=ev.target.closest&&ev.target.closest('tr.btb-row');
-      if(row){
-        var open=row.querySelector('.bt-ico');
-        if(open)open.click();
-      }
+      var row=t.closest('tr.btb-row');
+      if(row){var open=row.querySelector('.bt-ico');if(open)open.click();}
     });
+    /* capture: the report's own capture listener stops the click on its icon, and the menu must close first */
+    document.addEventListener('click',function(ev){
+      if(openMenu&&!(ev.target.closest&&ev.target.closest('.btb-ctl'))){openMenu=null;syncPops();}
+    },true);
+    document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&openMenu){openMenu=null;syncPops();}});
   }
 
   function setActive(link){
@@ -4142,17 +4816,18 @@ BACKTEST_RESULTS_SCRIPT = r"""
   }
   var rendered=false;
   function openBoard(){
-    if(!rendered){renderBoard();rendered=true;}
+    if(!rendered){readFlags();bind();render();rendered=true;}
     document.body.classList.remove('data-contract-open');
     document.body.classList.add('backtest-open');
     setActive(tab);
     if(search)search.setAttribute('placeholder','Search ticker, name, or market');
-    applyFilters();
+    renderRows();
     window.scrollTo({top:0,behavior:'smooth'});
   }
   function closeBoard(){
     if(!document.body.classList.contains('backtest-open'))return;
     document.body.classList.remove('backtest-open');
+    if(openMenu){openMenu=null;syncPops();}
     /* The Data Contract handler may already have claimed the search box. */
     if(search&&!document.body.classList.contains('data-contract-open')){
       search.setAttribute('placeholder',normalPlaceholder);
@@ -4161,7 +4836,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   tab.addEventListener('click',function(ev){ev.preventDefault();openBoard();});
   mainLinks.forEach(function(link){link.addEventListener('click',closeBoard);});
   if(search)search.addEventListener('input',function(){
-    if(document.body.classList.contains('backtest-open'))applyFilters();
+    if(rendered&&document.body.classList.contains('backtest-open'))renderRows();
   });
 })();
 """
@@ -10250,6 +10925,29 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
     return out
 
 
+def _tag_signal_zones(key: str, entry: dict) -> None:
+    """The Drawdown Map's Walk-Forward zone at each RSI entry's signal week, for the Backtest Results filters.
+
+    The lines are the Historical expanding ones (wf_lines = the browser's wfLines, earlier weeks only, after
+    5 years of history) on the payload's whole grid, the week in progress included as the backtest has it.
+    ``zone`` is 95 when the signal week's drawdown from the all-time high is at or below that week's P95,
+    90 between P95 and P90, 0 above P90, and None where the week has no line (the first 5 years, a week
+    without a trade). The drawdown is compared unrounded with the rounded lines, as the episode detection does."""
+    rows = (entry.get("bt") or {}).get("entries") or []
+    if not rows:
+        return
+    series = weekly(key, entry, complete_only=False)
+    lines = wf_lines(series)
+    for row in rows:
+        days = (date.fromisoformat(row["entry_date"]) - series.start).days
+        i = days // 7
+        if days % 7 or not 0 <= i < series.n or not lines.el[i]:
+            row["zone"] = None
+            continue
+        d = lines.dd[i]
+        row["zone"] = 95 if d <= lines.l95[i] else 90 if d <= lines.l90[i] else 0
+
+
 def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     anos: int, min_points: int, fonte: str = "Yahoo",
                     buy_threshold: int = 30,
@@ -10347,6 +11045,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     for horizon in (5, 10):
         window = chart_window_cagr(entry, horizon)
         entry["st"][f"c{horizon}"] = window["display"] if window else None
+    _tag_signal_zones(key, entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
     if any(c != "-" for c in close_days):
