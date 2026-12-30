@@ -3796,27 +3796,38 @@ $B .btb-setup{
   position:relative;margin:16px 22px 0;padding:10px;border:1px solid rgba(148,170,200,.14);border-radius:14px;
   background:linear-gradient(180deg,#0b1620,#08111a);
 }
-$B .btb-setup::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#26d0e8,#fc8786 28%,#ff9d5c 52%,#8ab5ff 76%,#b396ff)}
-$B .btb-sbar{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+$B .btb-setup::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,#26d0e8,#fc8786 22%,#ff9d5c 44%,#6ea2ff 64%,#f1bc4b 82%,#b396ff)}
+$B .btb-sbar{--mk:var(--rm-cyan);display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
 $B .btb-ctl{position:relative;display:flex;min-width:0}
 $B .btb-ctl.grow{flex:1 1 160px}
 $B .btb-ctl>.btb-stile{flex:1;min-width:0}
 $B .btb-stile{
-  --mk:var(--rm-cyan);position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:7px 12px 7px 8px;border-radius:10px;
-  border:1px solid color-mix(in srgb,var(--mk) 34%,transparent);color:var(--rm-text);text-align:left;
-  background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 13%,#0d1823),color-mix(in srgb,var(--mk) 4%,#0b141d));
-  transition:border-color .16s,background .16s,transform .16s;
+  position:relative;display:flex;align-items:center;gap:11px;min-width:0;padding:8px 12px 8px 8px;border-radius:12px;
+  border:1px solid rgba(148,170,200,.15);color:var(--rm-text);text-align:left;
+  background:radial-gradient(150px 70px at 0% 0%,color-mix(in srgb,var(--mk) 14%,transparent),transparent 75%),linear-gradient(180deg,#101b26,#0b131c);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  transition:border-color .16s,box-shadow .16s,transform .16s;
 }
+/* a set filter: its accent underlines the tile, rims it and lights a dot on its icon */
+$B .btb-stile::before{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;border-radius:2px;background:var(--mk);opacity:0;transition:opacity .16s}
 $B button.btb-stile{padding-right:32px;cursor:pointer}
-$B button.btb-stile::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--mk);border-bottom:2px solid var(--mk);opacity:.85;transform:translateY(-70%) rotate(45deg);transition:transform .16s}
+$B button.btb-stile::after{content:"";position:absolute;right:13px;top:50%;width:6px;height:6px;border-right:2px solid var(--rm-dim);border-bottom:2px solid var(--rm-dim);transform:translateY(-70%) rotate(45deg);transition:transform .16s,border-color .16s}
+$B button.btb-stile:hover::after,$B button.btb-stile[aria-expanded="true"]::after,$B .btb-stile.is-set::after{border-color:var(--mk)}
 $B button.btb-stile[aria-expanded="true"]::after{transform:translateY(-20%) rotate(225deg)}
-$B button.btb-stile:hover{border-color:color-mix(in srgb,var(--mk) 65%,transparent);transform:translateY(-1px)}
-$B .btb-stile.is-set,$B button.btb-stile[aria-expanded="true"]{border-color:var(--mk);background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 24%,#0d1823),color-mix(in srgb,var(--mk) 8%,#0b141d));box-shadow:0 0 0 1px color-mix(in srgb,var(--mk) 25%,transparent)}
-$B .btb-stile .btb-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--mk);background:color-mix(in srgb,var(--mk) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mk) 30%,transparent)}
+$B button.btb-stile:hover{border-color:color-mix(in srgb,var(--mk) 48%,transparent);transform:translateY(-1px)}
+$B .btb-stile.is-set,$B button.btb-stile[aria-expanded="true"]{
+  border-color:color-mix(in srgb,var(--mk) 70%,transparent);
+  background:radial-gradient(190px 90px at 0% 0%,color-mix(in srgb,var(--mk) 24%,transparent),transparent 78%),linear-gradient(180deg,color-mix(in srgb,var(--mk) 7%,#101b26),#0b131c);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--mk) 18%,transparent),0 12px 26px -18px var(--mk);
+}
+$B .btb-stile.is-set::before{opacity:.95}
+$B .btb-stile .btb-ic{position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;color:var(--mk);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 26%,transparent),color-mix(in srgb,var(--mk) 8%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mk) 32%,transparent)}
 $B .btb-stile .btb-ic svg{width:17px;height:17px}
-$B .btb-stile .btb-tx{display:grid;gap:1px;min-width:0}
-$B .btb-stile .btb-tx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mk);font:800 .66rem var(--mono);letter-spacing:.11em;text-transform:uppercase}
-$B .btb-stile .btb-val{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:#d3dde6;font-size:.86rem;font-weight:700}
+$B .btb-stile.is-set .btb-ic::after{content:"";position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:var(--mk);box-shadow:0 0 0 2px #0b131c}
+$B .btb-stile .btb-tx{display:grid;gap:2px;min-width:0}
+$B .btb-stile .btb-tx small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:color-mix(in srgb,var(--mk) 82%,#fff);font:800 .64rem var(--mono);letter-spacing:.12em;text-transform:uppercase}
+$B .btb-stile .btb-val{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:#dbe4ec;font-size:.86rem;font-weight:700}
 $B .btb-stile.is-set .btb-val{color:#fff}
 $B .btb-stile.base{cursor:help}
 $B .btb-stile.zt{flex:none;gap:8px;padding-right:8px}
@@ -3914,12 +3925,13 @@ $B .btb-hist-legend i{display:inline-block;width:9px;height:9px;margin-right:5px
 $B .btb-hist-tip{margin:7px 2px 0;color:var(--rm-dim);font-size:.68rem;font-weight:600}
 $B .btb-yr{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0 10px}
 $B .btb-yr label{display:flex;align-items:center;gap:7px;color:var(--rm-dim);font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-$B .btb-ysel,$B .btb-evidence select{
-  padding:6px 8px;border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);
+$B .btb-ysel{
+  -webkit-appearance:none;appearance:none;padding:6px 28px 6px 10px;border:1px solid var(--rm-line);border-radius:8px;color:var(--rm-text);
+  background:#0c151c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2393a7bb' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center/11px 11px;
   font:700 .78rem var(--mono);cursor:pointer;
 }
-$B .btb-ysel option,$B .btb-evidence select option{background:#0c151c;color:#edf4f6}
-$B .btb-pop.period .btb-ysel{border-color:color-mix(in srgb,var(--mk) 38%,transparent);background:color-mix(in srgb,var(--mk) 9%,#0c151c)}
+$B .btb-ysel option{background:#0c151c;color:#edf4f6}
+$B .btb-pop.period .btb-ysel{border-color:color-mix(in srgb,var(--mk) 38%,transparent);background-color:color-mix(in srgb,var(--mk) 9%,#0c151c)}
 $B .btb-presets{display:flex;flex-wrap:wrap;gap:6px}
 $B .btb-presets button{padding:5px 10px;border:1px solid var(--rm-line);border-radius:999px;background:none;color:var(--rm-muted);font-size:.72rem;font-weight:800;cursor:pointer}
 $B .btb-presets button b{margin-left:5px;color:var(--rm-dim);font:700 .64rem var(--mono)}
@@ -3974,8 +3986,38 @@ $B .btb-mkt .fc{font-family:var(--mono);color:var(--rm-dim);font-weight:700}
 $B .btb-mkt:hover{border-color:color-mix(in srgb,var(--c) 60%,var(--rm-line));color:var(--rm-text)}
 $B .btb-mkt.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent);color:#fff}
 $B .btb-mkt.on .fc{color:color-mix(in srgb,var(--c) 35%,#fff)}
-$B .btb-evidence{display:flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap}
-$B .btb-evidence label{color:var(--rm-dim);font:800 .64rem var(--mono);letter-spacing:.08em;text-transform:uppercase}
+/* Average return (ledger): fixed slots, so every cell and the row's labels line up */
+$B .btb-led{display:flex;flex-direction:column;align-items:flex-end}
+$B .btb-led>span{display:block;height:19px;line-height:19px;white-space:nowrap;font-variant-numeric:tabular-nums}
+$B .btb-led>span:first-child{height:24px;line-height:22px;margin-bottom:2px;border-bottom:1px dashed rgba(148,170,200,.13)}
+$B .btb-led .btb-led-avg{font-size:.86rem}
+$B .btb-led-med{color:#b4c1ce;font:700 .74rem var(--mono)}
+$B .btb-led-med.pos{color:var(--btb-med-pos)}$B .btb-led-med.neg{color:var(--btb-med-neg)}
+$B .btb-led-py{color:#9cc0ff;font:800 .74rem var(--mono)}
+$B .btb-led-py.neg{color:#ffb0b8}
+$B .btb-led-py.na{color:var(--rm-dim);font:700 .66rem var(--btb-sans);font-style:italic}
+$B .btb-table td.btb-lg,$B .btb-table th.btb-lg{width:1px;padding-left:6px;padding-right:0}
+$B .btb-led-l{align-items:flex-start}
+$B .btb-led-l>span{color:var(--rm-dim);font:800 .62rem var(--mono);letter-spacing:.02em;text-transform:uppercase}
+$B .btb-led-l>span:nth-child(3){color:#7f9bd6}
+
+/* Evidence and Confidence: segmented controls; All reads neutral, a set level fills with the gate's color */
+$B .btb-gates{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+$B .btb-seg{
+  --c:var(--rm-green);display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid rgba(148,170,200,.15);border-radius:12px;
+  background:radial-gradient(120px 50px at 0% 0%,color-mix(in srgb,var(--c) 11%,transparent),transparent 75%),linear-gradient(180deg,#101b26,#0b131c);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:border-color .16s,box-shadow .16s;
+}
+$B .btb-seg.is-set{border-color:color-mix(in srgb,var(--c) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 14%,transparent),0 10px 24px -18px var(--c)}
+$B .btb-seg-l{display:inline-flex;align-items:center;gap:7px;padding:0 7px 0 2px;color:color-mix(in srgb,var(--c) 80%,#fff);font:800 .64rem var(--mono);letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;cursor:help}
+$B .btb-seg-ic{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;color:var(--c);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 26%,transparent),color-mix(in srgb,var(--c) 8%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 30%,transparent)}
+$B .btb-seg-ic svg{width:14px;height:14px}
+$B .btb-seg button{min-width:0;padding:6px 9px;border:0;border-radius:9px;background:none;color:var(--rm-muted);font:800 .76rem var(--mono);white-space:nowrap;cursor:pointer;transition:background .14s,color .14s}
+$B .btb-seg button:hover{color:#fff;background:rgba(255,255,255,.06)}
+$B .btb-seg button.on{color:#061016;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 82%,#fff),var(--c));box-shadow:0 4px 14px -4px color-mix(in srgb,var(--c) 60%,transparent)}
+$B .btb-seg button.on.all{color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+$B .btb-seg button:focus-visible{outline:2px solid var(--c);outline-offset:1px}
 
 /* tinted KPI panels */
 $B .btb-kpis{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2.7fr) minmax(220px,1fr);gap:14px;padding:18px 22px 6px}
@@ -4030,7 +4072,7 @@ $B .btb-tile .btb-cl{display:block;margin-top:7px;color:var(--rm-dim);font-size:
 /* table: each column group wears its accent; horizons are pills that fill in when they sort the table */
 $B .btb-twrap{margin:14px 22px 6px;border:1px solid rgba(148,170,200,.16);border-radius:var(--radius-sm);overflow:auto;background:var(--rm-surface)}
 $B table.btb-table{width:100%;min-width:1500px;border-collapse:separate;border-spacing:0;font-size:.8rem}
-$B .btb-table th,$B .btb-table td{padding:10px 6px;border-bottom:1px solid var(--rm-line-soft);text-align:left;vertical-align:middle;background:var(--rm-surface)}
+$B .btb-table th,$B .btb-table td{padding:10px 5px;border-bottom:1px solid var(--rm-line-soft);text-align:left;vertical-align:middle;background:var(--rm-surface)}
 $B .btb-table thead th{background:#0d141d;border-bottom-color:rgba(148,170,200,.14);color:var(--rm-dim);font-size:.64rem;font-weight:900;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
 $B .btb-table thead th.grp{padding:9px 10px 7px;text-align:center;font-size:.7rem;letter-spacing:.08em;border-bottom:1px solid color-mix(in srgb,var(--gc) 32%,transparent)}
 $B .btb-table thead th.grp small{margin-left:6px;color:color-mix(in srgb,var(--gc) 35%,var(--rm-dim));font-weight:700;letter-spacing:0;text-transform:none}
@@ -4065,7 +4107,7 @@ $B .btb-table tbody td:is(.g-id,.g-win,.g-conf,.g-ret,.g-mae,.g-edge,.g-last){ba
 $B .btb-table tbody tr:hover td{background:color-mix(in srgb,var(--gc,var(--rm-cyan)) 8%,#0e151e)}
 $B .btb-rank{width:44px;color:var(--rm-dim);font:800 .82rem var(--mono)}
 $B .btb-top .btb-rank{color:var(--rm-cyan)}
-$B .btb-asset{min-width:168px}
+$B .btb-asset{min-width:150px}
 $B .btb-aw{display:flex;align-items:center;gap:9px}
 $B .btb-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent)}
 $B .btb-asset b{display:block;color:var(--rm-text);font-size:.85rem;line-height:1.25;white-space:nowrap}
@@ -4120,11 +4162,97 @@ $B .btb-foot{padding:6px 22px 20px;color:var(--rm-dim);font-size:.72rem;line-hei
   /* bottom sheets, above the dashboard's fixed bottom navigation (84px reserved on the body) */
   $B .btb-pop,$B .btb-pop.period,$B .btb-pop.assets,$B .btb-pop.rk{position:fixed;top:auto;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto;min-width:0;max-height:min(72vh,calc(100vh - 180px));overflow:auto;z-index:130}
   $B .btb-filters{padding-left:14px;padding-right:14px}
-  $B .btb-evidence{margin-left:0}
+  $B .btb-gates{margin-left:0;width:100%}
+  $B .btb-seg{flex:1 1 100%}
+  $B .btb-seg button{flex:1;min-width:0;padding:7px 4px}
   $B .btb-kpis{grid-template-columns:1fr;padding-left:14px;padding-right:14px}
   $B .btb-twrap{margin-left:14px;margin-right:14px}
   $B .btb-asset{min-width:150px}
   $B .btb-foot{padding-left:14px;padding-right:14px}
+}
+
+/* per-year return (the report's Avg / Year): a blue pill under average and median in each horizon tile */
+$B .btb-py{display:inline-flex;align-items:baseline;gap:3px;margin-top:6px;padding:2px 8px;border-radius:999px;font:800 .82rem var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;
+  color:#9cc0ff;background:rgba(122,162,255,.12);border:1px solid rgba(122,162,255,.28)}
+$B .btb-py small{color:#7f9bd6;font:700 .64rem var(--btb-sans)}
+$B .btb-py.neg{color:#ffb0b8;background:rgba(255,100,114,.12);border-color:rgba(255,100,114,.3)}
+$B .btb-py.na{color:var(--rm-dim);background:none;border-color:var(--rm-line)}
+$B .btb-tile .btb-py{display:flex;width:max-content}
+/* losing operations: entry points */
+$B .btb-lose-btn{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:3px 9px;border:1px solid rgba(255,100,114,.4);border-radius:999px;
+  background:rgba(255,100,114,.1);color:#ffb0b8;font:800 .68rem var(--btb-sans);cursor:pointer}
+$B .btb-lose-btn:hover{background:rgba(255,100,114,.22);color:#fff;border-color:var(--rm-red)}
+$B .btb-lose-none{display:block;margin-top:7px;color:var(--rm-dim);font-size:.64rem;font-weight:700}
+$B .btb-lose-link{display:inline-block;margin-top:3px;padding:0 5px;border:1px solid rgba(255,100,114,.35);border-radius:999px;background:rgba(255,100,114,.08);
+  color:#ff9aa4;font:800 .62rem var(--mono);letter-spacing:-.02em;cursor:pointer;white-space:nowrap}
+$B .btb-lose-link:hover{background:rgba(255,100,114,.22);color:#fff}
+/* Average return: Total / Per yr decides what the horizon pills sort by */
+$B .btb-rmode{display:inline-flex;margin-left:10px;padding:2px;border:1px solid color-mix(in srgb,var(--gc) 35%,transparent);border-radius:999px;vertical-align:middle}
+$B .btb-rmode button{padding:2px 8px;border:0;border-radius:999px;background:none;color:color-mix(in srgb,var(--gc) 55%,#fff);font:800 .62rem var(--btb-sans);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+$B .btb-rmode button.on{background:var(--gc);color:#061016}
+
+/* the losing-operations dialog */
+$B dialog.btb-lose{position:fixed;inset:0;margin:auto;width:min(1240px,95vw);height:fit-content;max-height:90vh;padding:0;border:1px solid rgba(255,100,114,.35);border-radius:16px;color:var(--rm-text);overflow:auto;
+  background:radial-gradient(700px 260px at 0% 0%,rgba(255,100,114,.12),transparent 70%),radial-gradient(600px 240px at 100% 0%,rgba(245,195,75,.08),transparent 70%),linear-gradient(165deg,#0c1118,#090d13);
+  box-shadow:0 30px 80px rgba(0,0,0,.65)}
+$B dialog.btb-lose::backdrop{background:rgba(2,4,7,.72);backdrop-filter:blur(3px)}
+$B .btb-lhead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 22px 8px}
+$B .btb-lhead .btb-eyebrow{color:#ff8a95}
+$B .btb-lhead .btb-eyebrow::before{background:linear-gradient(90deg,#ff6472,#f5c34b)}
+$B .btb-lhead h3{margin:8px 0 4px;font-size:1.2rem;font-weight:800;letter-spacing:-.01em}
+$B .btb-lhead p{margin:0;color:var(--rm-muted);font-size:.8rem;line-height:1.5}
+$B .btb-lclose{flex:none;width:34px;height:34px;border:1px solid var(--rm-line);border-radius:10px;background:rgba(255,255,255,.03);color:var(--rm-muted);font-size:1.3rem;line-height:1;cursor:pointer}
+$B .btb-lclose:hover{color:#fff;border-color:rgba(255,100,114,.5)}
+$B .btb-lscope{display:flex;align-items:center;gap:10px;padding:4px 22px 0;color:var(--rm-dim);font-size:.72rem;font-weight:700}
+$B .btb-ltabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:14px 22px 4px}
+$B .btb-ltab{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px 12px;border:1px solid var(--rm-line);border-radius:10px;
+  background:rgba(255,255,255,.02);color:var(--rm-muted);cursor:pointer;text-align:left}
+$B .btb-ltab b{color:var(--rm-text);font:800 .9rem var(--mono)}
+$B .btb-ltab span{font:700 .68rem var(--mono)}
+$B .btb-ltab i{position:absolute;left:0;bottom:0;height:3px;width:var(--w);background:linear-gradient(90deg,#ff6472,#ff9d5c)}
+$B .btb-ltab:hover{border-color:rgba(255,100,114,.45)}
+$B .btb-ltab.on{border-color:#ff6472;background:linear-gradient(160deg,rgba(255,100,114,.2),rgba(255,100,114,.05));color:#ffc2c8}
+$B .btb-lstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px 22px 4px}
+$B .btb-lstat{padding:11px 13px;border:1px solid var(--rm-line);border-radius:11px;background:rgba(255,255,255,.02)}
+$B .btb-lstat strong{display:block;font:800 1.2rem var(--mono);color:var(--rm-text)}
+$B .btb-lstat strong small{font-size:.8rem;color:var(--rm-dim)}
+$B .btb-lstat strong.neg{color:var(--rm-red)}$B .btb-lstat strong.pos{color:var(--rm-green)}
+$B .btb-lstat span{display:block;margin-top:4px;color:var(--rm-muted);font-size:.68rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+$B .btb-lstat em{display:block;margin-top:2px;color:var(--rm-dim);font-size:.7rem;font-style:normal;font-weight:600}
+$B .btb-lchart{margin:12px 22px 0;padding:10px 12px;border:1px solid var(--rm-line);border-radius:11px;background:rgba(255,255,255,.015)}
+$B .btb-lchart-h{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:.7rem}
+$B .btb-lchart-h b{color:var(--rm-muted);font:800 .66rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+$B .btb-lchart-h span{color:var(--rm-dim);font-weight:700}
+$B .btb-lbars{display:flex;align-items:flex-end;justify-content:center;gap:3px;height:74px}
+$B .btb-lbars>span{flex:1;min-width:5px;max-width:34px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+$B .btb-lbars i{position:relative;display:flex;flex-direction:column;justify-content:flex-end;border-radius:3px 3px 1px 1px;background:rgba(148,170,200,.18);overflow:hidden}
+$B .btb-lbars i b{display:block;width:100%;background:linear-gradient(180deg,#ff8a95,#ff6472)}
+$B .btb-lbars em{height:14px;margin-top:3px;color:var(--rm-dim);font:700 .62rem var(--mono);font-style:normal;text-align:center;white-space:nowrap}
+$B .btb-lsort{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:14px 22px 0;color:var(--rm-dim);font-size:.7rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+$B .btb-lsort button{padding:4px 10px;border:1px solid var(--rm-line);border-radius:999px;background:none;color:var(--rm-muted);font-size:.7rem;font-weight:800;letter-spacing:0;text-transform:none;cursor:pointer}
+$B .btb-lsort button.on{border-color:#ff6472;background:rgba(255,100,114,.16);color:#fff}
+$B .btb-ltwrap{margin:10px 22px 4px;border:1px solid var(--rm-line-soft);border-radius:var(--radius-sm);overflow:auto}
+$B table.btb-ltable{width:100%;min-width:1040px;border-collapse:separate;border-spacing:0;font-size:.8rem}
+$B .btb-ltable th,$B .btb-ltable td{padding:9px 10px;border-bottom:1px solid var(--rm-line-soft);text-align:left;vertical-align:middle}
+$B .btb-ltable thead th{position:sticky;top:0;z-index:1;background:#121a24;color:#ffb0b8;font-size:.64rem;font-weight:900;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+$B .btb-ltable .r{text-align:right}
+$B .btb-ltable tbody tr{cursor:pointer}
+$B .btb-ltable tbody tr:hover td{background:rgba(255,100,114,.05)}
+$B .btb-ltable .btb-aw b{display:block;color:var(--rm-text);font-size:.84rem;white-space:nowrap}
+$B .btb-lchip{display:inline-block;padding:2px 8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);
+  color:color-mix(in srgb,var(--c) 60%,#fff);font:800 .68rem var(--mono);white-space:nowrap}
+$B .btb-lrisk{display:flex;gap:5px;margin-top:5px}
+$B .btb-lrisk i{padding:1px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 16%,transparent);color:color-mix(in srgb,var(--c) 65%,#fff);font:700 .64rem var(--mono);font-style:normal;white-space:nowrap}
+$B .btb-lrisk.out i{opacity:.45;text-decoration:line-through}
+$B .btb-lpath{max-width:230px}
+$B .btb-lpath span{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.04);font:700 .66rem var(--mono);white-space:nowrap}
+$B .btb-lempty{margin:16px 22px;padding:26px;border:1px dashed var(--rm-line);border-radius:12px;color:var(--rm-muted);text-align:center}
+@media(max-width:760px){
+  $B dialog.btb-lose{width:100vw;max-width:100vw;max-height:92vh;margin:auto 0 0;inset:auto 0 0 0;border-radius:16px 16px 0 0}
+  $B .btb-lhead,$B .btb-ltabs,$B .btb-lstats,$B .btb-lsort,$B .btb-lscope{padding-left:14px;padding-right:14px}
+  $B .btb-ltabs{grid-template-columns:repeat(5,minmax(58px,1fr));overflow-x:auto}
+  $B .btb-lstats{grid-template-columns:1fr 1fr}
+  $B .btb-lchart,$B .btb-ltwrap{margin-left:14px;margin-right:14px}
 }
 """.replace("$B", ".research-v2.profile-field-v3 .backtest-board")
 
@@ -4163,6 +4291,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
     {k:'beat',label:'Beat Index',short:'Beat',c:'#79d9a8',tip:'Stocks with a higher total-return CAGR than Ibovespa or SPY in 5Y, 10Y and the full common history (the matrix&#39;s Beat Index)'}
   ];
   var ACC={base:'#26d0e8',zone:'#fc8786',risk:'#ff9d5c',period:'#6ea2ff',hist:'#f1bc4b',assets:'#b396ff'};
+  /* Evidence and Confidence wear the colors of the table columns they gate: Win rate (green) and Confidence (gold) */
+  var GATE={ev:'#2ee6a6',cf:'#f5c34b'};
+  var EV_OPTS=[[0,'All','Every asset'],[3,'3+','3 or more completed 1Y operations'],[5,'5+','5 or more completed 1Y operations'],[10,'10+','10 or more completed 1Y operations']];
+  var CF_OPTS=[[0,'All','Any confidence'],[40,'&ge;40%','Confidence of 40% or more'],[50,'&ge;50%','Confidence of 50% or more'],[60,'&ge;60%','Confidence of 60% or more']];
   var HB={good:'#2ee6a6',mid:'#f5c34b',bad:'#ff6472',open:'#6ea2ff'};
   var HIST_CUTS=[5,10,15,20,25];
   var SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -4176,7 +4308,9 @@ BACKTEST_RESULTS_SCRIPT = r"""
     reset:SVG+'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     funnel:SVG+'<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>',
     bars:SVG+'<path d="M3 21h18"/><path d="M6 17v-5M11 17V6M16 17v-8M21 17V9"/></svg>',
-    dot:SVG+'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>'
+    dot:SVG+'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>',
+    ev:SVG+'<path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/></svg>',
+    cf:SVG+'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>'
   };
   var ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg>';
 
@@ -4287,13 +4421,16 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,
       count:ops.length,total:a.rows.length,h:{}};
     HOR.forEach(function(y){
-      var list=[],closed=[];
+      var list=[],closed=[],ann=[];
       ops.forEach(function(x){
         var v=x['return_'+y+'y'];if(v==null)return;
-        list.push(v);if(x['complete_'+y+'y'])closed.push(v);
+        list.push(v);
+        if(x['complete_'+y+'y']){closed.push(v);ann.push(Math.pow(1+v/100,1/y)-1);}
       });
       var wn=closed.filter(function(v){return v>0;}).length;
-      rec.h[y]={list:list,wn:wn,wd:closed.length,closed:closed};
+      rec.h[y]={list:list,wn:wn,wd:closed.length,closed:closed,ann:ann};
+      /* Avg / Year of the backtest report: the mean of each completed operation's annualised return */
+      rec['py'+y]=ann.length?ann.reduce(function(s,v){return s+v;},0)/ann.length*100:null;
       rec['avg'+y]=list.length?pyRound1(mean(list)):null;
       rec['med'+y]=list.length?pyRound1(median(list)):null;
       rec['win'+y]=closed.length?100*wn/closed.length:null;
@@ -4317,6 +4454,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
     rec.recent12=recent;rec.last=ops.length?String(ops[ops.length-1].entry):null;
     rec.fresh=lastMs!=null&&(NOW-lastMs)<=183*MS_DAY;
     rec.partial=ops.filter(function(x){return x._kept;}).length;
+    rec.ops=ops;
     return rec;
   }
   function cmpDesc(x,y){if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return y-x;}
@@ -4333,9 +4471,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
     o.perYear=rates.length?rates.reduce(function(a,b){return a+b;},0):null;
     o.perAsset=rates.length?o.perYear/rates.length:null;
     HOR.forEach(function(y){
-      var all=[],wn=0,wd=0;
-      s.forEach(function(r){all=all.concat(r.h[y].list);wn+=r.h[y].wn;wd+=r.h[y].wd;});
-      o.hz[y]={avg:all.length?mean(all):null,med:median(all),win:wd?100*wn/wd:null,wn:wn,wd:wd,n:all.length};
+      var all=[],ann=[],wn=0,wd=0;
+      s.forEach(function(r){all=all.concat(r.h[y].list);ann=ann.concat(r.h[y].ann);wn+=r.h[y].wn;wd+=r.h[y].wd;});
+      o.hz[y]={avg:all.length?mean(all):null,med:median(all),win:wd?100*wn/wd:null,wn:wn,wd:wd,n:all.length,
+        py:ann.length?ann.reduce(function(a,v){return a+v;},0)/ann.length*100:null};
     });
     var maes=[];s.forEach(function(r){maes=maes.concat(r.maeList);});
     o.mae=maes.length?mean(maes):null;o.maeN=maes.length;
@@ -4348,7 +4487,18 @@ BACKTEST_RESULTS_SCRIPT = r"""
 
   /* ================= state ================= */
   var F={zones:{},rd:null,rw:null,years:null,minHist:0,assets:{},groups:{},aq:''};
-  var lastYear=null,markets={},minClosed=0,sortKey='rank',sortDir='asc',openMenu=null,RANK={},CTX=null;
+  var lastYear=null,markets={},minClosed=0,minConf=0,sortKey='rank',sortDir='asc',openMenu=null,RANK={},CTX=null;
+  var retMode='avg';                      /* the Average return pills sort by the total (avg) or the per-year return (py) */
+  var LOSE={y:null,key:null,sort:'ret'};  /* the losing-operations dialog: horizon, one asset or all, sort */
+  /* Confidence: the Wilson floor as the column shows it (an integer) */
+  function confOK(c){return !minConf||(c!=null&&Number(c.toFixed(0))>=minConf);}
+  /* Evidence and Confidence gate an asset on its completed 1Y operations */
+  function gateOps(ops){
+    if(!minClosed&&!minConf)return true;
+    var wd=0,wn=0;
+    ops.forEach(function(x){if(x.complete_1y&&x.return_1y!=null){wd++;if(x.return_1y>0)wn++;}});
+    return (!minClosed||wd>=minClosed)&&confOK(wilson(wn,wd));
+  }
   var ASC_DEFAULT={rank:true,name:true};
   function coreOn(){return nKeys(F.zones)>0||F.rd!=null||F.rw!=null;}
   /* Period: a set of signal years (null = every year). Bars toggle years; From/To and presets set a range. */
@@ -4390,7 +4540,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
       return r;
     });
     var noEntry=so?all.filter(function(r){return !r.count;}).length:0;
-    var uni=all.filter(function(r){return (!so||r.count>0)&&(!minClosed||r.hitD>=minClosed);});
+    var uni=all.filter(function(r){return (!so||r.count>0)&&(!minClosed||r.hitD>=minClosed)&&confOK(r.conf);});
     uni.sort(defaultCmp);
     var rank={};uni.forEach(function(r,i){rank[r.key]=i+1;});
     var ctx={f:f,scope:scope,uni:uni,rank:rank,noEntry:noEntry,so:so,co:co};
@@ -4399,9 +4549,8 @@ BACKTEST_RESULTS_SCRIPT = r"""
     ctx.ops=uni.reduce(function(s,r){return s+r.count;},0);
     ctx.partial=uni.reduce(function(s,r){return s+r.partial;},0);
     ctx.noLine=nKeys(F.zones)?scope.reduce(function(s,a){return s+a.rows.filter(function(r){return inYears(F.years,r.y)&&r.e.zone==null;}).length;},0):0;
-    /* each option counts the operations it would keep together with the other active filters, Evidence included */
-    var closed1=function(ops){return ops.filter(function(x){return x.complete_1y&&x.return_1y!=null;}).length;};
-    var kept=function(ops){return (!minClosed||closed1(ops)>=minClosed)?ops.length:0;};
+    /* each option counts the operations it would keep together with the other active filters, Evidence and Confidence included */
+    var kept=function(ops){return gateOps(ops)?ops.length:0;};
     var cnt=function(g){return scope.reduce(function(s,a){return s+kept(opsOf(a,g));},0);};
     var w=function(o){return Object.assign({},f,o);};
     ctx.cZone={0:cnt(w({zones:{}})),90:cnt(w({zones:{90:1}})),95:cnt(w({zones:{95:1}}))};
@@ -4411,7 +4560,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var noHist=ASSETS.filter(function(a){return marketOK(a)&&assetSelOK(a);});
     ctx.cHist={};
     /* each History option counts the assets the table would show with it */
-    var shown=noHist.map(function(a){var ops=opsOf(a,f);return (!so||ops.length>0)&&(!minClosed||closed1(ops)>=minClosed);});
+    var shown=noHist.map(function(a){var ops=opsOf(a,f);return (!so||ops.length>0)&&gateOps(ops);});
     [0].concat(HIST_CUTS).forEach(function(c){
       ctx.cHist[c]=noHist.filter(function(a,i){return shown[i]&&histOK(a,c);}).length;
     });
@@ -4426,6 +4575,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
     });});
     ctx.hist=hist;ctx.histW=hw;
     ctx.aCount={};ASSETS.forEach(function(a){ctx.aCount[a.key]=opsOf(a,f).length;});
+    var gBase=all.filter(function(r){return !so||r.count>0;});
+    var confAt=function(r,c){return !c||(r.conf!=null&&Number(r.conf.toFixed(0))>=c);};
+    ctx.cEv={};EV_OPTS.forEach(function(o){ctx.cEv[o[0]]=gBase.filter(function(r){return (!o[0]||r.hitD>=o[0])&&confAt(r,minConf);}).length;});
+    ctx.cCf={};CF_OPTS.forEach(function(o){ctx.cCf[o[0]]=gBase.filter(function(r){return (!minClosed||r.hitD>=minClosed)&&confAt(r,o[0]);}).length;});
     return ctx;
   }
   function rankOf(r){return RANK[r.key]||null;}
@@ -4440,6 +4593,12 @@ BACKTEST_RESULTS_SCRIPT = r"""
 
   /* ================= render pieces ================= */
   function med(v){return '<span class="btb-md '+tone(v)+'" title="Median">'+fmtPct(v)+'</span>';}
+  /* per-year values print like the report's Avg / Year (toFixed on the unrounded mean) */
+  var fmtPY=function(v){return v==null?'&mdash;':(v>0?'+':'')+v.toFixed(1)+'%';};
+  var tonePY=function(v){if(v==null)return 'na';var r=Number(v.toFixed(1));return r>0?'pos':(r<0?'neg':'');};
+  function pyLine(v,n,y){
+    return '<span class="btb-py '+tonePY(v)+'" title="Per year: the mean of each completed '+y+'Y operation&#39;s annualised return ('+n+' completed); in-progress operations are left out, as in the report&#39;s Avg / Year">'+fmtPY(v)+'<small>/yr</small></span>';
+  }
   function sample(total,completed){var live=Math.max(0,total-completed);return live?(total+' entries incl. '+live+' ongoing'):(total+' entries');}
   function dl(cur,base,dec){
     if(cur==null||base==null)return '<span class="btb-dl flat">&mdash;</span>';
@@ -4450,7 +4609,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   function vsLine(ctx,y){
     if(!ctx.co)return '';
     var a=ctx.s.hz[y],b=ctx.b.hz[y];
-    return '<span class="btb-vs" title="Against the pure RSI setup on the same assets and period, among the entries the active zone and Risk filters can judge (with a Walk-Forward line; with a Risk score)"><em>vs RSI only</em>win '+dl(a.win,b.win,0)+'<br>avg '+dl(a.avg,b.avg,1)+'</span>';
+    return '<span class="btb-vs" title="Against the pure RSI setup on the same assets and period, among the entries the active zone and Risk filters can judge (with a Walk-Forward line; with a Risk score)"><em>vs RSI only</em>win '+dl(a.win,b.win,0)+'<br>avg '+dl(a.avg,b.avg,1)+'<br>per yr '+dl(a.py,b.py,1)+'</span>';
   }
   function groupCounts(){
     var g={};ASSETS.forEach(function(a){g[a.grupo]=(g[a.grupo]||0)+1;});
@@ -4458,7 +4617,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   }
   function scopeLabel(){
     var m=Object.keys(markets).map(function(k){return mk(k).name;});
-    return (m.length?m.join(' + '):'All markets')+(nKeys(F.assets)?' · '+nKeys(F.assets)+' assets':'')+(minClosed?' · '+minClosed+'+ closed':'');
+    return (m.length?m.join(' + '):'All markets')+(nKeys(F.assets)?' · '+nKeys(F.assets)+' assets':'')+(minClosed?' · '+minClosed+'+ closed':'')+(minConf?' · confidence ≥ '+minConf+'%':'');
   }
   var STEPS=[
     {c:'#26d0e8',n:'01 &middot; Signal',t:'Weekly RSI(14) buy zone',d:'every entry of the pure RSI setup',ic:'base'},
@@ -4495,10 +4654,19 @@ BACKTEST_RESULTS_SCRIPT = r"""
         return '<button class="btb-mkt'+(markets[g.k]?' on':'')+'" type="button" data-group="'+esc(g.k)+'" style="--c:'+m.c+'" aria-pressed="'+(!!markets[g.k])+'"><i></i>'+esc(m.name)+' <span class="fc">'+g.n+'</span></button>';
       }).join('');
   }
-  function evidenceHtml(){
-    var opts=[[0,'All samples'],[3,'3+ closed'],[5,'5+ closed'],[10,'10+ closed']];
-    return '<div class="btb-evidence"><label for="btb-ev">Evidence</label><select id="btb-ev" title="Keep only assets with at least this many completed 1Y operations. KPIs and rank recalculate.">'+
-      opts.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===minClosed?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';
+  function segHtml(k,label,icon,c,opts,cur,counts,tip){
+    return '<div class="btb-seg'+(cur?' is-set':'')+'" style="--c:'+c+'" role="radiogroup" aria-label="'+label+'">'+
+      '<span class="btb-seg-l" title="'+tip+'"><span class="btb-seg-ic">'+icon+'</span>'+label+'</span>'+
+      opts.map(function(o){
+        var on=o[0]===cur,n=counts[o[0]];
+        return '<button type="button" role="radio" aria-checked="'+on+'" class="'+(on?'on':'')+(o[0]?'':' all')+'" data-'+k+'="'+o[0]+'" title="'+o[2]+' &middot; '+n+' asset'+(n===1?'':'s')+' with the other filters">'+o[1]+'</button>';
+      }).join('')+'</div>';
+  }
+  function gatesHtml(ctx){
+    return '<div class="btb-gates">'+
+      segHtml('ev','Evidence',IC.ev,GATE.ev,EV_OPTS,minClosed,ctx.cEv,'Keep only assets with at least this many completed 1Y operations. KPIs and rank recalculate.')+
+      segHtml('cf','Confidence',IC.cf,GATE.cf,CF_OPTS,minConf,ctx.cCf,'Keep only assets whose Confidence (the 95% Wilson floor of the 1Y win rate, as the column shows it) is at least this. KPIs and rank recalculate.')+
+      '</div>';
   }
   function zoneTitle(z){
     return z===95?'Signal week&#39;s close at or below that week&#39;s Walk-Forward P95 line (no look-ahead)':
@@ -4609,9 +4777,11 @@ BACKTEST_RESULTS_SCRIPT = r"""
     if(F.minHist)ch.push(achip('History &ge; '+F.minHist+'y',ACC.hist,'hist'));
     if(nKeys(F.groups))ch.push(achip(groupsLabel()+' &middot; '+ctx.scope.length+' assets',GROUPS.filter(function(g){return F.groups[g.k];})[0].c,'assets'));
     else if(nKeys(F.assets))ch.push(achip(nKeys(F.assets)+' assets',ACC.assets,'assets'));
+    if(minClosed)ch.push(achip('Evidence '+minClosed+'+ closed',GATE.ev,'ev'));
+    if(minConf)ch.push(achip('Confidence &ge; '+minConf+'%',GATE.cf,'cf'));
     return ch.length?'<span class="btb-achips">'+ch.join('')+'</span>':'';
   }
-  function anyFilter(){return setupOn()||nKeys(F.assets)>0||nKeys(F.groups)>0||!!F.minHist;}
+  function anyFilter(){return setupOn()||nKeys(F.assets)>0||nKeys(F.groups)>0||!!F.minHist||!!minClosed||!!minConf;}
   function setupBar(ctx){
     var notes=notesList(ctx);
     return '<section class="btb-setup" aria-label="Setup builder"><div class="btb-sbar">'+
@@ -4621,7 +4791,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
       riskCtl('rd','RiskD1','daily &middot; fills at or below',ctx.cRd,F.rd)+
       riskCtl('rw','RiskW1','weekly &middot; fills at or below',ctx.cRw,F.rw)+
       periodCtl(ctx)+histCtl(ctx)+assetsCtl(ctx)+
-      '<button type="button" class="btb-reset" data-reset="setup"'+(anyFilter()?'':' disabled')+' title="Back to the pure RSI setup">'+IC.reset+'<span>Clear filters</span></button>'+
+      '<button type="button" class="btb-reset" data-reset="setup"'+(anyFilter()?'':' disabled')+' title="Back to the pure RSI setup: clears the Setup builder, Evidence and Confidence (the market pills stay)">'+IC.reset+'<span>Clear filters</span></button>'+
       '</div><div class="btb-sum"><span class="btb-cnt"><b>'+ctx.ops+'</b> operations</span><span class="btb-cnt"><b>'+ctx.uni.length+'</b> assets</span>'+
       '<span class="btb-nt">of '+TOTAL_OPS+' RSI entries in '+TOTAL_ASSETS+' assets</span>'+activeChips(ctx)+'</div>'+
       (notes.length?'<div class="btb-notes">'+notes.join(' &middot; ')+'</div>':'')+'</section>';
@@ -4631,9 +4801,12 @@ BACKTEST_RESULTS_SCRIPT = r"""
       var h=ctx.s.hz[y];
       return '<div class="btb-tile" data-hz="'+y+'" style="--wc:'+wcol(h.win)+'"><span class="btb-hz">'+y+'Y<small>hold</small></span>'+
         '<span class="btb-avg '+tone(h.avg)+'" title="Mean '+y+'Y return across '+h.n+' operations">'+fmtPct(h.avg)+'</span>'+med(h.med)+
+        pyLine(h.py,h.wd,y)+
         '<div class="btb-wrow"><span class="'+wcls(h.win)+'" title="'+h.wn+' positive of '+h.wd+' completed '+y+'Y holds">'+fmtWin(h.win)+'</span><small>win rate</small></div>'+
         '<span class="btb-ratio" style="--w:'+(h.win||0)+'%;--wc:'+wcol(h.win)+'"><i></i></span>'+
-        '<span class="btb-cl">'+h.wd+' closed of '+h.n+' operations</span>'+vsLine(ctx,y)+'</div>';
+        '<span class="btb-cl">'+h.wd+' closed of '+h.n+' operations</span>'+
+        (h.wd>h.wn?'<button type="button" class="btb-lose-btn" data-losers="'+y+'" title="See the '+(h.wd-h.wn)+' completed '+y+'Y operations that closed at or below zero">'+(h.wd-h.wn)+' losing &rsaquo;</button>':'<span class="btb-lose-none">'+(h.wd?'no losing '+y+'Y operation':'no completed '+y+'Y hold yet')+'</span>')+
+        vsLine(ctx,y)+'</div>';
     }).join('')+'</div></div>';
   }
   function kpisHtml(ctx){
@@ -4644,7 +4817,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
         '<div class="btb-sstat" data-k="ops"><strong>'+s.entries+'</strong><span>Operations</span><em>'+s.recent+' in the last 12 months'+(ctx.so?' &middot; of '+TOTAL_OPS+' RSI entries':'')+'</em></div>'+
         '<div class="btb-sstat" data-k="rate" title="Operations kept per year of each asset&#39;s history inside the selected period, summed over the assets shown; the years before a Walk-Forward line or a Risk score count too"><strong>'+fmtRate(s.perYear)+'</strong><span>Operations / year</span><em>'+(s.perAsset==null?'':'~'+s.perAsset.toFixed(1)+' per asset')+'</em></div>'+
       '</section>'+
-      '<section class="btb-panel btb-p-hz"><h3>Returns &amp; win rate by holding period <em>bold = average &middot; light = median</em></h3>'+hzTiles(ctx)+'</section>'+
+      '<section class="btb-panel btb-p-hz"><h3>Returns &amp; win rate by holding period <em>bold = average &middot; light = median &middot; blue = per year</em></h3>'+hzTiles(ctx)+'</section>'+
       '<section class="btb-panel btb-p-rob"><h3>Robustness</h3>'+
         '<div class="btb-sstat" data-k="mae"><strong class="'+(s.mae!=null&&pyRound1(s.mae)<0?'neg':'')+'">'+fmtPct(s.mae)+'</strong><span>Avg MAE 1Y</span><em>avg worst dip inside year 1 &middot; '+s.maeN+' holds</em></div>'+
         '<div class="btb-sstat" data-k="rel"><strong class="pos">'+s.rel+'<small> / '+s.relBase+'</small></strong><span>Win rate &ge; 80%</span><em>assets with 5+ closed 1Y</em><span class="btb-ratio" style="--w:'+pct(s.rel,s.relBase)+'%;--wc:var(--rm-green)"><i></i></span></div>'+
@@ -4670,16 +4843,35 @@ BACKTEST_RESULTS_SCRIPT = r"""
       '<td class="r g-id"><span class="btb-n">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
       '<td class="r g-id" data-c="count"><span class="btb-n">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+'"':'')+'>'+(ctx.so?'of '+r.total+' &middot; ':'')+'RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
       HOR.map(function(y,i){var w=r['win'+y],wd=r['wd'+y];
-        return '<td class="r g-win'+(i===0?' gl':'')+'" data-c="win'+y+'" title="'+r['wn'+y]+' of '+wd+' completed '+y+'Y holds positive"><span class="btb-n '+wcls(w)+'">'+fmtWin(w)+'</span><span class="btb-sub">'+(wd?r['wn'+y]+'/'+wd:'0 closed')+'</span></td>';
+        var lost=wd-r['wn'+y];
+        return '<td class="r g-win'+(i===0?' gl':'')+'" data-c="win'+y+'" title="'+r['wn'+y]+' of '+wd+' completed '+y+'Y holds positive"><span class="btb-n '+wcls(w)+'">'+fmtWin(w)+'</span><span class="btb-sub">'+(wd?r['wn'+y]+'/'+wd:'0 closed')+'</span>'+
+          (lost>0?'<button type="button" class="btb-lose-link" data-losers="'+y+'" data-lose-key="'+esc(r.key)+'" title="See this asset&#39;s '+lost+' losing '+y+'Y operation'+(lost>1?'s':'')+'">'+lost+' lost</button>':'')+'</td>';
       }).join('')+
       '<td class="r gl g-conf" data-c="conf" title="95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed operations"><span class="btb-n '+(r.conf==null?'na':(r.conf>=50?'pos':'warn'))+'">'+(r.conf==null?'&mdash;':r.conf.toFixed(0)+'%')+'</span><span class="btb-sub">95% floor</span></td>'+
-      HOR.map(function(y,i){var v=r['avg'+y];
-        return '<td class="r g-ret'+(i===0?' gl':'')+'" data-c="avg'+y+'" title="Average '+y+'-year return &middot; '+sample(r['rc'+y],r['wd'+y])+'"><span class="btb-n '+tone(v)+'">'+fmtPct(v)+'</span>'+(r['med'+y]==null?'':med(r['med'+y]))+'</td>';
-      }).join('')+
+      '<td class="g-ret gl btb-lg" aria-hidden="true"><div class="btb-led btb-led-l"><span>avg</span><span>med</span><span>/yr</span></div></td>'+
+      HOR.map(function(y){return retCell(r,y);}).join('')+
       '<td class="r gl g-mae" data-c="mae"><span class="btb-n '+(r.mae==null?'na':(r.mae<0?'neg':''))+'" title="Average worst loss vs entry within the first year (completed operations)">'+fmtPct(r.mae)+'</span></td>'+
       '<td class="r g-edge" data-c="edge"><span class="btb-n '+tone(r.edge)+'" title="Median completed 1Y return minus the median 12-month return of any week in the same history">'+(r.edge==null?'&mdash;':(r.edge>0?'+':'')+r.edge.toFixed(1)+' pp')+'</span></td>'+
       '<td class="g-last" data-c="last"><span class="btb-n">'+(r.last?esc(r.last):'&mdash;')+'</span>'+(r.fresh?'<span class="btb-fresh" title="Most recent kept entry happened within the last 6 months">new</span>':'')+'</td>'+
-      '<td class="g-last"><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'" title="Open the full RSI backtest report" aria-label="Open RSI backtest report for '+esc(r.name)+'">'+ICON+'</button></td></tr>';
+      '<td class="g-last"><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'"'+riskAttrs()+' title="Open the full RSI backtest report'+riskNote()+'" aria-label="Open RSI backtest report for '+esc(r.name)+'">'+ICON+'</button></td></tr>';
+  }
+  function retTitle(r,y){
+    return 'Average '+y+'-year return '+fmtPct(r['avg'+y])+' &middot; median '+fmtPct(r['med'+y])+' &middot; per year '+
+      (r['wd'+y]?fmtPY(r['py'+y])+' (mean of each completed operation&#39;s annualised return)':(r['rc'+y]?'open: no completed '+y+'Y hold yet':'no operation'))+' &middot; '+sample(r['rc'+y],r['wd'+y]);
+  }
+  /* Average return cell (ledger): three fixed slots, average, median and per year, labelled once per row by the
+     gutter before 1Y; an open horizon (no completed hold) says so, so every cell keeps the same height */
+  function retCell(r,y){
+    var v=r['avg'+y],open=!r['wd'+y];
+    return '<td class="r g-ret" data-c="avg'+y+'" title="'+retTitle(r,y)+'"><div class="btb-led"><span class="btb-led-avg btb-n '+tone(v)+'">'+fmtPct(v)+'</span>'+
+      '<span class="btb-led-med '+tone(r['med'+y])+'">'+fmtPct(r['med'+y])+'</span>'+
+      (open?'<span class="btb-led-py na">'+(r['rc'+y]?'open':'&mdash;')+'</span>':'<span class="btb-led-py '+tonePY(r['py'+y])+'">'+fmtPY(r['py'+y])+'</span>')+'</div></td>';
+  }
+  function retHeader(){
+    var tog=[['avg','Total','The pills sort by the average total return'],['py','Per yr','The pills sort by the per-year return']].map(function(o){
+      return '<button type="button" data-retmode="'+o[0]+'" class="'+(retMode===o[0]?'on':'')+'" title="'+o[2]+'">'+o[1]+'</button>';}).join('');
+    return '<th colspan="6" class="grp gl g-ret"><i class="btb-gd"></i>Average return <small>avg &middot; median &middot; per year</small>'+
+      '<span class="btb-rmode" role="group" aria-label="The horizon pills sort by">'+tog+'</span></th>';
   }
   function tableHtml(ctx){
     var RS=' rowspan="2"';
@@ -4690,19 +4882,120 @@ BACKTEST_RESULTS_SCRIPT = r"""
         th('years','History','r g-id','Weekly history used by the backtest',RS)+th('count','Operations','r g-id','RSI buy-zone operations kept by the active setup',RS)+
         gh('g-win','Win rate','completed holds')+
         th('conf','Confidence','r gl g-conf','95% Wilson lower bound of the 1Y win rate: punishes small samples',RS)+
-        gh('g-ret','Average return','median below')+
+        retHeader()+
         th('mae','Avg MAE 1Y','r gl g-mae','Average worst loss vs entry within the first year (completed operations)',RS)+
         th('edge','Med edge 1Y','r g-edge','Median completed 1Y return minus the median 12-month return of any week in the same history',RS)+
         th('last','Last entry','g-last','Most recent kept entry; "new" = within the last 6 months',RS)+'<th class="g-last"'+RS+'></th>'+
       '</tr><tr>'+
         HOR.map(function(y,i){return th('win'+y,hp(y),'r g-win'+(i===0?' gl':''),'Sort by '+y+'Y win rate');}).join('')+
-        HOR.map(function(y,i){return th('avg'+y,hp(y),'r g-ret'+(i===0?' gl':''),'Sort by average '+y+'Y return');}).join('')+
+        '<th class="g-ret gl btb-lg" aria-hidden="true"></th>'+
+        HOR.map(function(y){return th(retMode+y,hp(y),'r g-ret','Sort by the '+(retMode==='py'?'per-year':'average')+' '+y+'Y return');}).join('')+
       '</tr></thead>';
     var rows=visibleRows(ctx).map(function(r){return rowHtml(r,ctx);}).join('')||
-      '<tr><td colspan="21" class="btb-empty">'+(ASSETS.length?'No asset matches the active filters.':'No backtest data available in this run.')+'</td></tr>';
+      '<tr><td colspan="22" class="btb-empty">'+(ASSETS.length?'No asset matches the active filters.':'No backtest data available in this run.')+'</td></tr>';
     return '<div class="btb-twrap"><table class="btb-table">'+head+'<tbody>'+rows+'</tbody></table></div>';
   }
-  var FOOT='<div class="btb-foot">Average and median include in-progress operations at their latest close, like the per-asset report&#39;s holding-period table; win rate and the 95% floor count completed holds only. DD zone looks at the signal week (Walk-Forward Historical lines, earlier weeks only); Risk looks at each fill, as the report&#39;s RiskD1 and RiskW1 cards; the period at the signal year. Prices are adjusted for dividends and splits.</div>';
+  /* ===== losing operations: the completed holds that closed at or below zero, under the active setup ===== */
+  var ZCHIP={95:['P95','#ff6472'],90:['P90','#f5c34b'],0:['above P90','#94a2b8']};
+  var riskCol=function(v){return v==null?'#5d6b80':PAL[Math.min(9,Math.max(0,Math.floor(Number(v.toFixed(2))*10)))];};
+  /* The report opens with the tab's RiskD1 / RiskW1 levels (its own cards; zone, period and the rest stay in the tab) */
+  function riskAttrs(){return (F.rd!=null?' data-bt-rd="'+F.rd+'"':'')+(F.rw!=null?' data-bt-rw="'+F.rw+'"':'');}
+  function riskNote(){
+    var l=[];if(F.rd!=null)l.push('RiskD1 &le; '+F.rd.toFixed(2));if(F.rw!=null)l.push('RiskW1 &le; '+F.rw.toFixed(2));
+    return l.length?' with '+l.join(' and '):'';
+  }
+  function entryIndex(key,x){
+    var es=((DATA[key]||{}).bt||{}).entries||[],i=es.indexOf(x);
+    if(i<0)for(var k=0;k<es.length;k++){if(es[k].entry_date===x.entry_date){i=k;break;}}
+    return i;
+  }
+  function loseSet(ctx,y,key){
+    var out=[],closed=0;
+    ctx.uni.forEach(function(r){
+      if(key&&r.key!==key)return;
+      r.ops.forEach(function(x){
+        var v=x['return_'+y+'y'];
+        if(!x['complete_'+y+'y']||v==null)return;
+        closed++;
+        if(v<=0)out.push({r:r,x:x,v:v});
+      });
+    });
+    return {rows:out,closed:closed};
+  }
+  function loseSorted(rows,y){
+    var k=LOSE.sort,c;
+    if(k==='date')c=function(a,b){return String(b.x.entry_date).localeCompare(String(a.x.entry_date));};
+    else if(k==='peak')c=function(a,b){return (b.x['max_return_'+y+'y']||0)-(a.x['max_return_'+y+'y']||0);};
+    else if(k==='dip')c=function(a,b){return (a.x['mae_'+y+'y']||0)-(b.x['mae_'+y+'y']||0);};
+    else c=function(a,b){return a.v-b.v;};
+    return rows.slice().sort(function(a,b){return c(a,b)||a.r.name.localeCompare(b.r.name);});
+  }
+  function losersHtml(ctx){
+    var y=LOSE.y,key=LOSE.key,asset=key?BY_KEY[key]:null;
+    var data=loseSet(ctx,y,key),rows=data.rows,n=rows.length;
+    var tabs=HOR.map(function(h){
+      var d=loseSet(ctx,h,key),share=d.closed?100*d.rows.length/d.closed:null;
+      return '<button type="button" class="btb-ltab'+(h===y?' on':'')+'" data-lose-y="'+h+'"'+(d.closed?'':' disabled')+'><b>'+h+'Y</b><span>'+d.rows.length+' of '+d.closed+'</span>'+
+        (share==null?'':'<i style="--w:'+share.toFixed(1)+'%"></i>')+'</button>';
+    }).join('');
+    var mean=function(a){return a.length?a.reduce(function(s,v){return s+v;},0)/a.length:null;};
+    var peaks=rows.map(function(o){return o.x['max_return_'+y+'y']||0;}),dips=rows.map(function(o){return o.x['mae_'+y+'y']||0;});
+    var upFirst=peaks.filter(function(v){return v>=20;}).length;
+    var ann=rows.map(function(o){return Math.pow(1+o.v/100,1/y)-1;});
+    var stat=function(v,l,sub,cls){return '<div class="btb-lstat"><strong class="'+(cls||'')+'">'+v+'</strong><span>'+l+'</span>'+(sub?'<em>'+sub+'</em>':'')+'</div>';};
+    var stats=n?(stat(n+'<small> / '+data.closed+'</small>','Losing operations',fmtPct(100*n/data.closed).replace('+','')+' of the completed '+y+'Y holds','neg')+
+      stat(fmtPct(mean(rows.map(function(o){return o.v;}))),'Average close','median '+fmtPct(median(rows.map(function(o){return o.v;})))+' &middot; '+fmtPY(mean(ann)==null?null:mean(ann)*100)+'/yr','neg')+
+      stat(fmtPct(mean(peaks)),'Average peak first','best point inside the '+y+'Y window &middot; '+upFirst+' were up &ge; 20%','pos')+
+      stat(fmtPct(mean(dips)),'Average worst dip','lowest weekly low vs the average fill','neg')):'';
+    /* losers by signal year, against the completed holds of each year */
+    var byY={},cl={};
+    ctx.uni.forEach(function(r){if(key&&r.key!==key)return;r.ops.forEach(function(x){
+      if(!x['complete_'+y+'y']||x['return_'+y+'y']==null)return;
+      var yr=Number(String(x.entry_date).slice(0,4));cl[yr]=(cl[yr]||0)+1;if(x['return_'+y+'y']<=0)byY[yr]=(byY[yr]||0)+1;});});
+    var yrs=Object.keys(cl).map(Number).sort(function(a,b){return a-b;}),maxC=0;
+    yrs.forEach(function(v){if(cl[v]>maxC)maxC=cl[v];});
+    var chart=yrs.length>1?'<div class="btb-lchart"><div class="btb-lchart-h"><b>Losing share by signal year</b><span>bar = completed '+y+'Y holds &middot; red = losing</span></div><div class="btb-lbars">'+
+      yrs.map(function(v){var c=cl[v],l=byY[v]||0;
+        return '<span title="'+v+': '+l+' of '+c+' completed '+y+'Y holds closed at or below zero"><i style="height:'+Math.max(6,Math.round(100*c/maxC))+'%"><b style="height:'+(c?(100*l/c).toFixed(1):0)+'%"></b></i><em>'+(v%5===0||v===yrs[0]||v===yrs[yrs.length-1]?"&#39;"+String(v).slice(2):'')+'</em></span>';
+      }).join('')+'</div></div>':'';
+    var sortBtn=function(k,l){return '<button type="button" data-lsort="'+k+'" class="'+(LOSE.sort===k?'on':'')+'">'+l+'</button>';};
+    var body=loseSorted(rows,y).map(function(o){
+      var x=o.x,r=o.r,m=mk(r.grupo),z=x.zone==null?['no line','#5d6b80']:ZCHIP[x.zone];
+      var path=HOR.filter(function(h){return h<y&&x['return_'+h+'y']!=null;}).map(function(h){
+        var v=x['return_'+h+'y'];return '<span class="'+tone(v)+'">'+h+'Y '+fmtPct(v)+'</span>';}).join('');
+      var nf=x._kept?x._kept.length:(x.scale_count||0)+1;
+      var scaled=x._kept?x._kept.filter(Boolean).length+' of '+nf+' fills kept':nf+' fill'+(nf>1?'s':'');
+      var sigOut=!!x._kept&&!x._kept[0];      /* the signal fill itself is outside the Risk level */
+      return '<tr class="btb-lrow" data-key="'+esc(r.key)+'">'+
+        '<td><div class="btb-aw"><i class="btb-dot" style="--c:'+m.c+'"></i><div><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+' &middot; '+esc(m.name)+'</span></div></div></td>'+
+        '<td><span class="btb-n">'+esc(x.entry)+'</span><span class="btb-sub">RSI '+(x.rsi_w==null?'&mdash;':x.rsi_w)+(x.rsi_m!=null?' &middot; M '+x.rsi_m:'')+' &middot; '+scaled+'</span></td>'+
+        '<td><span class="btb-lchip" style="--c:'+z[1]+'">'+z[0]+'</span><span class="btb-lrisk'+(sigOut?' out" title="The signal fill is outside the Risk level: this operation is measured from its later fills':'')+'"><i style="--c:'+riskCol(x.risk)+'">D1 '+(x.risk==null?'&mdash;':x.risk.toFixed(2))+'</i><i style="--c:'+riskCol(x.risk_w)+'">W1 '+(x.risk_w==null?'&mdash;':x.risk_w.toFixed(2))+'</i></span></td>'+
+        '<td class="btb-lpath">'+(path||'<span class="na">&mdash;</span>')+'</td>'+
+        '<td class="r"><span class="btb-n pos">'+fmtPct(x['max_return_'+y+'y'])+'</span><span class="btb-sub">'+esc(x['peak_month_'+y+'y']||'')+'</span></td>'+
+        '<td class="r"><span class="btb-n neg">'+fmtPct(x['mae_'+y+'y'])+'</span><span class="btb-sub">worst dip</span></td>'+
+        '<td class="r"><span class="btb-n '+tone(o.v)+'">'+fmtPct(o.v)+'</span><span class="btb-sub">'+esc(x['close_month_'+y+'y']||'')+' &middot; '+fmtPY((Math.pow(1+o.v/100,1/y)-1)*100)+'/yr</span></td>'+
+        '<td><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'" data-bt-entry="'+entryIndex(r.key,x)+'"'+riskAttrs()+' title="Open the RSI backtest report at this operation'+riskNote()+'" aria-label="Open the RSI backtest report of '+esc(r.name)+' at the '+esc(x.entry)+' operation">'+ICON+'</button></td></tr>';
+    }).join('');
+    return '<div class="btb-lhead"><div><div class="btb-eyebrow">Losing operations</div><h3>'+y+'-year holds that closed at or below zero</h3>'+
+      '<p>Completed operations of the assets shown, under the active setup'+(asset?'':' &middot; '+(ctx.uni.length)+' assets')+'. Each row: where it started, how it went before the close and how it closed.</p></div>'+
+      '<button type="button" class="btb-lclose" data-lose-close aria-label="Close">&times;</button></div>'+
+      (asset?'<div class="btb-lscope"><span class="btb-achip" style="--c:'+mk(asset.grupo).c+'">'+esc(asset.name)+' &middot; '+esc(asset.tk)+'<button type="button" data-lose-all aria-label="Show every asset">&times;</button></span><span>one asset &middot; remove to see every asset shown</span></div>':'')+
+      '<div class="btb-ltabs" role="tablist" aria-label="Holding period">'+tabs+'</div>'+
+      (n?'<div class="btb-lstats">'+stats+'</div>'+chart+
+        '<div class="btb-lsort">Sort by '+sortBtn('ret','worst close')+sortBtn('dip','worst dip')+sortBtn('peak','highest peak first')+sortBtn('date','newest')+'</div>'+
+        '<div class="btb-ltwrap"><table class="btb-ltable"><thead><tr><th>Asset</th><th>Signal</th><th>Setup at the signal</th><th>Earlier holds</th><th class="r">Peak in '+y+'Y</th><th class="r">Worst dip</th><th class="r">Close at '+y+'Y</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>'
+        :'<div class="btb-lempty">No completed '+y+'Y operation closed at or below zero under these filters.</div>')+
+      '<div class="btb-foot">Peak and worst dip are measured inside the '+y+'-year window from the average fill (weekly highs and lows); the close is the weekly close '+y+' years after the last fill. Earlier holds are the same operation&#39;s shorter horizons. Prices are adjusted for dividends and splits.</div>';
+  }
+  function openLosers(y,key){
+    LOSE.y=y;LOSE.key=key||null;LOSE.sort='ret';
+    var dlg=board.querySelector('dialog.btb-lose');
+    dlg.innerHTML=losersHtml(CTX);
+    if(!dlg.open)dlg.showModal();
+    dlg.scrollTop=0;
+  }
+  function refreshLosers(){var dlg=board.querySelector('dialog.btb-lose');if(dlg&&dlg.open)dlg.innerHTML=losersHtml(CTX);}
+  var FOOT='<div class="btb-foot">Average and median include in-progress operations at their latest close, like the per-asset report&#39;s holding-period table; win rate and the 95% floor count completed holds only. DD zone looks at the signal week (Walk-Forward Historical lines, earlier weeks only); Risk looks at each fill, as the report&#39;s RiskD1 and RiskW1 cards; the period at the signal year. A row opens its asset&#39;s report with the same RiskD1 and RiskW1 levels. Prices are adjusted for dividends and splits.</div>';
 
   /* ================= render + events ================= */
   function syncPops(){
@@ -4723,8 +5016,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
     if(recompute!==false||!CTX){CTX=compute();RANK=CTX.rank;}
     var ctx=CTX;
     var al=board.querySelector('[data-alist]'),alTop=al?al.scrollTop:0;
-    board.innerHTML='<div class="btb-shell">'+headHtml()+setupBar(ctx)+kpisHtml(ctx)+
-      '<div class="btb-filters" role="group" aria-label="Filter by market and evidence">'+pillsHtml()+evidenceHtml()+'</div>'+
+    var host=board.querySelector('.btb-host');
+    if(!host){board.innerHTML='<div class="btb-host"></div><dialog class="btb-lose" aria-label="Losing operations"></dialog>';host=board.querySelector('.btb-host');}
+    host.innerHTML='<div class="btb-shell">'+headHtml()+setupBar(ctx)+kpisHtml(ctx)+
+      '<div class="btb-filters" role="group" aria-label="Filter by market, evidence and confidence">'+pillsHtml()+gatesHtml(ctx)+'</div>'+
       tableHtml(ctx)+FOOT+'</div>';
     al=board.querySelector('[data-alist]');if(al)al.scrollTop=alTop;
     syncPops();
@@ -4740,18 +5035,18 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var tb=board.querySelector('.btb-table tbody');
     if(!tb||!CTX){render();return;}
     tb.innerHTML=visibleRows(CTX).map(function(r){return rowHtml(r,CTX);}).join('')||
-      '<tr><td colspan="21" class="btb-empty">No asset matches the active filters.</td></tr>';
+      '<tr><td colspan="22" class="btb-empty">No asset matches the active filters.</td></tr>';
   }
-  function resetSetup(){F.zones={};F.rd=null;F.rw=null;F.years=null;F.minHist=0;F.assets={};F.groups={};F.aq='';lastYear=null;}
+  function resetSetup(){F.zones={};F.rd=null;F.rw=null;F.years=null;F.minHist=0;F.assets={};F.groups={};F.aq='';lastYear=null;minClosed=0;minConf=0;}
   function clearOne(k){
     if(k==='zone')F.zones={};else if(k==='rd')F.rd=null;else if(k==='rw')F.rw=null;
     else if(k==='period'){F.years=null;lastYear=null;}else if(k==='hist')F.minHist=0;else if(k==='assets'){F.assets={};F.groups={};}
+    else if(k==='ev')minClosed=0;else if(k==='cf')minConf=0;
   }
   function bind(){
     board.addEventListener('change',function(ev){
       var t=ev.target;
-      if(t.id==='btb-ev'){minClosed=parseInt(t.value,10)||0;render();}
-      else if(t.id==='btb-y0'||t.id==='btb-y1'){
+      if(t.id==='btb-y0'||t.id==='btb-y1'){
         var y0=+board.querySelector('#btb-y0').value,y1=+board.querySelector('#btb-y1').value;
         if(y0>y1){var tmp=y0;y0=y1;y1=tmp;}
         F.years=rangeSet(y0,y1);lastYear=null;render();
@@ -4765,11 +5060,30 @@ BACKTEST_RESULTS_SCRIPT = r"""
     board.addEventListener('click',function(ev){
       var t=ev.target,x;
       if(!t.closest)return;
+      /* the losing-operations dialog */
+      if(t.matches&&t.matches('dialog.btb-lose')){
+        var bx=t.getBoundingClientRect();
+        if(ev.clientX<bx.left||ev.clientX>bx.right||ev.clientY<bx.top||ev.clientY>bx.bottom)t.close();
+        return;
+      }
+      if((x=t.closest('[data-losers]'))){openLosers(+x.getAttribute('data-losers'),x.getAttribute('data-lose-key'));return;}
+      if((x=t.closest('[data-lose-y]'))){LOSE.y=+x.getAttribute('data-lose-y');refreshLosers();return;}
+      if((x=t.closest('[data-lsort]'))){LOSE.sort=x.getAttribute('data-lsort');refreshLosers();return;}
+      if(t.closest('[data-lose-all]')){LOSE.key=null;refreshLosers();return;}
+      if(t.closest('[data-lose-close]')){board.querySelector('dialog.btb-lose').close();return;}
+      if((x=t.closest('tr.btb-lrow'))){var o2=x.querySelector('.bt-ico');if(o2)o2.click();return;}
+      if((x=t.closest('[data-retmode]'))){
+        var m=x.getAttribute('data-retmode');
+        if(m!==retMode){var hz=sortKey.replace(/^(avg|py)/,'');if(/^(avg|py)\d+$/.test(sortKey))sortKey=m+hz;retMode=m;}
+        renderTable();return;
+      }
       if((x=t.closest('[data-pop-toggle]'))){var id=x.getAttribute('data-pop-toggle');openMenu=openMenu===id?null:id;syncPops();return;}
       if((x=t.closest('[data-zone]'))){var z=+x.getAttribute('data-zone');if(F.zones[z])delete F.zones[z];else F.zones[z]=true;render();return;}
       if((x=t.closest('[data-rd]'))){var vd=x.getAttribute('data-rd');F.rd=vd===''?null:+vd;openMenu=null;render();return;}
       if((x=t.closest('[data-rw]'))){var vw=x.getAttribute('data-rw');F.rw=vw===''?null:+vw;openMenu=null;render();return;}
       if((x=t.closest('[data-hist]'))){F.minHist=+x.getAttribute('data-hist');openMenu=null;render();return;}
+      if((x=t.closest('[data-ev]'))){minClosed=+x.getAttribute('data-ev')||0;render();return;}
+      if((x=t.closest('[data-cf]'))){minConf=+x.getAttribute('data-cf')||0;render();return;}
       if((x=t.closest('[data-year]'))){
         var yy=+x.getAttribute('data-year'),set;
         if(ev.shiftKey&&lastYear!=null){                       /* Shift-click: the range from the last year clicked */
@@ -6188,6 +6502,8 @@ BACKTEST_CSS = """
 .btr-twrap tbody tr:hover{background:rgba(38,208,232,.045)}
 .btr-twrap tbody tr.sel{background:rgba(38,208,232,.10)}
 .btr-twrap tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--rm-cyan)}
+.btr-twrap tbody tr.btr-flash td{animation:btrFlash 1.8s ease-out}
+@keyframes btrFlash{0%,30%{background:rgba(38,208,232,.28)}100%{background:transparent}}
 .btr-e b{font:700 .9rem ui-monospace,Consolas,monospace;color:var(--rm-text);white-space:nowrap}
 .btr-scale-badge{display:inline-block;margin-left:7px;padding:2px 6px;border:1px solid color-mix(in srgb,var(--btr-scale) 65%,transparent);border-radius:999px;background:color-mix(in srgb,var(--btr-scale) 13%,transparent);color:var(--btr-scale);font:800 .6rem ui-monospace,Consolas,monospace;vertical-align:2px}
 .btr-e small{display:block;margin-top:3px;font:700 .62rem ui-monospace,Consolas,monospace;text-transform:uppercase}
@@ -6678,6 +6994,26 @@ BACKTEST_SCRIPT = r"""
     markers.forEach(m=>{m.classList.add("sel");m.setAttribute("r",markerActiveR(m,true));});
     if(row&&scroll)row.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
+  /* An opener from the Backtest Results tab carries the tab's RiskD1 / RiskW1 levels (data-bt-rd, data-bt-rw):
+     the report opens with its cards at those levels. Anywhere else they open at All. */
+  function presetRisk(b){
+    [["d","data-bt-rd"],["w","data-bt-rw"]].forEach(([tf,at])=>{
+      const v=b.getAttribute(at);
+      if(v!=null&&v!==""&&isFinite(Number(v)))applyRisk(tf,Number(v));
+    });
+  }
+  /* Opened from one operation (the Backtest Results tab's losing operations): its row is selected as a click on
+     its dot would, scrolled into view and flashed once. */
+  function focusEntry(v){
+    if(v==null||v===""||!modal||!modal.open)return;
+    const i=Number(v),tb=entryBody();
+    if(!tb||!tb.querySelector('tr[data-i="'+i+'"]'))return;
+    selectEntry(i,false);
+    const row=tb.querySelector('tr[data-i="'+i+'"]');
+    row.classList.add("btr-flash");
+    setTimeout(()=>row.classList.remove("btr-flash"),1900);
+    requestAnimationFrame(()=>row.scrollIntoView({behavior:"smooth",block:"center"}));
+  }
 
   function methodText(a){
     const bt=a.bt;
@@ -6691,7 +7027,7 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
-      '<p><b>RiskD1 · RiskW1</b>Each fill shows the Risk at its week close: RiskD1 on daily closes (374-day SMA), RiskW1 on weekly closes (374-week SMA). The two cards keep the fills at or below the chosen levels, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves. The cards, the holding-period table and the entries then use only those, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall, and both cards return to All each time the report opens.</p>'+
+      '<p><b>RiskD1 · RiskW1</b>Each fill shows the Risk at its week close: RiskD1 on daily closes (374-day SMA), RiskW1 on weekly closes (374-week SMA). The two cards keep the fills at or below the chosen levels, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves. The cards, the holding-period table and the entries then use only those, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall, and both cards return to All each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
 
@@ -6730,6 +7066,7 @@ BACKTEST_SCRIPT = r"""
     });
     if(!modal.open)modal.showModal();
     card.scrollTop=0;
+    return true;
   }
 
   /* ---- delegated icon click (capture: beat the row-expand handler) ---- */
@@ -6737,12 +7074,13 @@ BACKTEST_SCRIPT = r"""
     const b=e.target.closest&&e.target.closest(".bt-ico");
     if(!b)return;
     e.preventDefault();e.stopPropagation();
-    openReport(b.getAttribute("data-bt"));
+    if(openReport(b.getAttribute("data-bt"))){presetRisk(b);focusEntry(b.getAttribute("data-bt-entry"));}
   },true);
   document.addEventListener("keydown",function(e){
     if((e.key==="Enter"||e.key===" ")&&document.activeElement&&document.activeElement.classList.contains("bt-ico")){
       e.preventDefault();e.stopPropagation();
-      openReport(document.activeElement.getAttribute("data-bt"));
+      const b=document.activeElement;
+      if(openReport(b.getAttribute("data-bt"))){presetRisk(b);focusEntry(b.getAttribute("data-bt-entry"));}
     }
   },true);
 })();
