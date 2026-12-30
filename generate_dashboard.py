@@ -443,9 +443,9 @@ body.research-v2{
 }
 .research-v2 .col-name{color:var(--rm-muted)}
 .research-v2 .th-r,
-.research-v2 .t-assets th:nth-child(12),
 .research-v2 .t-assets th:nth-child(13),
 .research-v2 .t-assets th:nth-child(14),
+.research-v2 .t-assets th:nth-child(15),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -458,11 +458,11 @@ body.research-v2{
 .research-v2 .t-assets th:nth-child(4),
 .research-v2 .t-assets th:nth-child(5),
 .research-v2 .t-assets th:nth-child(6),
-.research-v2 .t-assets th:nth-child(10),
 .research-v2 .t-assets th:nth-child(11),
 .research-v2 .t-assets th:nth-child(12),
 .research-v2 .t-assets th:nth-child(13),
 .research-v2 .t-assets th:nth-child(14),
+.research-v2 .t-assets th:nth-child(15),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -953,8 +953,10 @@ RESEARCH_V2_SCRIPT = r"""
   let rankedSetups = new Set();
   const fundGroup = document.querySelector('.fund-filter');
   const fundBtns = document.querySelectorAll('.fbtn[data-fund]');
-  const riskGroup = document.querySelector('.risk-filter');
+  const riskGroup = document.querySelector('.risk-set[data-risk-set="d1"]');
   const riskBtns = document.querySelectorAll('.fbtn[data-riskband]');
+  const riskwGroup = document.querySelector('.risk-set[data-risk-set="w1"]');
+  const riskwBtns = document.querySelectorAll('.fbtn[data-riskwband]');
   const favoritesBtn = document.getElementById('favoritesOnly');
   const holdBtn = document.getElementById('holdOnly');
   const beatIndexBtn = document.getElementById('beatIndexOnly');
@@ -974,7 +976,8 @@ RESEARCH_V2_SCRIPT = r"""
     cagr: new Set(),  // at most one minimum: the thresholds are nested
     cagr10: new Set(),  // same, for CAGR 10Y; combines with cagr (both must hold)
     fund: new Set(),  // Fundamentals conservative rating ('5'..'1') or 'na'; any combination
-    risk: new Set(),  // RiskZone groups (low/mid/high, from the two-decimal score); any combination
+    risk: new Set(),  // RiskD1 groups (low/mid/high, from the two-decimal score); any combination
+    riskw: new Set(),  // same, for RiskW1; combines with risk (both must hold)
     favoritesOnly: false,
     holdOnly: false,  // long-term holds: profitable, perennial companies (hold="s")
     beatIndexOnly: false,
@@ -1033,7 +1036,7 @@ RESEARCH_V2_SCRIPT = r"""
     const cagr10Match = cagr10Min === null ||
       (row.dataset.cagr10 !== '' && parseFloat(row.dataset.cagr10) > cagr10Min);
     const fundMatch = selectedMatches(state.fund, row.dataset.fund);
-    const riskMatch = selectedMatches(state.risk, row.dataset.riskband);
+    const riskMatch = selectedMatches(state.risk, row.dataset.riskband) && selectedMatches(state.riskw, row.dataset.riskwband);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
@@ -1077,7 +1080,7 @@ RESEARCH_V2_SCRIPT = r"""
     ['sectorRadarAmbient','matrixSectorContext'].forEach(id=>byId(id).style.setProperty('--context-color',color));
   }
   byId('mxFilterReset').addEventListener('click',()=>{
-    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund,state.risk].forEach(v=>v.clear());
+    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund,state.risk,state.riskw].forEach(v=>v.clear());
     state.favoritesOnly=false;state.holdOnly=false;state.beatIndexOnly=false;state.query='';searchInput.value='';
     document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
     panels.forEach(p=>restoreOrder(p.id.slice(6)));
@@ -1142,7 +1145,7 @@ RESEARCH_V2_SCRIPT = r"""
 
   function syncResetButton() {
     document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.beatIndexOnly||state.query||
-      [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund,state.risk].some(v=>v.size)||
+      [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund,state.risk,state.riskw].some(v=>v.size)||
       document.querySelector('.t-assets .th-sort.asc, .t-assets .th-sort.desc'));
   }
 
@@ -1150,7 +1153,7 @@ RESEARCH_V2_SCRIPT = r"""
   // Search and quick filters independently narrow the results. Both markets can be on together.
   function activeSetups() {
     const none = new Set();
-    if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size || state.risk.size) return none;
+    if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size || state.risk.size || state.riskw.size) return none;
     if(!state.markets.size || state.zones.size !== 2 || state.cagr.size !== 1) return none;
     if(!state.zones.has('p90') || !state.zones.has('p95') || !state.cagr.has('10')) return none;
     const keys = [...setupBtns].map(b => b.dataset.setup);
@@ -1171,7 +1174,7 @@ RESEARCH_V2_SCRIPT = r"""
     ranked.forEach(r => tbody.appendChild(r));
     const head = tbody.closest('table').querySelector('thead');
     head.querySelectorAll('.th-sort').forEach(h => h.classList.remove('asc', 'desc'));
-    const th10 = head.querySelector('.th-sort[data-col="12"]');
+    const th10 = head.querySelector('.th-sort[data-col="13"]');
     if(th10) th10.classList.add('desc');
   }
 
@@ -1201,6 +1204,7 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(cagr10Group, cagr10Btns, state.cagr10, 'cagr10');
     syncButtonGroup(fundGroup, fundBtns, state.fund, 'fund');
     syncButtonGroup(riskGroup, riskBtns, state.risk, 'riskband');
+    syncButtonGroup(riskwGroup, riskwBtns, state.riskw, 'riskwband');
   }
 
   function applyViewState(rankSelected=false) {
@@ -1263,6 +1267,12 @@ RESEARCH_V2_SCRIPT = r"""
       applyViewState();
     });
   });
+  riskwBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggleSelection(state.riskw, btn.dataset.riskwband);
+      applyViewState();
+    });
+  });
 
   // Single choice per set: a new minimum replaces the old one; clicking the active one clears it.
   function bindMinimum(buttons, selected, dataKey) {
@@ -1287,7 +1297,7 @@ RESEARCH_V2_SCRIPT = r"""
       const before = activeSetups();
       const after = new Set(before);
       if(after.has(market)) after.delete(market); else after.add(market);
-      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10, state.fund, state.risk].forEach(set => set.clear());
+      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10, state.fund, state.risk, state.riskw].forEach(set => set.clear());
       if(after.size) {
         after.forEach(m => state.markets.add(m));
         state.zones.add('p90');
@@ -1794,22 +1804,22 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets td:nth-child(7){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .t-assets td:nth-child(8){width:84px}
-.research-v2.profile-field-v3 .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .t-assets td:nth-child(10){width:76px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:88px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:76px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .t-assets td:nth-child(12),
+.research-v2.profile-field-v3 .t-assets td:nth-child(12){width:88px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(13),
-.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:84px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(13),
 .research-v2.profile-field-v3 .t-assets th:nth-child(14),
-.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:92px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:84px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(15),
-.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:110px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
-.research-v2.profile-field-v3 .t-assets td:nth-child(16),
+.research-v2.profile-field-v3 .t-assets td:nth-child(16){width:110px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(17),
-.research-v2.profile-field-v3 .t-assets td:nth-child(17){width:105px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(17),
+.research-v2.profile-field-v3 .t-assets th:nth-child(18),
+.research-v2.profile-field-v3 .t-assets td:nth-child(18){width:105px}
 /* Ticker column stays in view while the matrix scrolls sideways. */
 .research-v2.profile-field-v3 .t-assets th:nth-child(1),
 .research-v2.profile-field-v3 .t-assets .asset-row > td:nth-child(1){
@@ -1829,20 +1839,20 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(5),
 .research-v2.profile-field-v3 .t-assets th:nth-child(6),
 .research-v2.profile-field-v3 .t-assets th:nth-child(7),
-.research-v2.profile-field-v3 .t-assets th:nth-child(12),
 .research-v2.profile-field-v3 .t-assets th:nth-child(13),
 .research-v2.profile-field-v3 .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .t-assets th:nth-child(15),
 .research-v2.profile-field-v3 .col-rsi,
 .research-v2.profile-field-v3 .col-dd,
 .research-v2.profile-field-v3 .col-cagr{
   text-align:right;
 }
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
-.research-v2.profile-field-v3 .t-assets th:nth-child(10),
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .t-assets th:nth-child(15),
+.research-v2.profile-field-v3 .t-assets th:nth-child(12),
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
 .research-v2.profile-field-v3 .t-assets th:nth-child(17),
+.research-v2.profile-field-v3 .t-assets th:nth-child(18),
 .research-v2.profile-field-v3 .col-priority,
 .research-v2.profile-field-v3 .col-zone,
 .research-v2.profile-field-v3 .col-backtest,
@@ -1880,7 +1890,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .col-sector{
   color:var(--rm-muted);
 }
-.research-v2.profile-field-v3 .t-assets th:nth-child(11),
+.research-v2.profile-field-v3 .t-assets th:nth-child(12),
 .research-v2.profile-field-v3 .col-backtest{
   padding-left:8px;
   padding-right:8px;
@@ -5448,12 +5458,27 @@ BACKTEST_CSS = """
 .btr-title .src{flex-basis:100%;font-size:.78rem;color:var(--rm-dim)}
 .btr-x{flex:none;cursor:pointer;width:32px;height:32px;border-radius:8px;border:1px solid var(--rm-line);background:transparent;color:var(--rm-muted);font-size:1.2rem;line-height:1;display:grid;place-items:center}
 .btr-x:hover{color:var(--rm-text);border-color:var(--rm-red)}
-.btr-chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:6px 20px 2px}
+.btr-chips{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;padding:6px 20px 2px}
 .btr-chip{min-width:0;border:1px solid var(--rm-line);background:rgba(255,255,255,.02);border-radius:10px;padding:10px 12px}
 .btr-chip .k{display:block;min-height:2.45em;font-size:.64rem;line-height:1.25;text-transform:uppercase;letter-spacing:.06em;color:var(--rm-dim);margin-bottom:4px}
 .btr-chip .v{display:block;font:800 1.16rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-chip .s{display:block;font-size:.68rem;line-height:1.35;color:var(--rm-dim);margin-top:4px}
 .btr-chip .v.pos{color:var(--rm-green)}.btr-chip .v.neg{color:var(--rm-red)}.btr-chip .v.warn{color:var(--rm-yellow)}
+.btr-riskchip{position:relative;padding:0}
+.btr-riskchip:hover,.btr-riskchip.open{border-color:color-mix(in srgb,var(--rm-cyan) 55%,var(--rm-line))}
+.btr-riskbtn{display:flex;flex-direction:column;justify-content:flex-start;width:100%;height:100%;margin:0;padding:10px 12px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.btr-riskbtn:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:2px}
+.btr-riskbtn:disabled{cursor:default}
+.btr-riskbtn .v em{font-style:normal;font-size:.72rem;color:var(--rm-dim);margin-left:6px}
+.btr-chip .v.rz{color:var(--rc)}
+.btr-riskmenu{position:absolute;z-index:30;top:calc(100% + 6px);right:0;min-width:210px;padding:5px;border:1px solid var(--rm-line);border-radius:10px;background:#0d141c;box-shadow:0 18px 42px rgba(0,0,0,.55)}
+.btr-riskmenu button{display:flex;align-items:center;gap:9px;width:100%;margin:0;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--rm-text);font:700 .8rem ui-monospace,Consolas,monospace;text-align:left;cursor:pointer}
+.btr-riskmenu button:hover,.btr-riskmenu button:focus-visible{background:rgba(255,255,255,.06);outline:none}
+.btr-riskmenu button[aria-checked="true"]{background:rgba(38,208,232,.12)}
+.btr-riskmenu i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--rc,var(--rm-muted))}
+.btr-riskmenu span{flex:1}
+.btr-riskmenu b{color:var(--rm-dim);font-weight:700}
+.btr-riskchip[data-tf="d"] .btr-riskmenu{left:0;right:auto}
 .btr-horizon{display:grid;grid-template-columns:minmax(180px,.32fr) minmax(0,1fr);gap:18px;align-items:center;margin:12px 20px 4px;padding:12px 14px;border:1px solid var(--rm-line);border-radius:10px;background:rgba(255,255,255,.015)}
 .btr-horizon .eyebrow{display:block;font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;color:var(--rm-cyan);font-weight:800;margin-bottom:3px}
 .btr-horizon h3{margin:0;color:var(--rm-text);font-size:.92rem;letter-spacing:-.01em}
@@ -5475,6 +5500,7 @@ BACKTEST_CSS = """
 .btr-chart .mk-scale{fill:var(--btr-scale)}
 .btr-chart .mk.on{stroke:#fff;stroke-width:2}
 .btr-chart .mk.sel{stroke:#fff;stroke-width:2.4}
+.btr-chart .mk.off{opacity:.14;pointer-events:none}
 .btr-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:2px 0 4px;font-size:.7rem;color:var(--rm-muted)}
 .btr-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .btr-twrap{margin:10px 20px;border:1px solid var(--rm-line);border-radius:10px;overflow:auto;background:rgba(255,255,255,.012)}
@@ -5497,8 +5523,10 @@ BACKTEST_CSS = """
 .btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
 .btr-buy small.btr-rsi{color:var(--rm-green);font-size:.7rem}
 .btr-scale-list span.btr-scale-rsi{color:var(--rm-green);padding-left:1.2em}
-.btr-buy small.btr-risk{color:var(--rc);font-size:.7rem;font-weight:700}
-.btr-scale-list span.btr-scale-risk{color:var(--rc);padding-left:1.2em;font-weight:700}
+.btr-buy small.btr-risk{color:var(--rm-dim);font-size:.7rem;font-weight:700}
+.btr-scale-list span.btr-scale-risk{color:var(--rm-dim);padding-left:1.2em;font-weight:700}
+.btr-buy .btr-risk span,.btr-scale-list .btr-scale-risk span{display:inline;padding:0;color:var(--rc)}
+.btr-buy .btr-out{opacity:.42}
 .btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
 .btr-scale-list span{display:block}
 .btr-h{min-width:132px}
@@ -5540,8 +5568,8 @@ BACKTEST_CSS = """
 .btr-method-body b{display:block;color:var(--rm-text);font-size:.67rem;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
 .btr-method-note{grid-column:1/-1;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);color:var(--rm-dim)}
 .btr-tip{position:fixed;z-index:4000;pointer-events:none;opacity:0;transition:opacity .12s;background:#0d141c;border:1px solid var(--rm-line);border-radius:8px;padding:9px 11px;font:600 .76rem/1.5 ui-monospace,Consolas,monospace;color:var(--rm-text);box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:300px}
-@media(max-width:1100px){
-.btr-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1280px){
+.btr-chips{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:760px){
 .btr-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -5626,11 +5654,15 @@ BACKTEST_SCRIPT = r"""
     while(lo<=hi){const m=(lo+hi)>>1; if(t[m][0]<=off){k=m;lo=m+1;}else hi=m-1;}
     return price*t[k][1];
   }
-  function entryRows(a){
-    const bt=a.bt,list=(bt.entries||[]).map((e,i)=>Object.assign({_i:i},e));
+  // rows: one {e, i, keep} per operation shown; keep marks the fills the RiskD1/RiskW1 levels kept (null: all).
+  function entryRows(a,rows){
+    const bt=a.bt;
+    rows=rows||(bt.entries||[]).map((e,i)=>({e:e,i:i,keep:null}));
     let maeMin=-1;
-    list.forEach(e=>{if(typeof e.mae_1y==="number"&&e.mae_1y<maeMin)maeMin=e.mae_1y;});
-    return list.slice().reverse().map(e=>{
+    rows.forEach(r=>{if(typeof r.e.mae_1y==="number"&&r.e.mae_1y<maeMin)maeMin=r.e.mae_1y;});
+    return rows.slice().reverse().map(r=>{
+      const e=r.e,kept=k=>!r.keep||r.keep[k];
+      const out=k=>kept(k)?'':' btr-out',skip=k=>kept(k)?'':' · skipped';
       const state={soFarShown:false};
       const cells=HOR.map(y=>horizonCell(e,y,state,a)).join("");
       const ongoing=!e.complete_5y;
@@ -5641,18 +5673,20 @@ BACKTEST_SCRIPT = r"""
       const avgBuy=e.average_buy==null?e.buy:e.average_buy;
       const badge=scales.length?'<span class="btr-scale-badge" title="'+scales.length+' scaled entr'+(scales.length===1?'y':'ies')+' inside this operation">+'+scales.length+'x</span>':"";
       const rsiText=(w,m)=>'RSIW '+w+(m==null?'':' · RSIM '+m);
-      const riskTip=w=>'RiskZone at the close of the '+w+' (daily closes, 374-day SMA): the value the RiskZone column showed then';
-      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')+(s.risk==null?'':'<span class="btr-scale-risk rz-'+s.risk_z+'" title="'+riskTip("scaled fill\'s week")+'">Risk '+s.risk.toFixed(2)+'</span>')).join("")+'</span>':"";
-      const fills=[tradedOn(a,e.buy,e.entry_date)].concat(scales.map(s=>tradedOn(a,s.buy,s.entry_date)));
+      const riskTip=(tf,w)=>'Risk'+tf+' at the close of the '+w+' ('+(tf==='D1'?'daily closes, 374-day SMA':'weekly closes, 374-week SMA')+'): the value the Risk'+tf+' column showed then';
+      const riskText=(f,w)=>[f.risk==null?'':'<span class="rz-'+f.risk_z+'" title="'+riskTip('D1',w)+'">RiskD1 '+f.risk.toFixed(2)+'</span>',
+        f.risk_w==null?'':'<span class="rz-'+f.risk_wz+'" title="'+riskTip('W1',w)+'">RiskW1 '+f.risk_w.toFixed(2)+'</span>'].filter(Boolean).join(' · ');
+      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map((s,k)=>'<span'+(kept(k+1)?'':' class="btr-out"')+'>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+skip(k+1)+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi'+out(k+1)+'" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')+(riskText(s,"scaled fill's week")?'<span class="btr-scale-risk'+out(k+1)+'">'+riskText(s,"scaled fill's week")+'</span>':'')).join("")+'</span>':"";
+      const fills=(kept(0)?[tradedOn(a,e.buy,e.entry_date)]:[]).concat(scales.filter((s,k)=>kept(k+1)).map(s=>tradedOn(a,s.buy,s.entry_date)));
       const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
       const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
-      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">'+rsiText(e.rsi_w,e.rsi_m)+'</small>';
-      const riskLine=e.risk==null?'':'<small class="btr-risk rz-'+e.risk_z+'" title="'+riskTip('entry week')+'">Risk '+e.risk.toFixed(2)+'</small>';
+      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi'+out(0)+'" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">'+rsiText(e.rsi_w,e.rsi_m)+'</small>';
+      const riskLine=riskText(e,'entry week')?'<small class="btr-risk'+out(0)+'">'+riskText(e,'entry week')+'</small>':'';
       const buyCell=scales.length
-        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
+        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine+'<small'+(kept(0)?'':' class="btr-out"')+'>initial '+esc(money(e.buy,a.moeda))+skip(0)+'</small>'+scaleList
         :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine;
       const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
-      return '<tr data-i="'+e._i+'">'+
+      return '<tr data-i="'+r.i+'">'+
         '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):(e.complete_10y?"10y complete":"5y complete"))+'</small></td>'+
         '<td class="btr-buy">'+buyCell+'</td>'+
         '<td class="btr-mae" title="'+esc(maeTitle)+'"><span class="cl '+maeCls+'">'+pct(mae)+'</span><span class="btr-bb mae"><i class="bcl '+(e.complete_1y?"neg":"live")+'" style="left:'+(100-maeW).toFixed(2)+'%;width:'+maeW.toFixed(2)+'%"></i></span></td>'+
@@ -5660,12 +5694,102 @@ BACKTEST_SCRIPT = r"""
     }).join("");
   }
 
+  // RiskD1 and RiskW1 cards: a level keeps the fills (entries and scaled fills) whose week closed at or
+  // below it, on the two decimals the Risk line shows; the two cards combine. The cards and the
+  // holding-period table are recomputed with the generator's formulas. An operation with no kept fill
+  // leaves; one with only some takes the generator's results for those fills (rv). It never waits for
+  // the Risk to fall, which would create other entries at other prices.
+  // RISK_CUTS = RISK_FILTER_CUTS in the generator.
+  const RISK_CUTS=[0.5,0.4,0.3,0.2];
+  const RISK_KEY={d:"risk",w:"risk_w"},RISK_NAME={d:"RiskD1",w:"RiskW1"};
+  const riskVal=(f,key)=>f[key]==null?null:Number(f[key].toFixed(2));
+  const riskIn=(f,key,cut)=>{const v=riskVal(f,key);return v!=null&&v<=cut;};
+  const passes=(f,cuts)=>(cuts.d==null||riskIn(f,"risk",cuts.d))&&(cuts.w==null||riskIn(f,"risk_w",cuts.w));
+  const cutBand=cut=>Math.round(cut*10)-1;
+  // Python's round(x, 1): toFixed rounds the exact binary value, except that an exact tie
+  // (4x an odd integer: .25 or .75) goes to the even digit.
+  function pyRound1(x){
+    if(x==null||!isFinite(x))return null;
+    if(Number.isInteger(4*x)&&Math.abs(4*x)%2===1){const n=Math.floor(x*10);return (n%2===0?n:n+1)/10;}
+    return Number(x.toFixed(1));
+  }
+  function median(v){
+    if(!v.length)return null;
+    const s=v.slice().sort((x,y)=>x-y),m=s.length>>1;
+    return s.length%2?s[m]:(s[m-1]+s[m])/2;
+  }
+  const mean=v=>v.reduce((s,x)=>s+x,0)/v.length;
+  // The aggregates of _build_rsi_backtest over a subset of its entries (each already rounded there).
+  function subsetStats(bt,list){
+    const o={entries:list,count:list.length,
+      scaled_entry_count:list.reduce((s,e)=>s+(e.scale_count||0),0),
+      scaled_operation_count:list.filter(e=>(e.scale_count||0)>0).length};
+    HOR.forEach(y=>{
+      const rs=list.map(e=>e["return_"+y+"y"]).filter(v=>v!=null);
+      o["completed_"+y+"y"]=list.filter(e=>e["complete_"+y+"y"]).length;
+      o["return_count_"+y+"y"]=rs.length;
+      o["avg_return_"+y+"y"]=rs.length?pyRound1(mean(rs)):null;
+      o["med_return_"+y+"y"]=rs.length?pyRound1(median(rs)):null;
+    });
+    const done=list.filter(e=>e.complete_1y);
+    const closes=done.map(e=>e.return_1y),peaks=done.map(e=>e.max_return_1y),maes=done.map(e=>e.mae_1y);
+    o.positive_count_1y=closes.filter(v=>v>0).length;
+    o.positive_rate_1y=closes.length?pyRound1(100*o.positive_count_1y/closes.length):null;
+    o.avg_peak_1y=peaks.length?pyRound1(mean(peaks)):null;
+    o.avg_mae_1y=maes.length?pyRound1(mean(maes)):null;
+    const months=done.filter(e=>e.max_return_1y>0).map(e=>{
+      const s=e.horizon_entry.split("-").map(Number),p=e.peak_month_1y.split("-").map(Number);
+      return (p[0]-s[0])*12+(p[1]-s[1]);
+    });
+    o.med_months_to_peak_1y=months.length?pyRound1(median(months)):null;
+    return Object.assign({},bt,o);
+  }
+  const fillsOf=e=>[e].concat(e.scale_entries||[]);
+  function riskView(a,cuts){
+    const bt=a.bt;
+    if(cuts.d==null&&cuts.w==null)return {bt:bt,rows:null};
+    const rows=[];
+    (bt.entries||[]).forEach((e,i)=>{
+      const keep=fillsOf(e).map(f=>passes(f,cuts));
+      if(!keep.some(Boolean))return;
+      if(keep.every(Boolean)){rows.push({e:e,i:i,keep:keep});return;}
+      // The generator stores the results of every partial set a combination of the menus can keep.
+      const part=(e.rv||{})[keep.map(k=>k?1:0).join("")];
+      if(part)rows.push({e:Object.assign({},e,part),i:i,keep:keep});
+    });
+    return {bt:subsetStats(bt,rows.map(r=>r.e)),rows:rows};
+  }
+  // One card per timeframe (tf "d" or "w"). Each option counts the operations it would keep with the
+  // other card's choice.
+  function riskChip(a,tf,cuts,view){
+    const key=RISK_KEY[tf],name=RISK_NAME[tf],cut=cuts[tf];
+    const all=a.bt.entries||[],scored=all.filter(e=>e[key]!=null);
+    const missing=all.filter(e=>!fillsOf(e).some(f=>f[key]!=null)).length;
+    const tip=name+" at the close of each fill's week ("+(tf==="d"?"daily closes, 374-day SMA":"weekly closes, 374-week SMA")+"). A level keeps the fills at or below it, together with the other Risk card: an operation with only some of them is measured from those (their average price, every horizon from the last of them), and one with none leaves. The cards, the holding-period table, the chart and the entries then use only those; Any week stays the whole history.";
+    if(missing===all.length){
+      return '<div class="btr-chip btr-riskchip" data-tf="'+tf+'" title="'+esc(tip)+'"><button type="button" class="btr-riskbtn" disabled><span class="k">'+name+'</span><span class="v">&mdash;</span><span class="s">'+(all.length?"no entry has a "+name+" score":"no entries")+'</span></button></div>';
+    }
+    const opts=[null].concat(RISK_CUTS).map(c=>{
+      const trial=Object.assign({},cuts,{[tf]:c});
+      const n=trial.d==null&&trial.w==null?all.length:all.filter(e=>fillsOf(e).some(f=>passes(f,trial))).length;
+      return '<button type="button" role="menuitemradio" aria-checked="'+(c===cut)+'" data-cut="'+(c==null?"":c)+'"'+(c==null?'':' class="rz-'+cutBand(c)+'"')+'><i></i><span>'+(c==null?"All entries":name+" &le; "+c.toFixed(2))+'</span><b title="entries">'+n+'</b></button>';
+    }).join("");
+    const extra=missing?" · "+missing+" without "+name:"";
+    const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
+    const sub=cut==null
+      ?((scored.length?"median entry "+median(scored.map(e=>riskVal(e,key))).toFixed(2):name+" on scaled fills only")+extra)
+      :(view.bt.count+" of "+all.length+" entries"+(partial?" · "+partial+" partial":"")+extra);
+    return '<div class="btr-chip btr-riskchip" data-tf="'+tf+'"><button type="button" class="btr-riskbtn" aria-haspopup="menu" aria-expanded="false" title="'+esc(tip)+'">'+
+      '<span class="k">'+name+'</span><span class="v'+(cut==null?'':' rz rz-'+cutBand(cut))+'">'+(cut==null?"All":"&le; "+cut.toFixed(2))+'<em aria-hidden="true">&#9662;</em></span>'+
+      '<span class="s">'+sub+'</span></button><div class="btr-riskmenu" role="menu" aria-label="Filter entries by '+name+'" hidden>'+opts+'</div></div>';
+  }
+
   function chip(k,v,cls,sub,title){
     return '<div class="btr-chip"'+(title?' title="'+esc(title)+'"':'')+'><span class="k">'+k+'</span><span class="v '+(cls||"")+'">'+v+'</span>'+(sub?'<span class="s">'+sub+'</span>':'')+'</div>';
   }
 
-  function kpis(a){
-    const bt=a.bt,base=bt.base_12m||null;
+  function kpis(bt){
+    const base=bt.base_12m||null;
     const edge=(bt.avg_return_1y!=null&&base&&base.avg!=null)?(bt.avg_return_1y-base.avg):null;
     const positive=bt.positive_rate_1y;
     const positiveCls=positive==null?"":(positive>=60?"pos":(positive>=45?"warn":"neg"));
@@ -5715,6 +5839,7 @@ BACKTEST_SCRIPT = r"""
       '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th title="Entries that completed the holding period / all entries">Entries</th><th>Average Return</th><th title="The middle entry: half of the entries returned more, half less">Median Return</th><th title="Mean of the annualised return of each completed entry; in-progress entries are left out">Avg / Year</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }
 
+  const dotColor=e=>e.complete_2y?(e.return_2y>0?"var(--rm-green)":"var(--rm-red)"):"var(--rm-yellow)";
   function drawChart(host,a){
     const p=a.p||[],n=p.length;
     if(n<2){host.innerHTML="";return;}
@@ -5742,7 +5867,7 @@ BACKTEST_SCRIPT = r"""
     entries.forEach((e,idx0)=>{
       let idx=Math.round((Date.parse(e.entry_date+"T00:00:00")-baseMs)/wk);
       idx=Math.max(0,Math.min(n-1,idx));
-      const col=e.complete_2y?(e.return_2y>0?"var(--rm-green)":"var(--rm-red)"):"var(--rm-yellow)";
+      const col=dotColor(e);
       mks+='<circle class="mk" data-i="'+idx0+'" cx="'+xOf(idx).toFixed(1)+'" cy="'+yOf(p[idx]).toFixed(2)+'" r="4.6" fill="'+col+'"/>';
       (e.scale_entries||[]).forEach((s,scaleIdx)=>{
         let si=Math.round((Date.parse(s.entry_date+"T00:00:00")-baseMs)/wk);
@@ -5754,7 +5879,7 @@ BACKTEST_SCRIPT = r"""
     const svg=host.querySelector("svg");
     svg.addEventListener("pointerover",ev=>{
       const c=ev.target.closest&&ev.target.closest(".mk");if(!c)return;
-      const e=entries[Number(c.getAttribute("data-i"))];if(!e)return;
+      const i0=Number(c.getAttribute("data-i")),e=viewRows&&viewRows.get(i0)?viewRows.get(i0).e:entries[i0];if(!e)return;
       const scaleAttr=c.getAttribute("data-scale");
       if(scaleAttr!==null){
         const s=(e.scale_entries||[])[Number(scaleAttr)];if(!s)return;
@@ -5776,7 +5901,7 @@ BACKTEST_SCRIPT = r"""
     });
   }
 
-  let modal,card,tip;
+  let modal,card,tip,curA=null,viewRows=null,cuts={d:null,w:null};
   function ensureUI(){
     if(modal)return;
     modal=document.createElement("dialog");modal.className="btr-modal";
@@ -5785,6 +5910,72 @@ BACKTEST_SCRIPT = r"""
     tip=document.createElement("div");tip.className="btr-tip";document.body.appendChild(tip);
     modal.addEventListener("click",e=>{if(e.target===modal)modal.close();});
     modal.addEventListener("close",()=>{tip.style.opacity=0;});
+    // RiskD1/RiskW1 menus (the cards are rebuilt on each choice, so their events are delegated here).
+    const riskBtn=tf=>card.querySelector('.btr-riskchip[data-tf="'+tf+'"] .btr-riskbtn');
+    card.addEventListener("click",e=>{
+      const item=e.target.closest(".btr-riskmenu [data-cut]");
+      if(item){
+        const tf=item.closest(".btr-riskchip").getAttribute("data-tf"),v=item.getAttribute("data-cut");
+        applyRisk(tf,v===""?null:Number(v));
+        const b=riskBtn(tf);if(b)b.focus();
+        return;
+      }
+      const btn=e.target.closest(".btr-riskbtn");
+      if(btn){riskMenu(btn.closest(".btr-riskchip").getAttribute("data-tf"));return;}
+      if(!e.target.closest(".btr-riskmenu"))riskMenu(null);
+    });
+    card.addEventListener("keydown",e=>{
+      const menu=e.target.closest&&e.target.closest(".btr-riskmenu");if(!menu)return;
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+        e.preventDefault();
+        const items=Array.from(menu.querySelectorAll("button")),k=items.indexOf(document.activeElement);
+        items[(k+(e.key==="ArrowDown"?1:items.length-1))%items.length].focus();
+      }else if(e.key==="Tab"){
+        e.preventDefault();
+        const tf=menu.closest(".btr-riskchip").getAttribute("data-tf");
+        riskMenu(null);const b=riskBtn(tf);if(b)b.focus();
+      }
+    });
+    // Escape closes an open menu, not the report.
+    modal.addEventListener("cancel",e=>{
+      const m=card.querySelector(".btr-riskmenu:not([hidden])");
+      if(m){
+        e.preventDefault();
+        const tf=m.closest(".btr-riskchip").getAttribute("data-tf");
+        riskMenu(null);const b=riskBtn(tf);if(b)b.focus();
+      }
+    });
+  }
+  // Toggles one card's menu (tf "d" or "w") and closes the other; null closes both.
+  function riskMenu(tf){
+    if(!card)return;
+    card.querySelectorAll(".btr-riskchip").forEach(chipEl=>{
+      const menu=chipEl.querySelector(".btr-riskmenu");if(!menu)return;
+      const open=chipEl.getAttribute("data-tf")===tf&&menu.hidden;
+      menu.hidden=!open;chipEl.classList.toggle("open",open);
+      chipEl.querySelector(".btr-riskbtn").setAttribute("aria-expanded",String(open));
+      if(open)(menu.querySelector('[aria-checked="true"]')||menu.querySelector("button")).focus();
+    });
+  }
+  function applyRisk(tf,cut){
+    const a=curA;if(!a)return;
+    cuts=Object.assign({},cuts,{[tf]:cut});
+    const view=riskView(a,cuts),entries=a.bt.entries||[];
+    viewRows=view.rows?new Map(view.rows.map(r=>[r.i,r])):null;
+    card.querySelector(".btr-chips").innerHTML=kpis(view.bt)+riskChip(a,"d",cuts,view)+riskChip(a,"w",cuts,view);
+    card.querySelector(".btr-horizon").outerHTML=horizonComparison(view.bt);
+    // Dots: a fill the level left out fades; an entry dot takes its operation's 2y result in the view.
+    card.querySelectorAll(".btr-chart .mk").forEach(m=>{
+      const i=Number(m.getAttribute("data-i")),sc=m.getAttribute("data-scale"),r=viewRows&&viewRows.get(i);
+      m.classList.toggle("off",!!viewRows&&!(r&&r.keep[sc===null?0:Number(sc)+1]));
+      if(sc===null&&entries[i])m.setAttribute("fill",dotColor(r?r.e:entries[i]));
+    });
+    const tb=entryBody();if(!tb)return;
+    const active=["d","w"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
+    tb.innerHTML=view.rows&&!view.rows.length
+      ?'<tr class="btr-riskempty"><td colspan="8" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
+      :entryRows(a,view.rows);
+    clearSelection(tb);
   }
 
   function markerBaseR(m){return m.classList.contains("mk-scale")?"3.8":"4.6";}
@@ -5795,13 +5986,16 @@ BACKTEST_SCRIPT = r"""
       .sort((a,b)=>Number(b.getAttribute("data-i"))-Number(a.getAttribute("data-i")))
       .forEach(r=>tb.appendChild(r));
   }
+  function clearSelection(tb){
+    tb.querySelectorAll("tr.sel").forEach(r=>r.classList.remove("sel"));
+    card.querySelectorAll(".mk").forEach(m=>{m.classList.remove("sel");m.classList.remove("on");m.setAttribute("r",markerBaseR(m));});
+    restoreEntryOrder(tb);
+  }
   function selectEntry(i,scroll){
     const tb=entryBody();if(!tb)return;
     const tr=tb.querySelector('tr[data-i="'+i+'"]');
     const wasSel=tr&&tr.classList.contains("sel");
-    tb.querySelectorAll("tr.sel").forEach(r=>r.classList.remove("sel"));
-    card.querySelectorAll(".mk").forEach(m=>{m.classList.remove("sel");m.classList.remove("on");m.setAttribute("r",markerBaseR(m));});
-    restoreEntryOrder(tb);
+    clearSelection(tb);
     if(wasSel)return;
     const row=tb.querySelector('tr[data-i="'+i+'"]');
     const markers=card.querySelectorAll('.mk[data-i="'+i+'"]');
@@ -5822,6 +6016,7 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
+      '<p><b>RiskD1 · RiskW1</b>Each fill shows the Risk at its week close: RiskD1 on daily closes (374-day SMA), RiskW1 on weekly closes (374-week SMA). The two cards keep the fills at or below the chosen levels, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves. The cards, the holding-period table and the entries then use only those, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall, and both cards return to All each time the report opens.</p>'+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
 
@@ -5829,12 +6024,13 @@ BACKTEST_SCRIPT = r"""
     const a=DATA[key];if(!a||!a.bt)return;
     ensureUI();
     const bt=a.bt;
+    curA=a;viewRows=null;cuts={d:null,w:null};
     const rows=entryRows(a);
     card.innerHTML='<div class="btr-accent"></div>'+
       '<div class="btr-head"><div class="btr-title"><span class="nm">'+esc(a.name)+'</span><span class="tk">'+esc(a.tk)+'</span>'+
       '<span class="src">'+esc(a.years)+'y</span></div>'+
       '<button class="btr-x" aria-label="Close">&times;</button></div>'+
-      '<div class="btr-chips">'+kpis(a)+'</div>'+
+      '<div class="btr-chips">'+kpis(bt)+riskChip(a,"d",cuts,null)+riskChip(a,"w",cuts,null)+'</div>'+
       horizonComparison(bt)+
       '<div class="btr-plot"><h4>Where the entries happened &mdash; weekly close, log scale</h4><div class="btr-chartbox"></div>'+
       '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>2y closed positive</span><span><i style="background:var(--rm-red)"></i>2y closed negative</span><span><i style="background:var(--rm-yellow)"></i>2y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
@@ -6639,9 +6835,9 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(8),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(12),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13){
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(14){
   border-left:1px solid rgba(148,163,184,.09);
 }
 .research-v2.profile-field-v3 .t-assets td{
@@ -6746,14 +6942,14 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7){width:108px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8){width:94px}
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10){width:102px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11){width:102px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){width:144px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){width:104px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(13),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){width:132px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){width:144px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14){width:132px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td{
   padding-top:14px;
   padding-bottom:14px;
@@ -6895,10 +7091,10 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:132px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:112px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:100px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:108px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:110px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:150px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:126px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:108px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:110px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:150px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(14){width:126px}
 
 /* Center every column label while preserving sensible body-cell alignment. */
 .research-v2.profile-field-v3 .matrix-column-head th,
@@ -6981,17 +7177,17 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14){
   text-align:center!important;
 }
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4) .fs-num,
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7) .dd-pill,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .cagr-value,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .signal-badge,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .vol-badge{
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14) .vol-badge{
   margin-inline:auto;
 }
 
@@ -7537,11 +7733,11 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:140px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:100px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:112px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:96px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:96px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:104px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:146px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(14){width:122px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(14){width:146px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(15){width:122px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
 
 /* Reseta as divisorias das camadas anteriores (indexadas em 12 colunas) e
@@ -7550,24 +7746,24 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(n){border-left:0}
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(10),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(12),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(13),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(14){border-left:1px solid rgba(148,163,184,.09)}
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(14),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(15){border-left:1px solid rgba(148,163,184,.09)}
 
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14){text-align:center!important}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(15){text-align:center!important}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-pill,
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-na,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .cagr-value,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .signal-badge,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14) .vol-badge{margin-inline:auto}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(15) .vol-badge{margin-inline:auto}
 
 @media(max-width:1180px){
   .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
@@ -8604,16 +8800,21 @@ def _topbar_nav_html() -> str:
 # ==============================================================
 # RISKZONE — matrix cell (risk/metric.py); its menu reuses the DD Zone button styles
 # ==============================================================
-# RiskZone (risk/metric.py): one color per band of 0.1, lowest risk first, as (color, fill, border).
+# RiskD1 and RiskW1 (risk/metric.py): one color per band of 0.1, lowest risk first, as (color, fill, border).
 # Green grows stronger as risk falls, neutral is blue, then yellow, amber, orange and red as risk rises.
 RISK_PALETTE = (
     ("#00e676", 26, 72), ("#1fd17a", 21, 58), ("#3ec98a", 16, 46), ("#6dca9f", 12, 38), ("#97d2b8", 10, 32),
     ("#6fa8ff", 13, 40), ("#f2d24b", 12, 36), ("#f7a531", 15, 42), ("#fb7a2c", 19, 52), ("#f24a4a", 25, 68),
 )
 RISKZONE_CSS = r"""
-/* RiskZone column: 9th, last of the Risk group (after Zone); DD Chart through Volume shift by one.
-   The pill is the DD 5Y pill (.dd-pill) in its band's color; the popup is appended to <body>. */
-body.fm .t-assets{min-width:1440px!important}
+/* RiskD1 and RiskW1 columns: 9th and 10th, last of the Risk group (after Zone); DD Chart through Volume
+   shift by two. The pill is the DD 5Y pill (.dd-pill) in its band's color; the popup is appended to <body>. */
+body.fm .t-assets{min-width:1520px!important}
+#matrix .risk-set+.risk-set{margin-top:14px}
+#matrix .risk-set h4{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font:800 .74rem var(--mono);letter-spacing:.08em;color:#ffd2b5}
+#matrix .risk-set h4 small{font:500 .72rem var(--font);letter-spacing:0;color:var(--rm-dim)}
+.research-v2.profile-field-v3 .risk-set.has-selection .fbtn.is-muted{opacity:.34;filter:saturate(.55)}
+.research-v2.profile-field-v3 .risk-set.has-selection .fbtn.is-muted:hover{opacity:.72;filter:saturate(.9)}
 .research-v2 .col-risk{white-space:nowrap;text-align:center}
 .research-v2 .dd-pill.risk-pill{cursor:pointer;margin:0;line-height:inherit;-webkit-appearance:none;appearance:none;
   color:var(--rc);background:color-mix(in srgb,var(--rc) var(--rf),transparent);
@@ -8646,7 +8847,7 @@ body.fm.theme-light .t-assets .dd-pill.risk-pill{background:color-mix(in srgb,va
 """ + "".join(f".research-v2 .rz-{band}{{--rc:{color};--rf:{fill}%;--rb:{border}%}}\n"
               for band, (color, fill, border) in enumerate(RISK_PALETTE))
 
-# RiskZone popup: hover (mouse) or focus shows it; a click or tap pins it, instead of expanding the row.
+# RiskD1/RiskW1 popup: hover (mouse) or focus shows it; a click or tap pins it, instead of expanding the row.
 RISKZONE_SCRIPT = r"""
 (function(){
   const NAMES = __NAMES__, COLORS = __COLORS__;
@@ -8669,11 +8870,13 @@ RISKZONE_SCRIPT = r"""
         '"><i></i><span>' + (j / 10).toFixed(1) + '</span><b>' + esc(lv[j]) + '</b></li>';
     }
     pop.style.setProperty('--rc', COLORS[z]);
-    pop.innerHTML = '<div class="rz-head"><div><small>RiskZone' + (badge ? ' · ' + esc(badge.textContent.trim()) : '') +
+    const weekly = d.tf === 'W1';
+    pop.innerHTML = '<div class="rz-head"><div><small>Risk' + (weekly ? 'W1' : 'D1') + (badge ? ' · ' + esc(badge.textContent.trim()) : '') +
       '</small><strong>' + esc(NAMES[z]) + '</strong></div><b>' + s.toFixed(3) + '</b></div>' +
-      '<div class="rz-meta">' + (+d.n).toLocaleString('en-US') + ' daily closes since ' + esc(d.from) + ' · SMA ' + esc(d.ma) + '</div>' +
+      '<div class="rz-meta">' + (+d.n).toLocaleString('en-US') + (weekly ? ' weekly' : ' daily') + ' closes since ' + esc(d.from) +
+      ' · SMA ' + esc(d.ma) + (weekly ? ' weeks' : ' days') + '</div>' +
       '<ul class="rz-lad">' + rows + '</ul>' +
-      '<div class="rz-foot">Price at each risk level with today\'s SMA and extremes. Not a forecast.</div>';
+      '<div class="rz-foot">Price at each risk level with the current SMA and extremes. Not a forecast.</div>';
   }
   function place(btn){
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, m = 8;
@@ -8729,15 +8932,15 @@ RISKZONE_SCRIPT = r"""
 # FUNDAMENTALS — matrix cell, details dialog (rendered client-side from FUND_DATA)
 # ==============================================================
 FUNDAMENTALS_CSS = r"""
-/* Fundamentals column: 15th, first of the Strategy group (before Priority); Priority, Signal and Volume shift by one */
-.research-v2.profile-field-v3 .t-assets th:nth-child(15),
-.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:124px;text-align:center}
+/* Fundamentals column: 16th, first of the Strategy group (before Priority); Priority, Signal and Volume shift by one */
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
-.research-v2.profile-field-v3 .t-assets td:nth-child(16){width:110px;text-align:center}
+.research-v2.profile-field-v3 .t-assets td:nth-child(16){width:124px;text-align:center}
 .research-v2.profile-field-v3 .t-assets th:nth-child(17),
-.research-v2.profile-field-v3 .t-assets td:nth-child(17),
+.research-v2.profile-field-v3 .t-assets td:nth-child(17){width:110px;text-align:center}
 .research-v2.profile-field-v3 .t-assets th:nth-child(18),
-.research-v2.profile-field-v3 .t-assets td:nth-child(18){width:105px;text-align:center}
+.research-v2.profile-field-v3 .t-assets td:nth-child(18),
+.research-v2.profile-field-v3 .t-assets th:nth-child(19),
+.research-v2.profile-field-v3 .t-assets td:nth-child(19){width:105px;text-align:center}
 .research-v2.profile-field-v3 .t-assets{min-width:1734px}
 body.fm .t-assets{min-width:1360px!important}
 .research-v2 .col-fund{white-space:nowrap}
@@ -9473,10 +9676,18 @@ def _monthly_rsi_at_week(close: pd.Series, window: int = 14) -> pd.Series:
 RSI_WARMUP_WEEKS = 52
 
 
+# The levels of the backtest report's RiskD1 and RiskW1 menus (RISK_CUTS in BACKTEST_SCRIPT).
+RISK_FILTER_CUTS = (0.5, 0.4, 0.3, 0.2)
+# RiskW1: the same indicator on the weekly closes, with the same 374-bar SMA, as MT5 runs it on a W1
+# chart: 374 weeks, about 7.2 years of history before the first score.
+RISK_W1_MA = RISK_MA
+
+
 def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
                         high: Optional[pd.Series] = None,
                         low: Optional[pd.Series] = None,
-                        monthly_cap: Optional[int] = None) -> dict:
+                        monthly_cap: Optional[int] = None,
+                        risk_closes: Optional[pd.Series] = None) -> dict:
     """Backtest entries when weekly RSI first falls into the asset buy zone.
 
     Consecutive weeks inside the zone are one principal entry. Up to two scaled
@@ -9495,6 +9706,14 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     payload carries decision aggregates for the backtest modal: positive-close
     rate, median/average returns, horizon-consistent MAE, median 1y peak and
     time-to-peak, plus the unconditional 12-month base rate of the same series.
+
+    Each entry and scaled fill carries RiskD1 (``risk``: the score of the daily
+    closes, _risk_closes, at its week's close) and RiskW1 (``risk_w``: the score
+    of these weekly closes at that week). Where a combination of the report's
+    RiskD1 and RiskW1 menus keeps only some fills of an operation, ``rv`` holds
+    that operation's results from the kept fills, keyed by them ("101":
+    principal and second scale): their average price, every horizon from the
+    last of them.
     """
     close = _normalize_weekly_price_index(close)
     if high is not None:
@@ -9558,6 +9777,77 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
 
     observations = []
     last_date = pd.Timestamp(close.index[-1])
+    risk_at = _risk_lookup(risk_closes)
+    # RiskW1 at each week's close: the indicator on these weekly closes. It only uses earlier weeks,
+    # so a week's value is what the RiskW1 column showed then.
+    weekly = close.dropna()
+    weekly = weekly[~weekly.index.duplicated(keep="last")].sort_index()
+    weekly_risk = (
+        pd.Series(risk_path(weekly.to_numpy(dtype=float), RISK_W1_MA)[0], index=weekly.index)
+        if len(weekly) >= RISK_W1_MA else None
+    )
+
+    def weekly_risk_at(day: str) -> Optional[float]:
+        if weekly_risk is None:
+            return None
+        value = weekly_risk.get(pd.Timestamp(day))
+        return float(value) if value is not None and math.isfinite(value) else None
+
+    def outcome(average_buy: float, horizon_entry_date: pd.Timestamp) -> dict:
+        """Holding-period results of a set of fills: from their average price, every horizon
+        starting at the last fill."""
+        result = {
+            "horizon_entry": horizon_entry_date.strftime("%Y-%m"),
+            "horizon_entry_date": horizon_entry_date.strftime("%Y-%m-%d"),
+            "weeks_observed": min(
+                int((last_date - horizon_entry_date).days // 7), 520
+            ),
+        }
+        for years in (1, 2, 3, 5, 10):
+            horizon_end = horizon_entry_date + pd.DateOffset(years=years)
+            complete = bool(last_date >= horizon_end)
+            path_close = close[
+                (close.index > horizon_entry_date) & (close.index <= horizon_end)
+            ]
+            path_peak = peak_series[
+                (peak_series.index > horizon_entry_date)
+                & (peak_series.index <= horizon_end)
+            ]
+            path_drawdown = drawdown_series[
+                (drawdown_series.index > horizon_entry_date)
+                & (drawdown_series.index <= horizon_end)
+            ]
+            observed_peak = float(path_peak.max()) if not path_peak.empty else average_buy
+            peak_price = max(average_buy, observed_peak)
+            peak_date = (
+                pd.Timestamp(path_peak.idxmax())
+                if not path_peak.empty and observed_peak > average_buy
+                else horizon_entry_date
+            )
+            result[f"max_return_{years}y"] = round(
+                (peak_price / average_buy - 1.0) * 100.0, 1
+            )
+            result[f"peak_month_{years}y"] = peak_date.strftime("%Y-%m")
+            trough_price = (
+                min(average_buy, float(path_drawdown.min()))
+                if not path_drawdown.empty else average_buy
+            )
+            result[f"mae_{years}y"] = round(
+                (trough_price / average_buy - 1.0) * 100.0, 1
+            )
+            if complete and not path_close.empty:
+                terminal_price = float(path_close.iloc[-1])
+                terminal_date = pd.Timestamp(path_close.index[-1])
+            else:
+                terminal_price = float(close.iloc[-1])
+                terminal_date = last_date
+            result[f"return_{years}y"] = round(
+                (terminal_price / average_buy - 1.0) * 100.0, 1
+            )
+            result[f"close_month_{years}y"] = terminal_date.strftime("%Y-%m")
+            result[f"complete_{years}y"] = complete
+        return result
+
     entry_dates = [pd.Timestamp(value) for value in rounded.index[entries_mask]]
     for entry_index, entry_date in enumerate(entry_dates):
         entry_date = pd.Timestamp(entry_date)
@@ -9596,55 +9886,45 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             "average_buy": _round_px(average_buy),
             "scale_count": len(scale_entries),
             "scale_entries": scale_entries,
-            "horizon_entry": horizon_entry_date.strftime("%Y-%m"),
-            "horizon_entry_date": horizon_entry_date.strftime("%Y-%m-%d"),
-            "weeks_observed": min(
-                int((last_date - horizon_entry_date).days // 7), 520
-            ),
+            **outcome(average_buy, horizon_entry_date),
         }
-        for years in (1, 2, 3, 5, 10):
-            horizon_end = horizon_entry_date + pd.DateOffset(years=years)
-            complete = bool(last_date >= horizon_end)
-            path_close = close[
-                (close.index > horizon_entry_date) & (close.index <= horizon_end)
+        # RiskD1 and RiskW1 at the close of each fill's week: the values the columns showed then.
+        for item in [observation] + scale_entries:
+            value = risk_at(item["entry_date"]) if risk_at is not None else None
+            if value is not None:
+                item["risk"] = round(value, 4)
+                item["risk_z"] = risk_zone(value)
+            value = weekly_risk_at(item["entry_date"])
+            if value is not None:
+                item["risk_w"] = round(value, 4)
+                item["risk_wz"] = risk_zone(value)
+        if scale_entries and (risk_at is not None or weekly_risk is not None):
+            # Each menu level keeps the fills at or below it, on the two decimals the report shows,
+            # and the two menus combine. Where a combination keeps only some fills, the operation is
+            # measured from those.
+            dated = [(entry_date, entry_price, observation)] + [
+                (pd.Timestamp(item["entry_date"]), float(item["buy"]), item) for item in scale_entries
             ]
-            path_peak = peak_series[
-                (peak_series.index > horizon_entry_date)
-                & (peak_series.index <= horizon_end)
-            ]
-            path_drawdown = drawdown_series[
-                (drawdown_series.index > horizon_entry_date)
-                & (drawdown_series.index <= horizon_end)
-            ]
-            observed_peak = float(path_peak.max()) if not path_peak.empty else average_buy
-            peak_price = max(average_buy, observed_peak)
-            peak_date = (
-                pd.Timestamp(path_peak.idxmax())
-                if not path_peak.empty and observed_peak > average_buy
-                else horizon_entry_date
-            )
-            observation[f"max_return_{years}y"] = round(
-                (peak_price / average_buy - 1.0) * 100.0, 1
-            )
-            observation[f"peak_month_{years}y"] = peak_date.strftime("%Y-%m")
-            trough_price = (
-                min(average_buy, float(path_drawdown.min()))
-                if not path_drawdown.empty else average_buy
-            )
-            observation[f"mae_{years}y"] = round(
-                (trough_price / average_buy - 1.0) * 100.0, 1
-            )
-            if complete and not path_close.empty:
-                terminal_price = float(path_close.iloc[-1])
-                terminal_date = pd.Timestamp(path_close.index[-1])
-            else:
-                terminal_price = float(close.iloc[-1])
-                terminal_date = last_date
-            observation[f"return_{years}y"] = round(
-                (terminal_price / average_buy - 1.0) * 100.0, 1
-            )
-            observation[f"close_month_{years}y"] = terminal_date.strftime("%Y-%m")
-            observation[f"complete_{years}y"] = complete
+
+            def passes(fill: dict, key: str, cut: Optional[float]) -> bool:
+                return cut is None or (fill.get(key) is not None and float(f"{fill[key]:.2f}") <= cut)
+
+            variants = {}
+            for cut_d in (None,) + RISK_FILTER_CUTS:
+                for cut_w in (None,) + RISK_FILTER_CUTS:
+                    kept = [passes(fill, "risk", cut_d) and passes(fill, "risk_w", cut_w) for _, _, fill in dated]
+                    key = "".join("1" if flag else "0" for flag in kept)
+                    if all(kept) or not any(kept) or key in variants:
+                        continue
+                    chosen = [(day, price) for (day, price, _), flag in zip(dated, kept) if flag]
+                    average = sum(price for _, price in chosen) / len(chosen)
+                    variants[key] = {
+                        "average_buy": _round_px(average),
+                        "scale_count": sum(kept[1:]),
+                        **outcome(average, chosen[-1][0]),
+                    }
+            if variants:
+                observation["rv"] = variants
 
         observations.append(observation)
 
@@ -9983,7 +10263,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     notes: Optional[dict] = None,
                     today: Optional[date] = None,
                     *, anchor: Optional[str] = None, daily_weeks: Optional[pd.DataFrame] = None,
-                    weekly_open: bool = True, missing: Optional[dict] = None) -> Optional[dict]:
+                    weekly_open: bool = True, missing: Optional[dict] = None,
+                    risk_daily: Optional[pd.Series] = None) -> Optional[dict]:
     """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
@@ -10049,7 +10330,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "nc": _complete_weeks(bars.index, market24, today),
         "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
-                                  monthly_cap=monthly_cap),
+                                  monthly_cap=monthly_cap,
+                                  risk_closes=_risk_closes(risk_daily, close.index[0].strftime("%Y-%m-%d"))),
         "st": {
             "pn": round(float(close.iloc[-1]), 2),
             "cd": round(cur_dd, 1),
@@ -10069,6 +10351,12 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         entry["od"] = open_days
     if any(c != "-" for c in close_days):
         entry["sd"] = close_days
+    # RiskW1: the Risk indicator on the history's weekly closes (the week in progress included).
+    weekly_risk, weekly_reason = _risk_entry(close, RISK_W1_MA, "weekly")
+    if weekly_risk:
+        entry["rkw"] = weekly_risk
+    else:
+        entry["rkw_na"] = weekly_reason
     return entry
 
 
@@ -10104,7 +10392,7 @@ def _splice_live_day(daily: pd.Series, live_price: float) -> pd.Series:
 
 
 def _risk_closes(daily: Optional[pd.Series], start: str) -> Optional[pd.Series]:
-    """The daily closes RiskZone reads: one per session from the history's first week, sorted.
+    """The daily closes RiskD1 reads: one per session from the history's first week, sorted.
 
     The bar index starts at the history's registered start, so the score follows the same anchor, trims
     and ratio fixes as the Drawdown Map (risk/metric.py)."""
@@ -10118,26 +10406,27 @@ def _risk_closes(daily: Optional[pd.Series], start: str) -> Optional[pd.Series]:
     return series[~series.index.duplicated(keep="last")]
 
 
-def _risk_entry(closes: Optional[pd.Series]) -> Tuple[Optional[dict], Optional[str]]:
-    """RiskZone of a drawdown history (_risk_closes), as (payload, None) or (None, reason)."""
+def _risk_entry(closes: Optional[pd.Series], ma: int = RISK_MA,
+                unit: str = "daily") -> Tuple[Optional[dict], Optional[str]]:
+    """Risk of a drawdown history, as (payload, None) or (None, reason): RiskD1 from its daily closes
+    (_risk_closes), RiskW1 from its weekly closes (ma=RISK_W1_MA, unit="weekly")."""
     if closes is None or len(closes) == 0:
-        return None, "Daily closes are unavailable in this run."
-    result = risk_metric(closes)
+        return None, f"{unit.capitalize()} closes are unavailable in this run."
+    result = risk_metric(closes, ma)
     if result is not None:
         return result, None
-    if len(closes) < RISK_MA:
-        return None, f"Needs {RISK_MA} daily closes from the history start ({len(closes)} available)."
-    return None, "The last daily close has no valid score."
+    if len(closes) < ma:
+        return None, f"Needs {ma} {unit} closes from the history start ({len(closes)} available)."
+    return None, f"The last {unit} close has no valid score."
 
 
-def _attach_entry_risk(bt: Optional[dict], closes: Optional[pd.Series]) -> None:
-    """RiskZone at the close of each RSI backtest entry's week and of each scaled fill's week.
+def _risk_lookup(closes: Optional[pd.Series]):
+    """RiskD1 at the close of a week (_risk_closes): the score of its last daily close, or None.
 
-    The score only uses earlier closes, so it is the value the RiskZone column showed then. Entries before
+    The score only uses earlier closes, so it is the value the RiskD1 column showed then. Weeks before
     the moving average has RISK_MA closes get none, like the monthly RSI of the first months."""
-    entries = (bt or {}).get("entries") or []
-    if closes is None or len(closes) < RISK_MA or not entries:
-        return
+    if closes is None or len(closes) < RISK_MA:
+        return None
     score = pd.Series(risk_path(closes.to_numpy(dtype=float), RISK_MA)[0], index=closes.index)
 
     def at(day: str) -> Optional[float]:
@@ -10147,11 +10436,7 @@ def _attach_entry_risk(bt: Optional[dict], closes: Optional[pd.Series]) -> None:
             return None
         return float(upto.iloc[-1])
 
-    for item in entries + [fill for e in entries for fill in e.get("scale_entries") or []]:
-        value = at(item["entry_date"])
-        if value is not None:
-            item["risk"] = round(value, 4)
-            item["risk_z"] = risk_zone(value)
+    return at
 
 
 def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
@@ -10367,7 +10652,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             daily_fallback = None
             # Adjusted and traded daily closes for the Price shown next to each adjusted price.
             traded_adjusted, traded_close = None, None
-            # Daily closes of crypto and market-cap indices for RiskZone (elsewhere traded_adjusted).
+            # Daily closes of crypto and market-cap indices for RiskD1 (elsewhere traded_adjusted).
             risk_daily = None
             fund = funds.get(sym) if setor == "Brasil" else None
             # A Brazilian history on Yahoo: the exchange's close and cash ex-date marks check it.
@@ -10508,11 +10793,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
-                    # RiskZone needs daily closes: Yahoo's, which include the day in progress.
+                    # RiskD1 needs daily closes: Yahoo's, which include the day in progress.
                     try:
                         risk_daily = yf.Ticker(sym).history(period="max", interval="1d", auto_adjust=True)["Close"]
                     except Exception as daily_exc:
-                        print(f"  [WARN] RiskZone Yahoo daily {sym}: {daily_exc}")
+                        print(f"  [WARN] RiskD1 Yahoo daily {sym}: {daily_exc}")
                 # Crypto prices carry no dividends: the chart's close is the traded close.
                 traded_adjusted = traded_close = close
             elif sym in rebuilt:
@@ -10576,11 +10861,15 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 close.attrs.update(close_attrs)
                 open_, volume = frame.get("Open"), frame.get("Volume")
 
+            # Elsewhere traded_adjusted holds the daily adjusted closes; crypto's is weekly.
+            if setor != "Cripto" and sym not in cmc:
+                risk_daily = traded_adjusted
             entry = _build_dd_entry(
                 close, key, name, setor, anos, min_points, fonte, buy_threshold,
                 high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
                 market24=setor == "Cripto" or sym in cmc, data_issue=issue, notes=notes,
                 today=today, anchor=anchor, daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
+                risk_daily=risk_daily,
             )
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
@@ -10588,16 +10877,12 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             traded_points = _traded_points(traded_adjusted, traded_close, entry["start"])
             if traded_points:
                 entry["tf"] = traded_points
-            # Elsewhere traded_adjusted holds the daily adjusted closes; crypto's is weekly.
-            if setor != "Cripto" and sym not in cmc:
-                risk_daily = traded_adjusted
             risk_closes = _risk_closes(risk_daily, entry["start"])
             risk, risk_reason = _risk_entry(risk_closes)
             if risk:
                 entry["rk"] = risk
             else:
                 entry["rk_na"] = risk_reason
-            _attach_entry_risk(entry.get("bt"), risk_closes)
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
                 if fund and nominal is not None:
@@ -10735,29 +11020,35 @@ def _dd_zone(st: dict) -> Tuple[str, int]:
     return "", 0
 
 
-RISK_HINT = (f"Risk score from 0 to 1 (the Risk indicator by Skywalking2874, as in MT5): today's distance from "
-             f"the {RISK_MA}-day simple moving average, weighted by bar index^0.395, between the lowest and "
-             "highest values reached so far. Daily dividend-adjusted closes from the drawdown history's start, "
-             "so values differ from a broker's history in MT5. Descriptive only: no backtest, not a probability "
-             "of loss. Hover over or tap a value for its band and the price at each risk level.")
+_RISK_HINT_TAIL = ("so values differ from a broker's history in MT5. Descriptive only: no backtest, not a probability "
+                   "of loss. Hover over or tap a value for its band and the price at each risk level.")
+RISK_HINT = (f"RiskD1: risk score from 0 to 1 (the Risk indicator by Skywalking2874, as in MT5) on the daily chart: "
+             f"today's distance from the {RISK_MA}-day simple moving average, weighted by bar index^0.395, between "
+             "the lowest and highest values reached so far. Daily dividend-adjusted closes from the drawdown "
+             "history's start, " + _RISK_HINT_TAIL)
+RISK_W1_HINT = (f"RiskW1: the same risk score on the weekly chart, as MT5 shows it on W1: this week's distance from "
+                f"the {RISK_W1_MA}-week simple moving average (about 7.2 years), weighted by weekly bar index^0.395, "
+                "between the lowest and highest values reached so far. Weekly dividend-adjusted closes of the drawdown "
+                "history, the week in progress included, " + _RISK_HINT_TAIL)
 
 
-def _risk_cell(entry: dict | None) -> Tuple[str, str, str]:
-    """RiskZone cell of a matrix row: (data-sort, data-riskband, HTML).
+def _risk_cell(entry: dict | None, tf: str = "D1") -> Tuple[str, str, str]:
+    """RiskD1 (rk) or RiskW1 (rkw) cell of a matrix row: (data-sort, risk group, HTML).
 
     The pill carries what RISKZONE_SCRIPT's popup shows: score, band, today's close and the price of each
     level from 0.0 to 1.0. No score sorts after every score in ascending order (2), as the MT5 dashboard does."""
-    risk = (entry or {}).get("rk")
+    key = "rk" if tf == "D1" else "rkw"
+    risk = (entry or {}).get(key)
     if not risk:
-        reason = (entry or {}).get("rk_na") or "No drawdown history."
-        return "2", "", f'<span class="dd-na" title="{escape("No risk score. " + reason, quote=True)}">—</span>'
+        reason = (entry or {}).get(key + "_na") or "No drawdown history."
+        return "2", "", f'<span class="dd-na" title="{escape(f"No Risk{tf} score. " + reason, quote=True)}">—</span>'
     score = float(risk["s"])
     band = int(risk["z"])
     levels = "|".join(_format_price(price) for price in risk["lv"])
     today = _format_price(risk["p"]) if risk.get("p") else ""
-    label = f"RiskZone {score:.2f}, {RISK_BANDS[band]}. Show the price at each risk level."
+    label = f"Risk{tf} {score:.2f}, {RISK_BANDS[band]}. Show the price at each risk level."
     return (f"{score:.6f}", risk_band(score),
-            f'<button type="button" class="dd-pill risk-pill rz-{band}" data-s="{score:.6f}" data-z="{band}" '
+            f'<button type="button" class="dd-pill risk-pill rz-{band}" data-tf="{tf}" data-s="{score:.6f}" data-z="{band}" '
             f'data-p="{escape(today, quote=True)}" data-lv="{escape(levels, quote=True)}" data-n="{risk["n"]}" '
             f'data-from="{risk["from"]}" data-ma="{risk["ma"]}" aria-label="{escape(label, quote=True)}">'
             f'{score:.2f}</button>')
@@ -11246,9 +11537,10 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             fund_sort, fund_attr, fund_cell = _fund_cell(tkey, fund_by.get(tkey))
-            risk_sort, risk_attr, risk_cell = _risk_cell(dd_entry)
+            risk_sort, risk_attr, risk_cell = _risk_cell(dd_entry, "D1")
+            riskw_sort, riskw_attr, riskw_cell = _risk_cell(dd_entry, "W1")
             rows_html += f'''
-            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-riskband="{risk_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-riskband="{risk_attr}" data-riskwband="{riskw_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -11258,6 +11550,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
               <td class="col-dd"><span class="dd-pill {dd_cls}" title="{escape(peak_meta, quote=True)}">{_format_percent(drawdown)}</span></td>
               <td class="col-zone" data-sort="{zone_sort}">{zone_cell}</td>
               <td class="col-risk" data-sort="{risk_sort}">{risk_cell}</td>
+              <td class="col-risk col-riskw" data-sort="{riskw_sort}">{riskw_cell}</td>
               <td class="col-chart">{chart_cell}</td>
               <td class="col-backtest">{backtest_cell}</td>
               <td class="col-cagr" data-sort="{window_cells[5][0]}">{window_cells[5][1]}</td>
@@ -11970,7 +12263,7 @@ MXC_ICONS = {
     "fund": '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2 6.4 20.2l1.1-6.3L2.9 9.5l6.3-.9z"/></svg>',
     "risk": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4-5"/></svg>',
 }
-# RiskZone groups: key, color, label (menu button, chip), description. Bounds on the two-decimal score.
+# RiskD1/RiskW1 groups: key, color, label (menu button, chip), description. Bounds on the two-decimal score.
 MXC_RISK = (("low", "#1fd17a", f"≤ {RISK_LOW:.2f}", "Low risk"),
             ("mid", "#6fa8ff", f"{RISK_LOW:.2f}–{RISK_HIGH:.2f}", "Middle"),
             ("high", "#f8613a", f"≥ {RISK_HIGH:.2f}", "High risk"))
@@ -11978,7 +12271,7 @@ MXC_MENUS = (  # key, label, color, default value, menu description, width class
     ("market", "Market", "#5ed6e8", "All markets", "Scope the matrix to one or more markets.", "w2"),
     ("signal", "Signal", "#8ab5ff", "All signals", "Weekly and monthly RSI, including the bar in progress.", "w2"),
     ("zone", "DD Zone", "#fc8786", "All zones", "Current drawdown vs. the asset’s full history.", ""),
-    ("risk", "RiskZone", "#ff9d5c", "All levels", "Risk score from 0 to 1. Groups follow the MT5 alert levels.", ""),
+    ("risk", "Risk", "#ff9d5c", "All levels", "RiskD1 and RiskW1, 0 to 1, grouped at the MT5 alert levels. Both sets combine.", ""),
     ("cagr", "CAGR", "#56dfa9", "Any", "One minimum per set. Both sets combine when active.", "w3"),
     ("fund", "Fundamentals", "#f1bc4b", "All ratings", "Conservative rating from filed statements (CVM, SEC, BCB).", ""),
 )
@@ -12176,7 +12469,7 @@ MATRIX_COMMAND_SCRIPT = r"""
   const total = document.querySelectorAll('.asset-row').length;
   const COLOR = {market:'#5ed6e8', signal:'#8ab5ff', zone:'#fc8786', cagr:'#56dfa9', fund:'#f1bc4b', risk:'#ff9d5c',
     setup:'#35d08f', fav:'#f1bc4b', hold:'#48c8dc', beat:'#79d9a8', sector:'#43d7e8', search:'#9cabb9'};
-  const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"],.fbtn[data-riskband="all"]';
+  const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"],.fbtn[data-riskband="all"],.fbtn[data-riskwband="all"]';
   let open = null;
   let chipActions = [];
   const trig = k => bar.querySelector('.mxc-trig[data-pop="' + k + '"]');
@@ -12240,13 +12533,15 @@ MATRIX_COMMAND_SCRIPT = r"""
   function refresh() {
     bar.querySelectorAll('.mxc-pop .fbtn, .setup-set .fbtn').forEach(b => b.setAttribute('aria-pressed', String(b.classList.contains('active'))));
     const many = list => list.length <= 2 ? list.join(', ') : list.length + ' selected';
-    const markets = picked('data-market'), signals = picked('data-filter'), zones = picked('data-ddzone'), funds = picked('data-fund'), risks = picked('data-riskband');
+    const markets = picked('data-market'), signals = picked('data-filter'), zones = picked('data-ddzone'), funds = picked('data-fund'), risks = picked('data-riskband'), riskws = picked('data-riskwband');
     const hist = picked('data-cagr')[0], ten = picked('data-cagr10')[0];
     setTrigger('market', many(markets.map(b => b.dataset.label)), markets.length);
     setTrigger('signal', many(signals.map(b => b.dataset.label)), signals.length);
     setTrigger('zone', many(zones.map(b => b.dataset.label)), zones.length);
     setTrigger('fund', many(funds.map(b => b.dataset.label)), funds.length);
-    setTrigger('risk', many(risks.map(b => b.dataset.label)), risks.length);
+    const riskParts = [risks.length ? 'D1 ' + many(risks.map(b => b.dataset.label)) : '',
+                       riskws.length ? 'W1 ' + many(riskws.map(b => b.dataset.label)) : ''].filter(Boolean);
+    setTrigger('risk', riskParts.join(' · '), riskParts.length);
     const cagr = [hist ? 'Hist > ' + hist.dataset.cagr + '%' : '', ten ? '10Y > ' + ten.dataset.cagr10 + '%' : ''].filter(Boolean);
     setTrigger('cagr', cagr.join(' · '), cagr.length);
     bar.querySelectorAll('.mxc-lad').forEach(lad => {
@@ -12267,7 +12562,8 @@ MATRIX_COMMAND_SCRIPT = r"""
       if(hist) chip(parts, 'cagr', 'CAGR Hist', '> ' + hist.dataset.cagr + '%', clickAll('.fbtn[data-cagr="all"]'));
       if(ten) chip(parts, 'cagr', 'CAGR 10Y', '> ' + ten.dataset.cagr10 + '%', clickAll('.fbtn[data-cagr10="all"]'));
       if(funds.length) chip(parts, 'fund', 'Fundamentals', funds.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-fund="all"]'));
-      if(risks.length) chip(parts, 'risk', 'RiskZone', risks.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-riskband="all"]'));
+      if(risks.length) chip(parts, 'risk', 'RiskD1', risks.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-riskband="all"]'));
+      if(riskws.length) chip(parts, 'risk', 'RiskW1', riskws.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-riskwband="all"]'));
     }
     const fav = document.getElementById('favoritesOnly'), hold = document.getElementById('holdOnly');
     if(fav.classList.contains('active')) chip(parts, 'fav', 'List', '★ Favorites', () => fav.click());
@@ -12360,30 +12656,38 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
 
 
 def _build_risk_filter(df: pd.DataFrame, dd_data: dict) -> str:
-    """RiskZone menu: multi-select of the risk groups, split at the MT5 dashboard's alert levels.
+    """Risk menu: two sets, RiskD1 and RiskW1, each a multi-select of the risk groups split at the MT5
+    dashboard's alert levels. The sets combine: with both active, a row must match each.
 
-    Groups use the two-decimal score the cell shows (risk_band), as the row attribute does.
-    Assets without a score match no group. Counted over the rendered rows."""
-    counts = {key: 0 for key, *_ in MXC_RISK}
-    for t in df["Ticker"]:
-        risk = (dd_data.get(str(t)) or {}).get("rk")
-        if risk:
-            counts[risk_band(float(risk["s"]))] += 1
-    buttons = f'<button class="fbtn active" type="button" data-riskband="all" hidden>All <span class="fc">{len(df)}</span></button>'
-    for i, (key, color, label, desc) in enumerate(MXC_RISK):
-        gauge = "".join(f'<i class="{"f" if j <= i else ""}"></i>' for j in range(3))
-        buttons += (
-            f'<button class="fbtn mxc-zone" type="button" data-riskband="{key}" data-label="{label}" '
-            f'style="--c:{color}" title="{desc}: risk score {label}">'
-            f'<span class="mxc-gauge" aria-hidden="true">{gauge}</span><strong>{label}<small>{desc}</small></strong>'
-            f'<span class="fc">{counts[key]}</span></button>'
-        )
+    Groups use the two-decimal score the cell shows (risk_band), as the row attributes do.
+    Assets without a score match no group of that set. Counted over the rendered rows."""
     gradient = ",".join(f"{color} {10 * j + 5}%" for j, (color, _, _) in enumerate(RISK_PALETTE))
     scale = (f'<div class="mxc-scale" style="background:linear-gradient(90deg,{gradient})" aria-hidden="true"><em>0</em>'
              + "".join(f'<span style="left:{round(100 * edge)}%;--c:#d3dde6">{edge:.1f}</span>'
                        for edge in (RISK_LOW, RISK_HIGH)) + '</div>')
-    return (f'{scale}<div class="mxc-zlist">{buttons}</div>'
-            f'<p class="mxc-note">Daily closes, {RISK_MA}-day SMA. Assets without a score match no group.</p>')
+    sets = ""
+    for set_key, tag, sub, payload, attr in (
+        ("d1", "RiskD1", f"daily closes, {RISK_MA}-day SMA", "rk", "riskband"),
+        ("w1", "RiskW1", f"weekly closes, {RISK_W1_MA}-week SMA", "rkw", "riskwband"),
+    ):
+        counts = {key: 0 for key, *_ in MXC_RISK}
+        for t in df["Ticker"]:
+            risk = (dd_data.get(str(t)) or {}).get(payload)
+            if risk:
+                counts[risk_band(float(risk["s"]))] += 1
+        buttons = f'<button class="fbtn active" type="button" data-{attr}="all" hidden>All <span class="fc">{len(df)}</span></button>'
+        for i, (key, color, label, desc) in enumerate(MXC_RISK):
+            gauge = "".join(f'<i class="{"f" if j <= i else ""}"></i>' for j in range(3))
+            buttons += (
+                f'<button class="fbtn mxc-zone" type="button" data-{attr}="{key}" data-label="{label}" '
+                f'style="--c:{color}" title="{desc}: {tag} {label}">'
+                f'<span class="mxc-gauge" aria-hidden="true">{gauge}</span><strong>{label}<small>{desc}</small></strong>'
+                f'<span class="fc">{counts[key]}</span></button>'
+            )
+        sets += (f'<div class="risk-set" data-risk-set="{set_key}"><h4>{tag}<small>{sub}</small></h4>'
+                 f'<div class="mxc-zlist">{buttons}</div></div>')
+    return (f'{scale}{sets}'
+            '<p class="mxc-note">Assets without a score match no group of that set. Both sets combine when active.</p>')
 
 
 def _build_signal_filter(counts: dict, total: int) -> str:
@@ -12753,9 +13057,9 @@ def _build_fund_quality_card(df: pd.DataFrame, fund: dict, today: date | None = 
 
 
 # Matrix column widths (%) and the colored column groups above the header row, in column order.
-MATRIX_COL_WIDTHS = ("5.7712", "8.1811", "7.2297", "5.7712", "4.3124", "4.3124", "4.7565", "3.9953", "5.4000",
-                     "4.1856", "4.1222", "5.0735", "5.3272", "5.5175", "6.7649", "6.0882", "6.8492", "6.3419")
-MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 3, "#fd7d80"),
+MATRIX_COL_WIDTHS = ("5.4755", "7.7620", "6.8593", "5.4755", "4.0915", "4.0915", "4.5128", "3.7906", "5.1233", "5.1233",
+                     "3.9712", "3.9110", "4.8136", "5.0543", "5.2348", "6.4183", "5.7763", "6.4983", "6.0169")
+MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 4, "#fd7d80"),
                  ("Analysis", 2, "#b49afa"), ("Returns", 3, "#4bdbab"), ("Strategy", 3, "#f7c351"),
                  ("Liquidity", 1, "#75cede"))
 
@@ -12946,16 +13250,17 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                 <th class="th-sort th-r" data-col="5">RSI M</th>
                 <th class="th-sort th-r" data-col="6">DD 5Y</th>
                 <th class="th-sort th-c" data-col="7" title="Drawdown from the all-time high. P75, P90, and P95 mark the deepest 25%, 10%, and 5% of weekly drawdowns.">Zone</th>
-                <th class="th-sort th-c" data-col="8" title="{RISK_HINT}">RiskZone</th>
+                <th class="th-sort th-c" data-col="8" title="{RISK_HINT}">RiskD1</th>
+                <th class="th-sort th-c" data-col="9" title="{RISK_W1_HINT}">RiskW1</th>
                 <th class="th-c">DD Chart</th>
                 <th class="th-c">Backtest</th>
-                <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
-                <th class="th-sort th-r" data-col="12" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
-                <th class="th-sort th-r" data-col="13" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
-                <th class="th-sort th-c" data-col="14" data-first-sort="desc" title="{FUND_HINT}">Fundamentals</th>
-                <th class="th-sort th-c" data-col="15" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
+                <th class="th-sort th-r" data-col="12" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
+                <th class="th-sort th-r" data-col="13" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
+                <th class="th-sort th-r" data-col="14" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
+                <th class="th-sort th-c" data-col="15" data-first-sort="desc" title="{FUND_HINT}">Fundamentals</th>
+                <th class="th-sort th-c" data-col="16" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
                 <th>Signal</th>
-                <th class="th-sort th-c" data-col="17">Volume</th>
+                <th class="th-sort th-c" data-col="18">Volume</th>
               </tr>
             </thead>
             <tbody>{rows}
