@@ -96,17 +96,18 @@ def coinmetrics_asset_metric_rows(
             return rows
 
 
-def coinmetrics_weekly_price_series(
+def coinmetrics_daily_price_series(
     asset: str,
     retries: int = 3,
     wait_sec: int = 3,
     timeout: int = 30,
     verify_ssl: bool = True,
 ) -> pd.Series:
-    """Return weekly USD close history for a crypto asset from CoinMetrics.
+    """Return daily USD close history for a crypto asset from CoinMetrics.
 
     PriceUSD is preferred. CapMrktCurUSD / SplyCur is kept as a fallback because
     those two metrics are broadly documented and match the current price formula.
+    Each value is the close at the END of its labeled UTC day; only completed days.
     """
     rows = coinmetrics_asset_metric_rows(
         asset=asset,
@@ -145,7 +146,11 @@ def coinmetrics_weekly_price_series(
     out = out[out > 0]
     if out.empty:
         raise RuntimeError(f"CoinMetrics returned no usable price history for {asset}")
+    return out
 
+
+def coinmetrics_weekly_from_daily(out: pd.Series) -> pd.Series:
+    """Monday-labelled weekly closes of a daily CoinMetrics series (coinmetrics_daily_price_series)."""
     weekly = out.resample("W-MON", label="left", closed="left").last().dropna()
     # Weekly labels mark the start of the bucket. Daily PriceUSD (and the
     # implied cap/supply price) is the close at the END of its labeled UTC day,
@@ -155,6 +160,18 @@ def coinmetrics_weekly_price_series(
         out.index.to_series().resample("W-MON", label="left", closed="left").last().dropna().to_dict()
     )
     return weekly
+
+
+def coinmetrics_weekly_price_series(
+    asset: str,
+    retries: int = 3,
+    wait_sec: int = 3,
+    timeout: int = 30,
+    verify_ssl: bool = True,
+) -> pd.Series:
+    """Return weekly USD close history for a crypto asset from CoinMetrics."""
+    return coinmetrics_weekly_from_daily(coinmetrics_daily_price_series(
+        asset, retries=retries, wait_sec=wait_sec, timeout=timeout, verify_ssl=verify_ssl))
 
 
 # ==========================================================

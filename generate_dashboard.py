@@ -34,7 +34,8 @@ from finance_stocks import (
     assets, collect_rsi_data, _download_batch, rebuilt_adjusted_history, fix_price_history,
     cmc_global_history, cmc_global_source, yahoo_raw_daily, clean_raw_daily,
 )
-from onchain import coinmetrics_weekly_price_series
+from onchain import coinmetrics_daily_price_series, coinmetrics_weekly_from_daily
+from risk.metric import RISK_BANDS, RISK_HIGH, RISK_LOW, RISK_MA, risk_band, risk_metric, risk_path, risk_zone
 from br_history.archive import cached_public_archive, read_only
 from br_history import funds as fund_history
 from br_history.history import (
@@ -442,9 +443,9 @@ body.research-v2{
 }
 .research-v2 .col-name{color:var(--rm-muted)}
 .research-v2 .th-r,
-.research-v2 .t-assets th:nth-child(11),
 .research-v2 .t-assets th:nth-child(12),
 .research-v2 .t-assets th:nth-child(13),
+.research-v2 .t-assets th:nth-child(14),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -457,11 +458,11 @@ body.research-v2{
 .research-v2 .t-assets th:nth-child(4),
 .research-v2 .t-assets th:nth-child(5),
 .research-v2 .t-assets th:nth-child(6),
-.research-v2 .t-assets th:nth-child(9),
 .research-v2 .t-assets th:nth-child(10),
 .research-v2 .t-assets th:nth-child(11),
 .research-v2 .t-assets th:nth-child(12),
 .research-v2 .t-assets th:nth-child(13),
+.research-v2 .t-assets th:nth-child(14),
 .research-v2 .col-price,
 .research-v2 .col-rsi,
 .research-v2 .col-dd,
@@ -952,6 +953,8 @@ RESEARCH_V2_SCRIPT = r"""
   let rankedSetups = new Set();
   const fundGroup = document.querySelector('.fund-filter');
   const fundBtns = document.querySelectorAll('.fbtn[data-fund]');
+  const riskGroup = document.querySelector('.risk-filter');
+  const riskBtns = document.querySelectorAll('.fbtn[data-riskband]');
   const favoritesBtn = document.getElementById('favoritesOnly');
   const holdBtn = document.getElementById('holdOnly');
   const beatIndexBtn = document.getElementById('beatIndexOnly');
@@ -971,6 +974,7 @@ RESEARCH_V2_SCRIPT = r"""
     cagr: new Set(),  // at most one minimum: the thresholds are nested
     cagr10: new Set(),  // same, for CAGR 10Y; combines with cagr (both must hold)
     fund: new Set(),  // Fundamentals conservative rating ('5'..'1') or 'na'; any combination
+    risk: new Set(),  // RiskZone groups (low/mid/high, from the two-decimal score); any combination
     favoritesOnly: false,
     holdOnly: false,  // long-term holds: profitable, perennial companies (hold="s")
     beatIndexOnly: false,
@@ -1029,10 +1033,11 @@ RESEARCH_V2_SCRIPT = r"""
     const cagr10Match = cagr10Min === null ||
       (row.dataset.cagr10 !== '' && parseFloat(row.dataset.cagr10) > cagr10Min);
     const fundMatch = selectedMatches(state.fund, row.dataset.fund);
+    const riskMatch = selectedMatches(state.risk, row.dataset.riskband);
     const textMatch = !state.query ||
       normalize(row.dataset.ticker).includes(state.query) ||
       normalize(row.dataset.name).includes(state.query);
-    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && fundMatch && textMatch;
+    return signalMatch && marketMatch && sectorMatch && zoneMatch && cagrMatch && cagr10Match && fundMatch && riskMatch && textMatch;
   }
 
 
@@ -1072,7 +1077,7 @@ RESEARCH_V2_SCRIPT = r"""
     ['sectorRadarAmbient','matrixSectorContext'].forEach(id=>byId(id).style.setProperty('--context-color',color));
   }
   byId('mxFilterReset').addEventListener('click',()=>{
-    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund].forEach(v=>v.clear());
+    [state.signals,state.markets,state.sectors,state.zones,state.cagr,state.cagr10,state.fund,state.risk].forEach(v=>v.clear());
     state.favoritesOnly=false;state.holdOnly=false;state.beatIndexOnly=false;state.query='';searchInput.value='';
     document.querySelectorAll('.asset-row.expanded').forEach(r=>r.click());
     panels.forEach(p=>restoreOrder(p.id.slice(6)));
@@ -1137,7 +1142,7 @@ RESEARCH_V2_SCRIPT = r"""
 
   function syncResetButton() {
     document.getElementById('mxFilterReset').hidden=!(state.favoritesOnly||state.holdOnly||state.beatIndexOnly||state.query||
-      [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund].some(v=>v.size)||
+      [state.signals,state.markets,state.zones,state.sectors,state.cagr,state.cagr10,state.fund,state.risk].some(v=>v.size)||
       document.querySelector('.t-assets .th-sort.asc, .t-assets .th-sort.desc'));
   }
 
@@ -1145,7 +1150,7 @@ RESEARCH_V2_SCRIPT = r"""
   // Search and quick filters independently narrow the results. Both markets can be on together.
   function activeSetups() {
     const none = new Set();
-    if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size) return none;
+    if(state.signals.size || state.sectors.size || state.cagr10.size || state.fund.size || state.risk.size) return none;
     if(!state.markets.size || state.zones.size !== 2 || state.cagr.size !== 1) return none;
     if(!state.zones.has('p90') || !state.zones.has('p95') || !state.cagr.has('10')) return none;
     const keys = [...setupBtns].map(b => b.dataset.setup);
@@ -1166,7 +1171,7 @@ RESEARCH_V2_SCRIPT = r"""
     ranked.forEach(r => tbody.appendChild(r));
     const head = tbody.closest('table').querySelector('thead');
     head.querySelectorAll('.th-sort').forEach(h => h.classList.remove('asc', 'desc'));
-    const th10 = head.querySelector('.th-sort[data-col="11"]');
+    const th10 = head.querySelector('.th-sort[data-col="12"]');
     if(th10) th10.classList.add('desc');
   }
 
@@ -1195,6 +1200,7 @@ RESEARCH_V2_SCRIPT = r"""
     syncButtonGroup(cagrGroup, cagrBtns, state.cagr, 'cagr');
     syncButtonGroup(cagr10Group, cagr10Btns, state.cagr10, 'cagr10');
     syncButtonGroup(fundGroup, fundBtns, state.fund, 'fund');
+    syncButtonGroup(riskGroup, riskBtns, state.risk, 'riskband');
   }
 
   function applyViewState(rankSelected=false) {
@@ -1251,6 +1257,13 @@ RESEARCH_V2_SCRIPT = r"""
     });
   });
 
+  riskBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      toggleSelection(state.risk, btn.dataset.riskband);
+      applyViewState();
+    });
+  });
+
   // Single choice per set: a new minimum replaces the old one; clicking the active one clears it.
   function bindMinimum(buttons, selected, dataKey) {
     buttons.forEach(btn => {
@@ -1274,7 +1287,7 @@ RESEARCH_V2_SCRIPT = r"""
       const before = activeSetups();
       const after = new Set(before);
       if(after.has(market)) after.delete(market); else after.add(market);
-      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10, state.fund].forEach(set => set.clear());
+      [state.signals, state.markets, state.sectors, state.zones, state.cagr, state.cagr10, state.fund, state.risk].forEach(set => set.clear());
       if(after.size) {
         after.forEach(m => state.markets.add(m));
         state.zones.add('p90');
@@ -1781,22 +1794,22 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets td:nth-child(7){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .t-assets td:nth-child(8){width:84px}
-.research-v2.profile-field-v3 .t-assets th:nth-child(9),
-.research-v2.profile-field-v3 .t-assets td:nth-child(9){width:76px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .t-assets td:nth-child(10){width:88px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(10){width:76px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .t-assets td:nth-child(11),
+.research-v2.profile-field-v3 .t-assets td:nth-child(11){width:88px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .t-assets td:nth-child(12){width:84px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(12),
 .research-v2.profile-field-v3 .t-assets th:nth-child(13),
-.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:92px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(13){width:84px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(14),
-.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:110px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:92px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(15),
-.research-v2.profile-field-v3 .t-assets td:nth-child(15),
+.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:110px}
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
-.research-v2.profile-field-v3 .t-assets td:nth-child(16){width:105px}
+.research-v2.profile-field-v3 .t-assets td:nth-child(16),
+.research-v2.profile-field-v3 .t-assets th:nth-child(17),
+.research-v2.profile-field-v3 .t-assets td:nth-child(17){width:105px}
 /* Ticker column stays in view while the matrix scrolls sideways. */
 .research-v2.profile-field-v3 .t-assets th:nth-child(1),
 .research-v2.profile-field-v3 .t-assets .asset-row > td:nth-child(1){
@@ -1816,20 +1829,20 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .t-assets th:nth-child(5),
 .research-v2.profile-field-v3 .t-assets th:nth-child(6),
 .research-v2.profile-field-v3 .t-assets th:nth-child(7),
-.research-v2.profile-field-v3 .t-assets th:nth-child(11),
 .research-v2.profile-field-v3 .t-assets th:nth-child(12),
 .research-v2.profile-field-v3 .t-assets th:nth-child(13),
+.research-v2.profile-field-v3 .t-assets th:nth-child(14),
 .research-v2.profile-field-v3 .col-rsi,
 .research-v2.profile-field-v3 .col-dd,
 .research-v2.profile-field-v3 .col-cagr{
   text-align:right;
 }
 .research-v2.profile-field-v3 .t-assets th:nth-child(8),
-.research-v2.profile-field-v3 .t-assets th:nth-child(9),
 .research-v2.profile-field-v3 .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .t-assets th:nth-child(14),
+.research-v2.profile-field-v3 .t-assets th:nth-child(11),
 .research-v2.profile-field-v3 .t-assets th:nth-child(15),
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
+.research-v2.profile-field-v3 .t-assets th:nth-child(17),
 .research-v2.profile-field-v3 .col-priority,
 .research-v2.profile-field-v3 .col-zone,
 .research-v2.profile-field-v3 .col-backtest,
@@ -1867,7 +1880,7 @@ body.research-v2.profile-field-v3::after{
 .research-v2.profile-field-v3 .col-sector{
   color:var(--rm-muted);
 }
-.research-v2.profile-field-v3 .t-assets th:nth-child(10),
+.research-v2.profile-field-v3 .t-assets th:nth-child(11),
 .research-v2.profile-field-v3 .col-backtest{
   padding-left:8px;
   padding-right:8px;
@@ -5484,6 +5497,8 @@ BACKTEST_CSS = """
 .btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
 .btr-buy small.btr-rsi{color:var(--rm-green);font-size:.7rem}
 .btr-scale-list span.btr-scale-rsi{color:var(--rm-green);padding-left:1.2em}
+.btr-buy small.btr-risk{color:var(--rc);font-size:.7rem;font-weight:700}
+.btr-scale-list span.btr-scale-risk{color:var(--rc);padding-left:1.2em;font-weight:700}
 .btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
 .btr-scale-list span{display:block}
 .btr-h{min-width:132px}
@@ -5626,14 +5641,16 @@ BACKTEST_SCRIPT = r"""
       const avgBuy=e.average_buy==null?e.buy:e.average_buy;
       const badge=scales.length?'<span class="btr-scale-badge" title="'+scales.length+' scaled entr'+(scales.length===1?'y':'ies')+' inside this operation">+'+scales.length+'x</span>':"";
       const rsiText=(w,m)=>'RSIW '+w+(m==null?'':' · RSIM '+m);
-      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')).join("")+'</span>':"";
+      const riskTip=w=>'RiskZone at the close of the '+w+' (daily closes, 374-day SMA): the value the RiskZone column showed then';
+      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map(s=>'<span>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')+(s.risk==null?'':'<span class="btr-scale-risk rz-'+s.risk_z+'" title="'+riskTip("scaled fill\'s week")+'">Risk '+s.risk.toFixed(2)+'</span>')).join("")+'</span>':"";
       const fills=[tradedOn(a,e.buy,e.entry_date)].concat(scales.map(s=>tradedOn(a,s.buy,s.entry_date)));
       const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
       const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
       const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">'+rsiText(e.rsi_w,e.rsi_m)+'</small>';
+      const riskLine=e.risk==null?'':'<small class="btr-risk rz-'+e.risk_z+'" title="'+riskTip('entry week')+'">Risk '+e.risk.toFixed(2)+'</small>';
       const buyCell=scales.length
-        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
-        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine;
+        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine+'<small>initial '+esc(money(e.buy,a.moeda))+'</small>'+scaleList
+        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine;
       const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
       return '<tr data-i="'+e._i+'">'+
         '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):(e.complete_10y?"10y complete":"5y complete"))+'</small></td>'+
@@ -6622,9 +6639,9 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(8),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(10),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(12){
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(12),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13){
   border-left:1px solid rgba(148,163,184,.09);
 }
 .research-v2.profile-field-v3 .t-assets td{
@@ -6729,14 +6746,14 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7){width:108px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(8),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8){width:94px}
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(9),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9){width:102px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(10),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10){width:102px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(11),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11){width:144px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11){width:104px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(12),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){width:132px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){width:144px}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets th:nth-child(13),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){width:132px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td{
   padding-top:14px;
   padding-bottom:14px;
@@ -6878,10 +6895,10 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:132px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:112px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:100px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(9){width:108px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:110px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:150px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:126px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:108px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:110px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:150px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:126px}
 
 /* Center every column label while preserving sensible body-cell alignment. */
 .research-v2.profile-field-v3 .matrix-column-head th,
@@ -6964,17 +6981,17 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12){
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){
   text-align:center!important;
 }
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4) .fs-num,
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7) .dd-pill,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10) .cagr-value,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .signal-badge,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .vol-badge{
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .vol-badge{
   margin-inline:auto;
 }
 
@@ -7520,11 +7537,11 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(6){width:140px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(7){width:100px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(8){width:112px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(9){width:96px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(10){width:96px}
 .research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(11){width:104px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:146px}
-.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:122px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(12){width:104px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(13){width:146px}
+.research-v2.profile-field-v3 .matrix-table-wrap .matrix-colgroup col:nth-child(14){width:122px}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
 
 /* Reseta as divisorias das camadas anteriores (indexadas em 12 colunas) e
@@ -7533,24 +7550,24 @@ body.research-v2.profile-field-v3.fundamental-open .overview-section-heading{
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(n){border-left:0}
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(4),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(7),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(9),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(11),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(10),
 .research-v2.profile-field-v3 .matrix-column-head th:nth-child(12),
-.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13){border-left:1px solid rgba(148,163,184,.09)}
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(13),
+.research-v2.profile-field-v3 .matrix-column-head th:nth-child(14){border-left:1px solid rgba(148,163,184,.09)}
 
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(4),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(7),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(9),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(10),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11),
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12),
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13){text-align:center!important}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13),
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14){text-align:center!important}
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-pill,
 .research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(8) .dd-na,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(11) .cagr-value,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .signal-badge,
-.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .vol-badge{margin-inline:auto}
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(12) .cagr-value,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(13) .signal-badge,
+.research-v2.profile-field-v3 .matrix-table-wrap .t-assets td:nth-child(14) .vol-badge{margin-inline:auto}
 
 @media(max-width:1180px){
   .research-v2.profile-field-v3 .matrix-table-wrap .t-assets{min-width:1630px}
@@ -8585,18 +8602,142 @@ def _topbar_nav_html() -> str:
 
 
 # ==============================================================
+# RISKZONE — matrix cell (risk/metric.py); its menu reuses the DD Zone button styles
+# ==============================================================
+# RiskZone (risk/metric.py): one color per band of 0.1, lowest risk first, as (color, fill, border).
+# Green grows stronger as risk falls, neutral is blue, then yellow, amber, orange and red as risk rises.
+RISK_PALETTE = (
+    ("#00e676", 26, 72), ("#1fd17a", 21, 58), ("#3ec98a", 16, 46), ("#6dca9f", 12, 38), ("#97d2b8", 10, 32),
+    ("#6fa8ff", 13, 40), ("#f2d24b", 12, 36), ("#f7a531", 15, 42), ("#fb7a2c", 19, 52), ("#f24a4a", 25, 68),
+)
+RISKZONE_CSS = r"""
+/* RiskZone column: 9th, last of the Risk group (after Zone); DD Chart through Volume shift by one.
+   The pill is the DD 5Y pill (.dd-pill) in its band's color; the popup is appended to <body>. */
+body.fm .t-assets{min-width:1440px!important}
+.research-v2 .col-risk{white-space:nowrap;text-align:center}
+.research-v2 .dd-pill.risk-pill{cursor:pointer;margin:0;line-height:inherit;-webkit-appearance:none;appearance:none;
+  color:var(--rc);background:color-mix(in srgb,var(--rc) var(--rf),transparent);
+  border:1px solid color-mix(in srgb,var(--rc) var(--rb),transparent);transition:border-color .12s,box-shadow .12s}
+.research-v2 .dd-pill.risk-pill:hover,.research-v2 .dd-pill.risk-pill[aria-expanded="true"]{
+  border-color:var(--rc);box-shadow:0 0 0 1px color-mix(in srgb,var(--rc) 35%,transparent)}
+body.fm.theme-light .t-assets .dd-pill.risk-pill{background:color-mix(in srgb,var(--rc) var(--rf),transparent)!important}
+.rz-pop{position:fixed;z-index:4000;left:0;top:0;width:248px;max-width:calc(100vw - 16px);border-radius:12px;overflow:hidden;
+  background:#0c151f;border:1px solid color-mix(in srgb,var(--rc) 60%,#1e2b38);box-shadow:0 18px 42px rgba(0,0,0,.6);
+  font-family:var(--font);color:#d3dde6;opacity:0;visibility:hidden;transform:translateY(4px);pointer-events:none;
+  transition:opacity .12s,transform .12s,visibility 0s .12s}
+.rz-pop.on{opacity:1;visibility:visible;transform:none;transition:opacity .12s,transform .12s}
+.rz-pop.pin{pointer-events:auto}
+.rz-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 9px;color:#061016;
+  background:linear-gradient(135deg,var(--rc),color-mix(in srgb,var(--rc) 78%,#0c151f))}
+.rz-head small{display:block;font:800 .66rem var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.72}
+.rz-head strong{display:block;font-size:1.04rem;font-weight:800;line-height:1.2}
+.rz-head b{font:800 1.5rem var(--mono);line-height:1;font-variant-numeric:tabular-nums}
+.rz-meta{padding:7px 12px 3px;font-size:.7rem;color:#8193a5}
+.rz-lad{list-style:none;margin:0;padding:3px 8px 6px}
+.rz-lad li{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:9px;padding:2px 6px;border-radius:6px;border:1px solid transparent}
+.rz-lad i{width:8px;height:13px;border-radius:2px;background:var(--lc)}
+.rz-lad span{font:700 .76rem var(--mono);color:#8193a5}
+.rz-lad b{font:700 .86rem var(--mono);color:#e6edf3;text-align:right;font-variant-numeric:tabular-nums}
+.rz-lad li.in{background:color-mix(in srgb,var(--rc) 9%,transparent)}
+.rz-lad li.now{margin:3px 0;padding:5px 6px;background:color-mix(in srgb,var(--rc) 20%,#0c151f);border-color:var(--rc)}
+.rz-lad li.now span{color:#fff;font-family:var(--font);font-weight:800}
+.rz-lad li.now b{color:var(--rc);font-size:.92rem}
+.rz-foot{padding:6px 12px 9px;border-top:1px solid #1b2733;font-size:.68rem;line-height:1.35;color:#6b7d90}
+""" + "".join(f".research-v2 .rz-{band}{{--rc:{color};--rf:{fill}%;--rb:{border}%}}\n"
+              for band, (color, fill, border) in enumerate(RISK_PALETTE))
+
+# RiskZone popup: hover (mouse) or focus shows it; a click or tap pins it, instead of expanding the row.
+RISKZONE_SCRIPT = r"""
+(function(){
+  const NAMES = __NAMES__, COLORS = __COLORS__;
+  const pills = document.querySelectorAll('.risk-pill');
+  if(!pills.length) return;
+  const pop = document.createElement('div');
+  pop.className = 'rz-pop'; pop.id = 'rzPop'; pop.setAttribute('role', 'tooltip');
+  document.body.appendChild(pop);
+  let cur = null, pinned = false;
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function fill(btn){
+    const d = btn.dataset, s = parseFloat(d.s), z = +d.z, lv = d.lv.split('|');
+    const badge = btn.closest('tr') && btn.closest('tr').querySelector('.tk-badge');
+    let rows = '';
+    // Levels from 1.0 down to 0.0; today's close sits inside its band, between the band's two levels.
+    for(let j = 10; j >= 0; j--){
+      if(j === z) rows += '<li class="now" style="--lc:' + COLORS[z] + '"><i></i><span>Today · ' + s.toFixed(2) +
+        '</span><b>' + esc(d.p) + '</b></li>';
+      rows += '<li' + (j === z || j === z + 1 ? ' class="in"' : '') + ' style="--lc:' + COLORS[Math.min(9, j)] +
+        '"><i></i><span>' + (j / 10).toFixed(1) + '</span><b>' + esc(lv[j]) + '</b></li>';
+    }
+    pop.style.setProperty('--rc', COLORS[z]);
+    pop.innerHTML = '<div class="rz-head"><div><small>RiskZone' + (badge ? ' · ' + esc(badge.textContent.trim()) : '') +
+      '</small><strong>' + esc(NAMES[z]) + '</strong></div><b>' + s.toFixed(3) + '</b></div>' +
+      '<div class="rz-meta">' + (+d.n).toLocaleString('en-US') + ' daily closes since ' + esc(d.from) + ' · SMA ' + esc(d.ma) + '</div>' +
+      '<ul class="rz-lad">' + rows + '</ul>' +
+      '<div class="rz-foot">Price at each risk level with today\'s SMA and extremes. Not a forecast.</div>';
+  }
+  function place(btn){
+    const r = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, m = 8;
+    const x = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - m));
+    let y = r.bottom + 8;
+    if(y + h > innerHeight - m) y = r.top - h - 8;
+    if(y < m) y = Math.max(m, innerHeight - h - m);
+    pop.style.left = x + 'px'; pop.style.top = y + 'px';
+  }
+  function show(btn, pin){
+    if(cur && cur !== btn){ cur.removeAttribute('aria-describedby'); cur.setAttribute('aria-expanded', 'false'); }
+    cur = btn; pinned = !!pin;
+    fill(btn);
+    pop.classList.add('on'); pop.classList.toggle('pin', pinned);
+    place(btn);
+    btn.setAttribute('aria-describedby', 'rzPop'); btn.setAttribute('aria-expanded', String(pinned));
+  }
+  function hide(){
+    if(!cur) return;
+    pop.classList.remove('on', 'pin');
+    cur.removeAttribute('aria-describedby'); cur.setAttribute('aria-expanded', 'false');
+    cur = null; pinned = false;
+  }
+  pills.forEach(btn => {
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse' && !pinned) show(btn, false); });
+    btn.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse' && !pinned && cur === btn) hide(); });
+    btn.addEventListener('focus', () => { if(!pinned) show(btn, false); });
+    btn.addEventListener('blur', () => { if(!pinned && cur === btn) hide(); });
+  });
+  // Capture phase: the pill toggles its popup and never reaches the row's expand handler.
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('.risk-pill');
+    if(btn){ e.stopPropagation(); e.preventDefault(); if(pinned && cur === btn) hide(); else show(btn, true); return; }
+    if(pinned && !(e.target.closest && e.target.closest('.rz-pop'))) hide();
+  }, true);
+  document.addEventListener('keydown', e => {
+    const a = document.activeElement;
+    if((e.key === 'Enter' || e.key === ' ') && a && a.classList && a.classList.contains('risk-pill')){
+      e.preventDefault(); e.stopPropagation();
+      if(pinned && cur === a) hide(); else show(a, true);
+    } else if(e.key === 'Escape' && cur){ e.stopPropagation(); hide(); }
+  }, true);
+  // Capture: the matrix's own horizontal scroll moves the pill too.
+  window.addEventListener('scroll', () => { if(cur) hide(); }, true);
+  window.addEventListener('resize', () => { if(cur) hide(); });
+})();
+""".replace("__NAMES__", json.dumps(list(RISK_BANDS))).replace(
+    "__COLORS__", json.dumps([color for color, _, _ in RISK_PALETTE]))
+
+
+# ==============================================================
 # FUNDAMENTALS — matrix cell, details dialog (rendered client-side from FUND_DATA)
 # ==============================================================
 FUNDAMENTALS_CSS = r"""
-/* Fundamentals column: 14th, first of the Strategy group (before Priority); Priority, Signal and Volume shift by one */
-.research-v2.profile-field-v3 .t-assets th:nth-child(14),
-.research-v2.profile-field-v3 .t-assets td:nth-child(14){width:124px;text-align:center}
+/* Fundamentals column: 15th, first of the Strategy group (before Priority); Priority, Signal and Volume shift by one */
 .research-v2.profile-field-v3 .t-assets th:nth-child(15),
-.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:110px;text-align:center}
+.research-v2.profile-field-v3 .t-assets td:nth-child(15){width:124px;text-align:center}
 .research-v2.profile-field-v3 .t-assets th:nth-child(16),
-.research-v2.profile-field-v3 .t-assets td:nth-child(16),
+.research-v2.profile-field-v3 .t-assets td:nth-child(16){width:110px;text-align:center}
 .research-v2.profile-field-v3 .t-assets th:nth-child(17),
-.research-v2.profile-field-v3 .t-assets td:nth-child(17){width:105px;text-align:center}
+.research-v2.profile-field-v3 .t-assets td:nth-child(17),
+.research-v2.profile-field-v3 .t-assets th:nth-child(18),
+.research-v2.profile-field-v3 .t-assets td:nth-child(18){width:105px;text-align:center}
 .research-v2.profile-field-v3 .t-assets{min-width:1734px}
 body.fm .t-assets{min-width:1360px!important}
 .research-v2 .col-fund{white-space:nowrap}
@@ -9952,6 +10093,67 @@ def _splice_live_price(close: pd.Series, live_price: float) -> pd.Series:
     return out
 
 
+def _splice_live_day(daily: pd.Series, live_price: float) -> pd.Series:
+    """The table's live Yahoo price as today's close of a daily CoinMetrics series (completed UTC days only)."""
+    today = pd.Timestamp.now(tz="UTC").tz_convert(None).normalize()
+    if daily.empty or daily.index[-1] >= today:
+        return daily
+    out = daily.copy()
+    out.loc[today] = float(live_price)
+    return out
+
+
+def _risk_closes(daily: Optional[pd.Series], start: str) -> Optional[pd.Series]:
+    """The daily closes RiskZone reads: one per session from the history's first week, sorted.
+
+    The bar index starts at the history's registered start, so the score follows the same anchor, trims
+    and ratio fixes as the Drawdown Map (risk/metric.py)."""
+    if daily is None or len(daily) == 0:
+        return None
+    index = pd.DatetimeIndex(daily.index)
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    series = pd.Series(np.asarray(daily, dtype=float), index=index.normalize()).sort_index(kind="stable")
+    series = series.loc[pd.Timestamp(start):].dropna()
+    return series[~series.index.duplicated(keep="last")]
+
+
+def _risk_entry(closes: Optional[pd.Series]) -> Tuple[Optional[dict], Optional[str]]:
+    """RiskZone of a drawdown history (_risk_closes), as (payload, None) or (None, reason)."""
+    if closes is None or len(closes) == 0:
+        return None, "Daily closes are unavailable in this run."
+    result = risk_metric(closes)
+    if result is not None:
+        return result, None
+    if len(closes) < RISK_MA:
+        return None, f"Needs {RISK_MA} daily closes from the history start ({len(closes)} available)."
+    return None, "The last daily close has no valid score."
+
+
+def _attach_entry_risk(bt: Optional[dict], closes: Optional[pd.Series]) -> None:
+    """RiskZone at the close of each RSI backtest entry's week and of each scaled fill's week.
+
+    The score only uses earlier closes, so it is the value the RiskZone column showed then. Entries before
+    the moving average has RISK_MA closes get none, like the monthly RSI of the first months."""
+    entries = (bt or {}).get("entries") or []
+    if closes is None or len(closes) < RISK_MA or not entries:
+        return
+    score = pd.Series(risk_path(closes.to_numpy(dtype=float), RISK_MA)[0], index=closes.index)
+
+    def at(day: str) -> Optional[float]:
+        week = pd.Timestamp(day)
+        upto = score.loc[:week + pd.Timedelta(days=6)]
+        if upto.empty or upto.index[-1] < week or not math.isfinite(upto.iloc[-1]):
+            return None
+        return float(upto.iloc[-1])
+
+    for item in entries + [fill for e in entries for fill in e.get("scale_entries") or []]:
+        value = at(item["entry_date"])
+        if value is not None:
+            item["risk"] = round(value, 4)
+            item["risk_z"] = risk_zone(value)
+
+
 def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
     remaining = list(dict.fromkeys(symbols))
     data = {}
@@ -10165,6 +10367,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             daily_fallback = None
             # Adjusted and traded daily closes for the Price shown next to each adjusted price.
             traded_adjusted, traded_close = None, None
+            # Daily closes of crypto and market-cap indices for RiskZone (elsewhere traded_adjusted).
+            risk_daily = None
             fund = funds.get(sym) if setor == "Brasil" else None
             # A Brazilian history on Yahoo: the exchange's close and cash ex-date marks check it.
             lineage, nominal, paid, paid_source = None, None, None, ""
@@ -10261,7 +10465,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 fonte = "Yahoo daily fallback"
                 notes["daily_rebuilt"] = True
             elif sym in cmc:
-                history = cmc_global_history(cmc[sym])["1wk"]
+                histories = cmc_global_history(cmc[sym])
+                history = histories["1wk"]
+                risk_daily = histories["1d"]
                 close = history["Close"]
                 traded_adjusted = traded_close = close
                 close.attrs.update(history.attrs)
@@ -10272,7 +10478,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 cm_asset = key.lower()
                 yahoo_sub = batch.get(sym)
                 try:
-                    close = coinmetrics_weekly_price_series(cm_asset)
+                    cm_daily = coinmetrics_daily_price_series(cm_asset)
+                    close = coinmetrics_weekly_from_daily(cm_daily)
                     if len(close.dropna()) < min_points:
                         raise RuntimeError(
                             f"CoinMetrics returned only {len(close.dropna())} weekly points "
@@ -10285,7 +10492,9 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                     # Keep the modal's last price in step with the table.
                     if live_price is not None:
                         close = _splice_live_price(close, live_price)
+                        cm_daily = _splice_live_day(cm_daily, live_price)
                         live_src = "Yahoo"
+                    risk_daily = cm_daily
                 except Exception as cm_exc:
                     print(f"  [WARN] drawdown CoinMetrics {cm_asset}: {cm_exc}")
                     if yahoo_sub is not None and "Close" in yahoo_sub.columns:
@@ -10299,6 +10508,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         low = history.get("Low")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+                    # RiskZone needs daily closes: Yahoo's, which include the day in progress.
+                    try:
+                        risk_daily = yf.Ticker(sym).history(period="max", interval="1d", auto_adjust=True)["Close"]
+                    except Exception as daily_exc:
+                        print(f"  [WARN] RiskZone Yahoo daily {sym}: {daily_exc}")
                 # Crypto prices carry no dividends: the chart's close is the traded close.
                 traded_adjusted = traded_close = close
             elif sym in rebuilt:
@@ -10374,6 +10588,16 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
             traded_points = _traded_points(traded_adjusted, traded_close, entry["start"])
             if traded_points:
                 entry["tf"] = traded_points
+            # Elsewhere traded_adjusted holds the daily adjusted closes; crypto's is weekly.
+            if setor != "Cripto" and sym not in cmc:
+                risk_daily = traded_adjusted
+            risk_closes = _risk_closes(risk_daily, entry["start"])
+            risk, risk_reason = _risk_entry(risk_closes)
+            if risk:
+                entry["rk"] = risk
+            else:
+                entry["rk_na"] = risk_reason
+            _attach_entry_risk(entry.get("bt"), risk_closes)
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
                 if fund and nominal is not None:
@@ -10509,6 +10733,34 @@ def _dd_zone(st: dict) -> Tuple[str, int]:
         if threshold is not None and threshold < 0 and cd <= threshold:
             return label, rank
     return "", 0
+
+
+RISK_HINT = (f"Risk score from 0 to 1 (the Risk indicator by Skywalking2874, as in MT5): today's distance from "
+             f"the {RISK_MA}-day simple moving average, weighted by bar index^0.395, between the lowest and "
+             "highest values reached so far. Daily dividend-adjusted closes from the drawdown history's start, "
+             "so values differ from a broker's history in MT5. Descriptive only: no backtest, not a probability "
+             "of loss. Hover over or tap a value for its band and the price at each risk level.")
+
+
+def _risk_cell(entry: dict | None) -> Tuple[str, str, str]:
+    """RiskZone cell of a matrix row: (data-sort, data-riskband, HTML).
+
+    The pill carries what RISKZONE_SCRIPT's popup shows: score, band, today's close and the price of each
+    level from 0.0 to 1.0. No score sorts after every score in ascending order (2), as the MT5 dashboard does."""
+    risk = (entry or {}).get("rk")
+    if not risk:
+        reason = (entry or {}).get("rk_na") or "No drawdown history."
+        return "2", "", f'<span class="dd-na" title="{escape("No risk score. " + reason, quote=True)}">—</span>'
+    score = float(risk["s"])
+    band = int(risk["z"])
+    levels = "|".join(_format_price(price) for price in risk["lv"])
+    today = _format_price(risk["p"]) if risk.get("p") else ""
+    label = f"RiskZone {score:.2f}, {RISK_BANDS[band]}. Show the price at each risk level."
+    return (f"{score:.6f}", risk_band(score),
+            f'<button type="button" class="dd-pill risk-pill rz-{band}" data-s="{score:.6f}" data-z="{band}" '
+            f'data-p="{escape(today, quote=True)}" data-lv="{escape(levels, quote=True)}" data-n="{risk["n"]}" '
+            f'data-from="{risk["from"]}" data-ma="{risk["ma"]}" aria-label="{escape(label, quote=True)}">'
+            f'{score:.2f}</button>')
 
 
 def _market_title(market: object) -> str:
@@ -10994,8 +11246,9 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             fund_sort, fund_attr, fund_cell = _fund_cell(tkey, fund_by.get(tkey))
+            risk_sort, risk_attr, risk_cell = _risk_cell(dd_entry)
             rows_html += f'''
-            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
+            <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-riskband="{risk_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
               <td class="col-name" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div></td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
@@ -11004,6 +11257,7 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
               <td class="col-rsi">{_rsi_meter(rsi_m)}</td>
               <td class="col-dd"><span class="dd-pill {dd_cls}" title="{escape(peak_meta, quote=True)}">{_format_percent(drawdown)}</span></td>
               <td class="col-zone" data-sort="{zone_sort}">{zone_cell}</td>
+              <td class="col-risk" data-sort="{risk_sort}">{risk_cell}</td>
               <td class="col-chart">{chart_cell}</td>
               <td class="col-backtest">{backtest_cell}</td>
               <td class="col-cagr" data-sort="{window_cells[5][0]}">{window_cells[5][1]}</td>
@@ -11714,11 +11968,17 @@ MXC_ICONS = {
     "zone": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6 6 4-4 8 8"/><path d="M15 16h6v-6"/></svg>',
     "cagr": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l6-6 4 4 8-8"/><path d="M15 8h6v6"/></svg>',
     "fund": '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2 6.4 20.2l1.1-6.3L2.9 9.5l6.3-.9z"/></svg>',
+    "risk": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4-5"/></svg>',
 }
+# RiskZone groups: key, color, label (menu button, chip), description. Bounds on the two-decimal score.
+MXC_RISK = (("low", "#1fd17a", f"≤ {RISK_LOW:.2f}", "Low risk"),
+            ("mid", "#6fa8ff", f"{RISK_LOW:.2f}–{RISK_HIGH:.2f}", "Middle"),
+            ("high", "#f8613a", f"≥ {RISK_HIGH:.2f}", "High risk"))
 MXC_MENUS = (  # key, label, color, default value, menu description, width class
     ("market", "Market", "#5ed6e8", "All markets", "Scope the matrix to one or more markets.", "w2"),
     ("signal", "Signal", "#8ab5ff", "All signals", "Weekly and monthly RSI, including the bar in progress.", "w2"),
     ("zone", "DD Zone", "#fc8786", "All zones", "Current drawdown vs. the asset’s full history.", ""),
+    ("risk", "RiskZone", "#ff9d5c", "All levels", "Risk score from 0 to 1. Groups follow the MT5 alert levels.", ""),
     ("cagr", "CAGR", "#56dfa9", "Any", "One minimum per set. Both sets combine when active.", "w3"),
     ("fund", "Fundamentals", "#f1bc4b", "All ratings", "Conservative rating from filed statements (CVM, SEC, BCB).", ""),
 )
@@ -11736,7 +11996,7 @@ body.fm #matrix .matrix-radar-visual{overflow:hidden}
 #matrix .mxc-bar{position:relative;display:flex;align-items:stretch;gap:8px;padding:9px;border:1px solid var(--thin);border-radius:14px;background:linear-gradient(180deg,#0b1620,#08111a)}
 #matrix .mxc-bar .setup-set{display:contents}
 /* Menu buttons */
-#matrix .mxc-trig{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 32px 7px 8px;border-radius:10px;text-align:left;cursor:pointer;font-family:var(--font);
+#matrix .mxc-trig{position:relative;flex:var(--grow,1) 1 0;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 32px 7px 8px;border-radius:10px;text-align:left;cursor:pointer;font-family:var(--font);
   border:1px solid color-mix(in srgb,var(--mk) 34%,transparent);
   background:linear-gradient(160deg,color-mix(in srgb,var(--mk) 13%,#0d1823),color-mix(in srgb,var(--mk) 4%,#0b141d));transition:border-color .16s,background .16s,transform .16s}
 #matrix .mxc-trig::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--mk);border-bottom:2px solid var(--mk);opacity:.85;transform:translateY(-70%) rotate(45deg);transition:transform .16s}
@@ -11877,10 +12137,14 @@ body.fm #matrix .matrix-radar-visual{overflow:hidden}
   #matrix .mxc .mxc-tog{padding:0 10px;gap:6px}
   #matrix .mxc .mxc-tog .mxc-ck{display:none}
 }
-@media(max-width:1180px) and (min-width:761px){
+/* Six menus and five toggles need about 1540px on one row: below that the toggles take a second row. */
+@media(max-width:1540px) and (min-width:761px){
   #matrix .mxc-bar{flex-wrap:wrap}
-  #matrix .mxc-trig{flex:1 1 calc(20% - 8px)}
+  #matrix .mxc-trig{flex:1 1 calc(100% / 6 - 8px)}
   #matrix .mxc .mxc-tog{flex:1 1 calc(20% - 8px);justify-content:center;min-height:44px}
+}
+@media(max-width:1000px) and (min-width:761px){
+  #matrix .mxc-trig{flex:1 1 calc(100% / 3 - 8px)}
 }
 @media(max-width:760px){
   #matrix .mxc-bar{flex-wrap:wrap}
@@ -11910,9 +12174,9 @@ MATRIX_COMMAND_SCRIPT = r"""
   const countEl = document.getElementById('mxFilterCount');
   const search = document.getElementById('globalSearch');
   const total = document.querySelectorAll('.asset-row').length;
-  const COLOR = {market:'#5ed6e8', signal:'#8ab5ff', zone:'#fc8786', cagr:'#56dfa9', fund:'#f1bc4b',
+  const COLOR = {market:'#5ed6e8', signal:'#8ab5ff', zone:'#fc8786', cagr:'#56dfa9', fund:'#f1bc4b', risk:'#ff9d5c',
     setup:'#35d08f', fav:'#f1bc4b', hold:'#48c8dc', beat:'#79d9a8', sector:'#43d7e8', search:'#9cabb9'};
-  const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"]';
+  const ALL = '.fbtn[data-market="all"],.fbtn[data-filter="all"],.fbtn[data-ddzone="all"],.fbtn[data-cagr="all"],.fbtn[data-cagr10="all"],.fbtn[data-fund="all"],.fbtn[data-riskband="all"]';
   let open = null;
   let chipActions = [];
   const trig = k => bar.querySelector('.mxc-trig[data-pop="' + k + '"]');
@@ -11976,12 +12240,13 @@ MATRIX_COMMAND_SCRIPT = r"""
   function refresh() {
     bar.querySelectorAll('.mxc-pop .fbtn, .setup-set .fbtn').forEach(b => b.setAttribute('aria-pressed', String(b.classList.contains('active'))));
     const many = list => list.length <= 2 ? list.join(', ') : list.length + ' selected';
-    const markets = picked('data-market'), signals = picked('data-filter'), zones = picked('data-ddzone'), funds = picked('data-fund');
+    const markets = picked('data-market'), signals = picked('data-filter'), zones = picked('data-ddzone'), funds = picked('data-fund'), risks = picked('data-riskband');
     const hist = picked('data-cagr')[0], ten = picked('data-cagr10')[0];
     setTrigger('market', many(markets.map(b => b.dataset.label)), markets.length);
     setTrigger('signal', many(signals.map(b => b.dataset.label)), signals.length);
     setTrigger('zone', many(zones.map(b => b.dataset.label)), zones.length);
     setTrigger('fund', many(funds.map(b => b.dataset.label)), funds.length);
+    setTrigger('risk', many(risks.map(b => b.dataset.label)), risks.length);
     const cagr = [hist ? 'Hist > ' + hist.dataset.cagr + '%' : '', ten ? '10Y > ' + ten.dataset.cagr10 + '%' : ''].filter(Boolean);
     setTrigger('cagr', cagr.join(' · '), cagr.length);
     bar.querySelectorAll('.mxc-lad').forEach(lad => {
@@ -12002,6 +12267,7 @@ MATRIX_COMMAND_SCRIPT = r"""
       if(hist) chip(parts, 'cagr', 'CAGR Hist', '> ' + hist.dataset.cagr + '%', clickAll('.fbtn[data-cagr="all"]'));
       if(ten) chip(parts, 'cagr', 'CAGR 10Y', '> ' + ten.dataset.cagr10 + '%', clickAll('.fbtn[data-cagr10="all"]'));
       if(funds.length) chip(parts, 'fund', 'Fundamentals', funds.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-fund="all"]'));
+      if(risks.length) chip(parts, 'risk', 'RiskZone', risks.map(b => b.dataset.label).join(' or '), clickAll('.fbtn[data-riskband="all"]'));
     }
     const fav = document.getElementById('favoritesOnly'), hold = document.getElementById('holdOnly');
     if(fav.classList.contains('active')) chip(parts, 'fav', 'List', '★ Favorites', () => fav.click());
@@ -12091,6 +12357,33 @@ def _build_zone_filter(df: pd.DataFrame, dd_data: dict) -> str:
                        for (label, color, _), left in zip(MXC_ZONES, (55, 78, 94))) + '</div>')
     return (f'{scale}<div class="mxc-zlist">{buttons}</div>'
             '<p class="mxc-note">Zones are exclusive: each asset sits in its deepest one. Pick several to widen.</p>')
+
+
+def _build_risk_filter(df: pd.DataFrame, dd_data: dict) -> str:
+    """RiskZone menu: multi-select of the risk groups, split at the MT5 dashboard's alert levels.
+
+    Groups use the two-decimal score the cell shows (risk_band), as the row attribute does.
+    Assets without a score match no group. Counted over the rendered rows."""
+    counts = {key: 0 for key, *_ in MXC_RISK}
+    for t in df["Ticker"]:
+        risk = (dd_data.get(str(t)) or {}).get("rk")
+        if risk:
+            counts[risk_band(float(risk["s"]))] += 1
+    buttons = f'<button class="fbtn active" type="button" data-riskband="all" hidden>All <span class="fc">{len(df)}</span></button>'
+    for i, (key, color, label, desc) in enumerate(MXC_RISK):
+        gauge = "".join(f'<i class="{"f" if j <= i else ""}"></i>' for j in range(3))
+        buttons += (
+            f'<button class="fbtn mxc-zone" type="button" data-riskband="{key}" data-label="{label}" '
+            f'style="--c:{color}" title="{desc}: risk score {label}">'
+            f'<span class="mxc-gauge" aria-hidden="true">{gauge}</span><strong>{label}<small>{desc}</small></strong>'
+            f'<span class="fc">{counts[key]}</span></button>'
+        )
+    gradient = ",".join(f"{color} {10 * j + 5}%" for j, (color, _, _) in enumerate(RISK_PALETTE))
+    scale = (f'<div class="mxc-scale" style="background:linear-gradient(90deg,{gradient})" aria-hidden="true"><em>0</em>'
+             + "".join(f'<span style="left:{round(100 * edge)}%;--c:#d3dde6">{edge:.1f}</span>'
+                       for edge in (RISK_LOW, RISK_HIGH)) + '</div>')
+    return (f'{scale}<div class="mxc-zlist">{buttons}</div>'
+            f'<p class="mxc-note">Daily closes, {RISK_MA}-day SMA. Assets without a score match no group.</p>')
 
 
 def _build_signal_filter(counts: dict, total: int) -> str:
@@ -12311,6 +12604,13 @@ def _build_fund_filter(df: pd.DataFrame, fund: dict) -> str:
     return f'<div class="mxc-flist">{buttons}</div>'
 
 
+def _mxc_grow(label: str, default: str) -> str:
+    """Share of the bar's free width for a menu button, from the wider of its label and default value.
+
+    Fixed per menu, so the buttons keep their widths when a choice changes the value they show."""
+    return f"{(max(7.7 * len(label), 7.3 * len(default)) + 40) / 100:.2f}"
+
+
 def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hold_count: int, total: int,
                           *, beat_index_count: int = 0) -> str:
     """Matrix command bar with the menus, Setup Buy and quick filters.
@@ -12322,13 +12622,14 @@ def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hol
     for key, label, color, default, desc, width in MXC_MENUS:
         icon = f'<span class="mxc-ic" aria-hidden="true">{MXC_ICONS[key]}</span>'
         triggers += (
-            f'<button type="button" class="mxc-trig" data-pop="{key}" style="--mk:{color}" aria-haspopup="dialog" '
+            f'<button type="button" class="mxc-trig" data-pop="{key}" style="--mk:{color};--grow:{_mxc_grow(label, default)}" '
+            f'aria-haspopup="dialog" '
             f'aria-expanded="false" aria-controls="mxcPop-{key}">{icon}'
             f'<span class="mxc-tx"><small>{label}</small><span class="mxc-val" data-default="{default}">{default}</span></span>'
             f'<b class="mxc-badge" hidden></b></button>'
         )
         group = {"market": "market-filter", "signal": "signal-filter", "zone": "zone-filter",
-                 "cagr": "cagr-filter", "fund": "fund-filter"}[key]
+                 "cagr": "cagr-filter", "fund": "fund-filter", "risk": "risk-filter"}[key]
         pops += (
             f'<div class="mxc-pop {group} {width}" id="mxcPop-{key}" data-pop-panel="{key}" style="--mk:{color}" '
             f'role="dialog" aria-label="{label} filter" hidden>'
@@ -12452,9 +12753,9 @@ def _build_fund_quality_card(df: pd.DataFrame, fund: dict, today: date | None = 
 
 
 # Matrix column widths (%) and the colored column groups above the header row, in column order.
-MATRIX_COL_WIDTHS = ("6.1006", "8.6481", "7.6424", "6.1006", "4.5586", "4.5586", "5.0280", "4.2234",
-                     "4.4245", "4.3575", "5.3631", "5.6313", "5.8324", "7.1511", "6.4357", "7.2402", "6.7039")
-MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 2, "#fd7d80"),
+MATRIX_COL_WIDTHS = ("5.7712", "8.1811", "7.2297", "5.7712", "4.3124", "4.3124", "4.7565", "3.9953", "5.4000",
+                     "4.1856", "4.1222", "5.0735", "5.3272", "5.5175", "6.7649", "6.0882", "6.8492", "6.3419")
+MATRIX_GROUPS = (("Identification", 3, "#43d7e8"), ("Positioning", 3, "#7ea5ff"), ("Risk", 3, "#fd7d80"),
                  ("Analysis", 2, "#b49afa"), ("Returns", 3, "#4bdbab"), ("Strategy", 3, "#f7c351"),
                  ("Liquidity", 1, "#75cede"))
 
@@ -12592,6 +12893,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
             "zone": _build_zone_filter(df, dd_data),
             "cagr": _build_cagr_filter(df, dd_data),
             "fund": _build_fund_filter(df, fund),
+            "risk": _build_risk_filter(df, dd_data),
         },
         _build_setup_filter(df, dd_data), favorite_count, hold_count, total, beat_index_count=len(beat_index))
 
@@ -12644,15 +12946,16 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                 <th class="th-sort th-r" data-col="5">RSI M</th>
                 <th class="th-sort th-r" data-col="6">DD 5Y</th>
                 <th class="th-sort th-c" data-col="7" title="Drawdown from the all-time high. P75, P90, and P95 mark the deepest 25%, 10%, and 5% of weekly drawdowns.">Zone</th>
+                <th class="th-sort th-c" data-col="8" title="{RISK_HINT}">RiskZone</th>
                 <th class="th-c">DD Chart</th>
                 <th class="th-c">Backtest</th>
-                <th class="th-sort th-r" data-col="10" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
-                <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
-                <th class="th-sort th-r" data-col="12" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
-                <th class="th-sort th-c" data-col="13" data-first-sort="desc" title="{FUND_HINT}">Fundamentals</th>
-                <th class="th-sort th-c" data-col="14" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
+                <th class="th-sort th-r" data-col="11" title="Compound annual growth over the last five years. A dash indicates insufficient history.">CAGR 5Y</th>
+                <th class="th-sort th-r" data-col="12" title="Compound annual growth over the last ten years. A dash indicates insufficient history.">CAGR 10Y</th>
+                <th class="th-sort th-r" data-col="13" title="Annualized growth from the registered historical start. Hover over a value for the start date.">CAGR Hist</th>
+                <th class="th-sort th-c" data-col="14" data-first-sort="desc" title="{FUND_HINT}">Fundamentals</th>
+                <th class="th-sort th-c" data-col="15" data-first-sort="desc" title="{PRIORITY_HINT}">Priority</th>
                 <th>Signal</th>
-                <th class="th-sort th-c" data-col="16">Volume</th>
+                <th class="th-sort th-c" data-col="17">Volume</th>
               </tr>
             </thead>
             <tbody>{rows}
@@ -12810,6 +13113,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {TOPBAR_DOCK_CSS}
 {FUNDAMENTALS_CSS}
 {MATRIX_COMMAND_CSS}
+{RISKZONE_CSS}
 </style>
 </head>
 <body class="research-v2 profile-field-v3 fm">
@@ -12913,6 +13217,9 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </script>
 <script>
 {FUNDAMENTALS_SCRIPT}
+</script>
+<script>
+{RISKZONE_SCRIPT}
 </script>
 </body>
 </html>'''

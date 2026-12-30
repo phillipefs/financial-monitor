@@ -276,7 +276,7 @@ def cmc_global_source() -> str:
 
 
 def cmc_global_history(metric: str) -> Dict[str, pd.DataFrame]:
-    """Weekly and monthly bars, in US$ billions, for a TradingView-style market-cap index.
+    """Daily closes ("1d") and weekly and monthly bars, in US$ billions, for a TradingView-style market-cap index.
 
     ``total2`` is the whole crypto market minus BTC; ``total3`` also removes
     ETH. Bars are built from daily closes (High/Low are the highest and lowest
@@ -311,6 +311,7 @@ def cmc_global_history(metric: str) -> Dict[str, pd.DataFrame]:
     )
     monthly = bars.resample("MS").agg(agg)
     return {
+        "1d": cap,
         "1wk": weekly,
         "1mo": monthly.dropna(subset=["Close"]),
     }
