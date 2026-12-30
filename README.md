@@ -20,17 +20,21 @@ O arquivo final e um HTML estatico, pronto para abrir no navegador ou publicar n
 ```text
 .
 |-- .agents/skills/                   # Fonte unica das skills compartilhadas
-|-- .codex/skills/                    # Copia sincronizada para Codex
-|-- .claude/skills/                   # Copia sincronizada para Claude Code
+|-- .codex/skills/                    # Copia para Codex (feita a mao)
+|-- .claude/skills/                   # Copia para Claude Code (so o SKILL.md)
 |-- .github/workflows/_dashboard-pipeline.yml               # Pipeline compartilhado (reutilizavel)
 |-- .github/workflows/update-dashboard.yml                   # Agenda diaria: fundamentos estaticos
 |-- .github/workflows/update-dashboard-with-fundamentals.yml # Mensal e sob demanda: atualiza tambem os fundamentos
+|-- br_history/                       # Historico diario da B3 e rendimentos de FIIs (ver br_history/README.md)
+|-- database/                         # Pacote versionado do historico da B3
+|-- docs/                             # Documentacao por area (fontes de dados, Drawdown Map, backtest, matriz)
 |-- fundamentals/                     # Classificacao Fundamentals (metodologia v1.2 congelada)
 |-- fundamentals.json                 # Ultimo snapshot valido de Fundamentals (lido pelo gerador)
 |-- profitability/                    # Profitability: rentabilidade historica e entradas P90/P95 (metodologia versionada)
-|-- scripts/sync-skills.ps1           # Sincroniza skills entre ferramentas
-|-- AGENTS.md                         # Instrucoes do projeto para Codex
-|-- CLAUDE.md                         # Instrucoes do projeto para Claude Code
+|-- risk/                             # Indicador Risk (RiskD1/RiskW1)
+|-- AGENTS.md                         # Instrucoes do projeto para agentes (Codex e Claude Code)
+|-- CLAUDE.md                         # Importa o AGENTS.md para o Claude Code
+|-- drawdown_anchors.json             # Inicio registrado de cada historico de drawdown
 |-- finance_stocks.py                 # Ativos, calculo de RSI e sinais
 |-- onchain.py                        # CoinMetrics: historico de preco de cripto (e MVRV, fora do dashboard)
 |-- generate_dashboard.py             # Gera dashboard.html
@@ -144,6 +148,7 @@ A coluna `Fundamentals` (grupo Strategy, antes de Priority) mostra a qualidade f
 - O cache `fundamentals-sources-v2-<run>-<attempt>` (90 dias) so e enviado apos validacao, montagem de inventario e confirmacao do commit. Restore exige o workflow, repositorio, branch, tentativa e job produtor corretos, SHA e digest do artefato, inventario e hashes dos arquivos, mesma publicacao/CPI e configuracao do universo. Ausente, expirado, legado ou invalido: reconstrucao limpa; nao ha restore parcial. O recibo identifica tambem os pacotes SEC por empresa e os caches IF.data presentes ao fim do build, mas nao arquiva essas respostas volateis. O cache nao e um backup historico integral.
 - Coleta: CVM verifica os metadados de arquivos anuais; SEC recompila os trimestres filtrados quando muda o conjunto de CIKs. Alem dos trimestres novos, cada refresh reconsulta por HEAD os quatro trimestres guardados mais recentes e ate oito antigos em rotacao (revisoes antigas podem demorar varios ciclos). Last-Modified, ETag e tamanho sao do arquivo de origem, nao do ZIP filtrado. Se os metadados sinalizarem mudanca, compara o SHA-256 do ZIP completo: nova versao do arquivo nao significa necessariamente revisao contabil. HTTP 403/429/5xx nao significa ausencia. No IF.data so uma resposta OData valida com `value: []` comprova zero linhas.
 - A tabela de inflacao (`fundamentals/cpi_monthly.json`) vem das agencias que publicam as series (BLS, Eurostat, BCB, DGBAS, Banco Mundial; `fundamentals/cpi_official.py`); se uma fonte falhar, a tabela atual e mantida.
+- Ativo novo: o modelo da empresa (banco, seguradora, holding, `na`...) e a identidade (CNPJ, CIK) vao em `fundamentals/overrides.json`, que depois e selado com `python -m br_history.workflow fundamentals-seal`. O passo a passo esta no skill `add-asset` (secao 1b).
 - Requer o secret `FM_SEC_USER_AGENT` (`<aplicacao> <e-mail de contato>`, exigencia de acesso justo da SEC; enviado so a sec.gov).
 - Localmente: `python -m fundamentals.pipeline refresh`. `--offline` pula a sincronizacao principal; leitores podem precisar de documentos ainda ausentes. `--dry-run` nao substitui o JSON publicado, mas ainda escreve candidato, relatorio e caches. Para reproducao, use uma copia isolada com os insumos do corte.
 - O dashboard le apenas `fundamentals.json`: nao precisa de `.cache/fundamentals`. Os subdiretorios `raw`, `work` e `out` sao recriados no refresh. Depois de apagar o cache, um refresh offline exige restaurar os insumos; o online pode reconstruir o store. Com os insumos preparados, `python -m fundamentals.run12 selfcheck`, `g3full` e `determinism` (subcomandos do mesmo modulo) validam o motor.
@@ -171,22 +176,18 @@ O projeto usa uma estrutura de skills compartilhadas para evitar duplicacao entr
 - `.agents/skills/` e a fonte oficial.
 - `.codex/skills/` e a copia lida pelo Codex.
 - `.claude/skills/` e a copia lida pelo Claude Code.
-- `AGENTS.md` guarda instrucoes do projeto para Codex.
-- `CLAUDE.md` guarda instrucoes equivalentes para Claude Code.
+- `AGENTS.md` guarda as instrucoes do projeto para os agentes; o `CLAUDE.md` so importa o `AGENTS.md`.
+- `docs/` detalha cada area; o `AGENTS.md` aponta qual ler antes de mexer em cada uma.
 
-Edite skills somente em `.agents/skills/`. Depois, sincronize:
+Edite skills somente em `.agents/skills/` e copie a mao (o script de sincronizacao foi removido):
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\sync-skills.ps1
+```bash
+cp .agents/skills/<nome>/SKILL.md .claude/skills/<nome>/
+cp -r .agents/skills/<nome>/. .codex/skills/<nome>/
+diff -r .agents/skills/<nome> .codex/skills/<nome>
 ```
 
-Para conferir o que seria sincronizado sem escrever arquivos:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\sync-skills.ps1 -DryRun
-```
-
-O script usa `robocopy /MIR` com validacao de caminhos para espelhar apenas `.codex/skills/` e `.claude/skills/`. O arquivo local `.claude/settings.local.json` fica fora do Git.
+O arquivo local `.claude/settings.local.json` fica fora do Git.
 
 ## Fontes de Dados
 

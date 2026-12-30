@@ -6,15 +6,16 @@ description: Add an asset (stock, unit, FII, BDR, ETF, index, crypto) to the Fin
 # Add an asset
 
 Use this when the owner asks to add a ticker to the dashboard or to move a Brazilian asset from Yahoo onto the
-reviewed B3 history. `AGENTS.md` (Data Sources, Historical Data Quality) and `br_history/README.md` hold the rules;
+reviewed B3 history. `docs/data-sources.md` and `br_history/README.md` hold the rules;
 this is the order of work. Talk to the owner in Portuguese; dashboard text stays in English.
 
 ## Gates
 
 - Commit and push only when the owner asks. Show the before-and-after metrics and wait for approval of the start.
 - `favorite` and `hold` only when the owner says so.
-- In the frozen Fundamentals runtime, only `fundamentals/overrides.json` changes, and only by the new ticker's
-  entry (section 1b); methodology files and code stay untouched.
+- In the frozen Fundamentals runtime, only `fundamentals/overrides.json` changes, and only for the new ticker
+  (section 1b): its entry, `no_cogs` when the rule applies, and the `share_class_group` of a sibling share class.
+  Methodology files and code stay untouched.
 - Keep unrelated changes intact: `git status --short` before and after.
 
 ## 1. Entry and Yahoo-only preview (every asset)
@@ -28,7 +29,8 @@ this is the order of work. Talk to the owner in Portuguese; dashboard text stays
    `FM_DASHBOARD_OUTPUT=$PWD/$W/dashboard_yahoo.html python generate_dashboard.py` (about 5 minutes).
 5. Read the asset's entry: `python -c "from br_history.audit import payload; e=payload('$W/dashboard_yahoo.html')['KEY']; print(e['start'], e['st'], [(d['code'], d['level']) for d in e['dq']])"`.
    Expect `ANCHOR_REQUIRED` (and `ARCHIVE_PENDING` for Brazil). Look for Yahoo defects and fix them with the
-   `finance_stocks.py` flags `AGENTS.md` describes, with evidence: a scale change on a day with no event
+   `finance_stocks.py` flags `docs/data-sources.md` describes, with evidence and the reason in a comment next to
+   the flag: a scale change on a day with no event
    (`ratio_breaks`), unreliable early prices (`history_start`), broken auto-adjusted bars (`rebuild_adjusted`),
    `FROZEN_PRICES`, `ILLIQUID_GAP`, `LONG_GAP`.
 
@@ -40,26 +42,43 @@ The monthly refresh (`update-dashboard-with-fundamentals.yml`, day 1, or its man
 
 1. Choose the model from the business model, never from an expected rating (see the note in `overrides.json`),
    and confirm it with the owner. Copy a peer's entry:
-   - nothing for a general company; `utility` is automatic for `industria: Utilities`, and Materials, Energy and
-     Agribusiness are cyclical automatically; ETF, index, crypto, commodity and currency sectors are skipped;
-   - banks `{"model": "bank"}` (BMGB4, PINE4), insurers `insurer` (PSSA3 has a variant), insurance holdings
-     `insurance_holding`, a holding of one dominant investment `holding_lookthrough` with `lookthrough` and
-     `lookthrough_evidence` (ITSA4), FIIs and other non-companies `{"model": "na", "na_reason": ...}`;
+   - no entry for an ordinary company: without one the model follows `industria` (`Utilities` gives `utility`,
+     anything else `general`), Materials, Energy and Agribusiness are cyclical, and the ETF, index, crypto,
+     commodity and currency sectors are skipped;
+   - a `Financials` or `Real Estate` company always gets an entry, so a bank is never rated as `general` by
+     omission: `{"model": "general"}` for payments, exchanges, rating agencies, asset managers and brokers (V,
+     B3SA3, BLK, IBKR);
+   - banks `{"model": "bank"}` (BMGB4, PINE4); insurers `insurer` (CB; PSSA3 adds
+     `"variant": "br_no_underwriting"`, no structured underwriting data); insurance holdings `insurance_holding`
+     (BBSE3); a holding of one dominant investment `holding_lookthrough` with `lookthrough` and
+     `lookthrough_evidence` (ITSA4, BRAP4);
+   - malls `{"model": "utility", "variant": "real_assets"}` (MULT3, IGTI11); concessions
+     `{"model": "utility", "variant": "concession"}` (MOTV3);
+   - FIIs and companies no model fits `{"model": "na", "na_reason": ...}` (KNRI11, BRK-B, MSTR);
    - `cyclical: true` for a cyclical business outside those industries (homebuilders, memory chips);
-   - `no_cogs` is a frozen list with its own rule: add only when the rule applies.
-2. Add the entry to `tickers` next to its peers (the file keeps CRLF), then record it:
+   - `no_cogs` is a frozen list (`no_cogs.tickers`) with its own rule (`no_cogs.rule`): add only when it applies;
+   - leave out what the code assigns: the bank variants `broker` and `holding_nocap`, and the rental and
+     homebuilder models.
+2. Identity, only when the automatic match fails or is shared:
+   - a second share class of a company already listed: the same `share_class_group` in both entries
+     (KLBN11/KLBN4), so a class missing from the CVM FCA securities file takes its sibling's CNPJ;
+   - a Brazilian ticker missing from the FCA file: `cnpj` and `identity_note` (BPAC11, EQPA3); a BDR that replaced
+     a Brazilian listing, rated on its predecessor's CVM history, the same way (JBSS32);
+   - a US ticker missing from SEC's company_tickers: `cik`; a company re-registered under a new holding-company
+     CIK: `predecessor_ciks` and `identity_note` (BLK, XOM);
+   - a bank listed abroad whose capital comes from its Brazilian conglomerate: `ifdata_name` (NU).
+3. Add the entry to `tickers` next to its peers (the file keeps CRLF), then record it:
    `python -m br_history.workflow fundamentals-seal` (refuses if any other frozen file changed).
-3. `python -m br_history.workflow fundamentals-check TICKER.SA` must show the model, `integrity_ok: true` and,
-   for Brazil, a `cnpj` (a bank also a `bcb` conglomerate matched as `leader` or `member`). A Brazilian ticker
-   missing from the CVM FCA securities file needs `cnpj` and `identity_note` in its entry (BPAC11); a US ticker
-   missing from SEC's company_tickers needs `cik`.
+4. `python -m br_history.workflow fundamentals-check TICKER` must show the model and `integrity_ok: true`; for
+   Brazil also a `cnpj` (a bank also a `bcb` conglomerate matched as `leader` or `member`). The check does not
+   resolve US identities: the refresh reports `no SEC CIK` when it cannot match the ticker.
 
 Then follow 2A or 2B.
 
 ## 2A. Yahoo-only assets (non-Brazilian, Brazilian FIIs and BDRs, crypto)
 
 FIIs and BDRs stay on Yahoo: B3's ledger has no fund or underlying-company distributions. Crypto uses CoinMetrics
-when the asset is available there (`AGENTS.md`).
+when the asset is available there (`docs/data-sources.md`).
 
 A FII also needs its distributions, which Yahoo lists only from March 2022:
 
@@ -118,7 +137,8 @@ needs is its issuer's corporate actions, fetched from B3, and the review.
 ## 4. Publish (only when the owner asks)
 
 1. Copy the approved preview to `dashboard.html` (or run `python generate_dashboard.py`).
-2. Update `AGENTS.md` where it lists assets "as of" a date (`ratio_breaks`, `history_start`, `rebuild_adjusted`).
+2. Do not list the asset anywhere else: the comment next to each `finance_stocks.py` flag is the record. Update
+   `docs/` only if a rule changed.
 3. Commit the named files (`finance_stocks.py`, `drawdown_anchors.json`, `br_history/approved.json`,
    `database/events.csv.gz`, `database/manifest.json`, `fundamentals/overrides.json`,
    `fundamentals/freeze/runtime_candidate.json`, `dashboard.html`, docs), push, `gh run watch` the
