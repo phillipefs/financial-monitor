@@ -634,32 +634,6 @@
     }
    }
   },
-  "EQPA3.SA": {
-   "start": "2014-12-08",
-   "end": "2026-12-23",
-   "anchor": "2014-12-08",
-   "lineage": [
-    {
-     "ticker": "CELP3",
-     "isin": "BRCELPACNOR8",
-     "until": "2019-12-17",
-     "evidence": "Ticker change CELP3 -> EQPA3 (Celpa -> Equatorial Para). Last CELP3 close and first EQPA3 open differ by 3.9%. Yahoo's EQPA3 history is CELP3 (ratio 1.000, stable in 97% of 964 sessions)."
-    },
-    {
-     "ticker": "EQPA3",
-     "isin": "BREQPAACNOR1",
-     "from": "2019-12-18"
-    }
-   ],
-   "review": "Reviewed on 2026-12-27: lineage CELP3(2011-04-07..2019-12-17, 964) > EQPA3(2019-12-18..2026-12-23, 1737); 0 share events, 21 cash distributions from B3; no run of 13 weeks without a trade from 2014-12-08.",
-   "b3_events": [
-    {
-     "root": "EQPA",
-     "type": "ON"
-    }
-   ],
-   "share_events": {}
-  },
   "ENGI11.SA": {
    "start": "2009-11-02",
    "end": "2026-12-23",
@@ -835,30 +809,6 @@
     "2008-05-05": {
      "shares": 0.0005,
      "evidence": "B3 GRUPAMENTO x0.0005; Yahoo split x0.0005; nominal open/previous close 1562.0818 on 2008-05-06; exchange ex-date mark"
-    }
-   }
-  },
-  "GEPA4.SA": {
-   "start": "1999-07-26",
-   "end": "2026-12-23",
-   "anchor": "1999-07-26",
-   "lineage": [
-    {
-     "ticker": "GEPA4",
-     "isin": "BRGEPAACNPR9"
-    }
-   ],
-   "review": "Reviewed on 2026-12-27: lineage GEPA4(1999-07-26..2026-12-23, 3485); 1 share events, 67 cash distributions from B3; no run of 13 weeks without a trade from 1999-07-26.",
-   "b3_events": [
-    {
-     "root": "GEPA",
-     "type": "PN"
-    }
-   ],
-   "share_events": {
-    "2007-11-01": {
-     "shares": 0.001,
-     "evidence": "B3 GRUPAMENTO x0.001; Yahoo split x0.001; nominal open/previous close 915.6627 on 2007-11-05; exchange ex-date mark"
     }
    }
   },
@@ -2405,38 +2355,6 @@
     }
    }
   },
-  "KEPL3.SA": {
-   "start": "2002-09-09",
-   "end": "2026-12-23",
-   "anchor": "2002-09-09",
-   "lineage": [
-    {
-     "ticker": "KEPL3",
-     "isin": "BRKEPLACNOR1"
-    }
-   ],
-   "review": "Reviewed on 2026-12-27: lineage KEPL3(2002-09-09..2026-12-23, 5442); 3 share events, 34 cash distributions from B3; no run of 13 weeks without a trade from 2002-09-09.",
-   "b3_events": [
-    {
-     "root": "KEPL",
-     "type": "ON"
-    }
-   ],
-   "share_events": {
-    "2012-08-28": {
-     "shares": 0.02,
-     "evidence": "B3 GRUPAMENTO x0.02; Yahoo split x0.02; nominal open/previous close 48.0000 on 2012-08-28; exchange ex-date mark"
-    },
-    "2022-05-06": {
-     "shares": 3.0,
-     "evidence": "Yahoo split x3; inferred x3 from exchange mark EB; nominal open/previous close 0.3340 on 2022-05-06; exchange ex-date mark"
-    },
-    "2023-04-04": {
-     "shares": 2.0,
-     "evidence": "B3 DESDOBRAMENTO x2; Yahoo split x2; inferred x2 from exchange mark EB; nominal open/previous close 0.5176 on 2023-04-04; exchange ex-date mark"
-    }
-   }
-  },
   "TGMA3.SA": {
    "start": "2007-07-02",
    "end": "2026-12-23",
@@ -3460,7 +3378,6 @@
   }
  },
  "pending": {
-  "JBSS32.SA": "BDR: B3's ledger has no distributions of the underlying company, so the Yahoo history stays.",
   "FRAS3.SA": "1 of 3 exchange cash ex-date marks have no B3 distribution.",
   "BTLG11.SA": "Real estate fund: B3's ledger has no fund distributions, so the Yahoo history stays.",
   "KNRI11.SA": "Real estate fund: B3's ledger has no fund distributions, so the Yahoo history stays.",
@@ -3479,11 +3396,9 @@
    "BBDC4.SA": "finance_stocks.py registers history_start 2009-06-01 for this asset; the reviewed archive would start 1996-06-10. | 2000-08-10 CIS RED CAP valued from the ex-date opening gap (-12%). Owner, 2026-12-28: Approved on 2026-12-28 the corrected share-event ratios: a ratio B3 or Yahoo lists, confirmed by the companies' notices and CVM share counts, prevails over the one inferred from the ex-date opening gap. The start is unchanged.",
    "UGPA3.SA": "finance_stocks.py registers history_start 2011-09-01 for this asset; the reviewed archive would start 1999-10-11. Owner, 2026-12-28: Approved on 2026-12-28 the corrected share-event ratios: a ratio B3 or Yahoo lists, confirmed by the companies' notices and CVM share counts, prevails over the one inferred from the ex-date opening gap. The start is unchanged.",
    "WEGE3.SA": "B3's cash ledger covers this lineage only from December 2004; WEG's CVM filings (IAN group 6, DFP notes, notices) give every distribution from August 1995, so the reviewed history starts 1995-02-13, after the FY1994 dividend no filing holds. Owner, 2026-12-28: approved this start (previously 2004-07-26).",
-   "KEPL3.SA": "finance_stocks.py registers history_start 2008-01-02 for this asset; the reviewed archive would start 2002-09-09. | Fewer than half of the weeks have a trade in some 52-week windows ending in 2003: those weeks carry the last close.",
    "B3SA3.SA": "finance_stocks.py registers history_start 2011-05-09 for this asset; the reviewed archive would start 2008-08-18.",
    "CGRA4.SA": "finance_stocks.py registers history_start 2000-01-17 for this asset; the reviewed archive would start 1998-03-23. | Fewer than half of the weeks have a trade in some 52-week windows ending in 2000, 2001, 2002: those weeks carry the last close. Owner, 2026-12-28: Approved on 2026-12-28 to extend to the start the B3 spot quotes outside the standard lot allow (COTAHIST BDI 61 in 1997-2001), the longest history available.",
-   "RIAA3.SA": "finance_stocks.py registers history_start 2000-01-17 for this asset; the reviewed archive would start 1995-01-02. Owner, 2026-12-28: Approved on 2026-12-28 to extend to the start the B3 spot quotes outside the standard lot allow (COTAHIST BDI 61 in 1997-2001), the longest history available.",
-   "EQPA3.SA": "The review on the COTAHIST supplement proposes starting 2013-01-07. Owner, 2026-12-28: keep the approved start 2014-12-08. The added 2013-2014 CELP3 quotes are judicial-recovery trades (BDI 08, lots of about 200 shares), B3's ledger has no Celpa events in 2012-2014, and the inferred 4.5x share event of 2013-01-11 is the price move across 17 months without a trade. Promote with --keep EQPA3.SA."
+   "RIAA3.SA": "finance_stocks.py registers history_start 2000-01-17 for this asset; the reviewed archive would start 1995-01-02. Owner, 2026-12-28: Approved on 2026-12-28 to extend to the start the B3 spot quotes outside the standard lot allow (COTAHIST BDI 61 in 1997-2001), the longest history available."
   }
  }
 }

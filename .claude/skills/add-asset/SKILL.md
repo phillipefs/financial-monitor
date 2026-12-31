@@ -62,8 +62,8 @@ The monthly refresh (`update-dashboard-with-fundamentals.yml`, day 1, or its man
 2. Identity, only when the automatic match fails or is shared:
    - a second share class of a company already listed: the same `share_class_group` in both entries
      (KLBN11/KLBN4), so a class missing from the CVM FCA securities file takes its sibling's CNPJ;
-   - a Brazilian ticker missing from the FCA file: `cnpj` and `identity_note` (BPAC11, EQPA3); a BDR that replaced
-     a Brazilian listing, rated on its predecessor's CVM history, the same way (JBSS32);
+   - a Brazilian ticker missing from the FCA file: `cnpj` and `identity_note` (BPAC11); a BDR that replaced
+     a Brazilian listing, rated on its predecessor's CVM history, the same way;
    - a US ticker missing from SEC's company_tickers: `cik`; a company re-registered under a new holding-company
      CIK: `predecessor_ciks` and `identity_note` (BLK, XOM);
    - a bank listed abroad whose capital comes from its Brazilian conglomerate: `ifdata_name` (NU).

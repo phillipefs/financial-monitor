@@ -718,8 +718,6 @@ assets = [
     {"ticker": "CEG", "name": "Constellation", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Utilities"},
     {"ticker": "OKLO", "name": "Oklo", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Utilities"},
     {"ticker": "CCJ", "name": "Cameco", "buy": 30, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Energy"},
-    {"ticker": "LEU", "name": "Centrus Energy", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Energy"},
-    {"ticker": "XE", "name": "X-Energy", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "PL", "name": "Planet Labs", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "SPCX", "name": "SpaceX", "buy": 30, "sell": 75, "ultra": 40, "setor": "EUA", "industria": "Industrials"},
     {"ticker": "CRWD", "name": "CrowdStrike", "buy": 35, "sell": 70, "ultra": 40, "setor": "EUA", "industria": "Technology", "favorite": "s", "hold": "s"},
@@ -811,10 +809,6 @@ assets = [
     # volume zero, 7,6x o primeiro negócio real (0,341 em 17/01/2000).
     {"ticker": "RIAA3.SA", "name": "Riachuelo", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
      "history_start": "2000-01-17"},
-    # JBSS32: a troca de JBSS3 por BDR (1 BDR = 1 ação da NYSE) em 09/06/2025 ficou
-    # sem ajuste no Yahoo; o preço dobra nesse dia. ratio_breaks reescala o que vem antes.
-    {"ticker": "JBSS32.SA", "name": "JBS", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Consumer",
-     "ratio_breaks": {"2025-06-09": 2.0}},
     {"ticker": "ALUP11.SA", "name": "Alupar", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "CMIG4.SA", "name": "Cemig", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "AXIA3.SA", "name": "AXIA Energia", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
@@ -825,18 +819,12 @@ assets = [
     {"ticker": "ISAE3.SA", "name": "ISA Energia Brasil ON", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CPLE3.SA", "name": "Copel", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
     {"ticker": "EQTL3.SA", "name": "Equatorial", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s", "hold": "s"},
-    # EQPA3: após o corte automático (salto de 20x em 27/12/2012), o Yahoo ainda repete 4,39, 1,54 e
-    # 0,585 sem volume até 22/04/2013, até 2x o primeiro negócio real (0,268 em 23/04/2013). Esses
-    # preços criavam um drawdown artificial de -90% que levava o CAGR Hist a 0,1% e o P95 a -88%.
-    {"ticker": "EQPA3.SA", "name": "Equatorial Pará", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities",
-     "history_start": "2013-04-23"},
     {"ticker": "ENGI11.SA", "name": "Energisa", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "ENGI4.SA", "name": "Energisa PN", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CLSC4.SA", "name": "Celesc", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "CEBR3.SA", "name": "CEB", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CEEB3.SA", "name": "Coelba", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "EKTR4.SA", "name": "Elektro", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
-    {"ticker": "GEPA4.SA", "name": "Rio Paranapanema", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities"},
     {"ticker": "CGAS5.SA", "name": "Comgás", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Utilities", "favorite": "s"},
     {"ticker": "BBAS3.SA", "name": "Banco do Brasil", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
     {"ticker": "BPAC11.SA", "name": "BTG Pactual", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Financials", "favorite": "s", "hold": "s"},
@@ -892,10 +880,6 @@ assets = [
     # pregões de 2014 a 2022, 1,00000 depois), sem evento nem gap de abertura em 29/03: salto artificial.
     {"ticker": "FRAS3.SA", "name": "Fras-le", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials",
      "history_start": "2014-01-08", "ratio_breaks": {"2022-03-29": 1.025}},
-    # KEPL3: 2000-2006 repete o mesmo preço sem volume e 2007 traz a recapitalização (-48% e -43%
-    # em dias isolados, com cara de subscrição sem ajuste). Começa depois dela.
-    {"ticker": "KEPL3.SA", "name": "Kepler Weber", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials",
-     "history_start": "2008-01-02"},
     {"ticker": "TGMA3.SA", "name": "Tegma", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},
     {"ticker": "ROMI3.SA", "name": "Romi", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials", "favorite": "s"},
     {"ticker": "EMBJ3.SA", "name": "Embraer", "buy": 35, "sell": 70, "ultra": 40, "setor": "Brasil", "industria": "Industrials"},

@@ -5,7 +5,7 @@
  "baseline_tag": "fundamentals-v1.2",
  "spec_file": "methodology_revisions.json",
  "spec_sha256": "cb80e629ebcc49d1d9c85b277d873a6c5e72f1242f8cd4d4c0959b5422afdc49",
- "frozen_code_sha256": "5ecc12f59d6c7cdaa6597b23c28a2a2e65f6b61dc58e13e14b7ae109ead0887a",
+ "frozen_code_sha256": "5eb121e0344fad5cfc9b6920f7da872c6a33e32bf002e34ed894118fcddf0c8d",
  "files": {
   "__init__.py": "5dc310ac0d0315865385ca6db7d8179fcfd3c8ef4128fd76679b474a049e6a8e",
   "build.py": "1366d1f4f4a7a9ad06a48667bd41328610c80c235497029dc57c2be79c7c78fb",
@@ -17,7 +17,7 @@
   "methodology_revisions.json": "cb80e629ebcc49d1d9c85b277d873a6c5e72f1242f8cd4d4c0959b5422afdc49",
   "methodology_v1_2.json": "2ff7297eb7690f251dd3286a8fe13d033525b981fa7d8ce1b188a837cb49a6c7",
   "metrics.py": "29ce1197b18f6fa81de2d596014e19292a9eb8ddcf5781f64eb274b4c581d1ad",
-  "overrides.json": "eeeca644a86f71f776a301b3c64ceeba59a7af3284e1739c975ba59d0aa2afea",
+  "overrides.json": "803ebbcd9a3f65fa6f0d8ccbbfcf524caa3ca2b3267eefb104da2ad1b28a1622",
   "pipeline.py": "2f9f2d591f6bfb44584345ddceede38fe40792ecba81f6eaecdc437156f5efd3",
   "run12.py": "a75b468e99756dcacf7e61155206952b54c34f853e83650500285db69a94c2e2",
   "scoring.py": "39bb293e7f2c9a133723e152fd435e97ad43a9ff58a6dae83a4396175a2fea08",

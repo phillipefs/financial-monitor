@@ -182,10 +182,6 @@
   "SNDK": {
    "cyclical": true
   },
-  "JBSS32.SA": {
-   "cnpj": "02.916.265/0001-60",
-   "identity_note": "BDR of JBS N.V. since 06/2025; CVM history of JBS S.A. used (stitched identity)"
-  },
   "ISAE3.SA": {
    "share_class_group": "ISAE"
   },
@@ -209,10 +205,6 @@
   },
   "SAPR4.SA": {
    "share_class_group": "SAPR"
-  },
-  "EQPA3.SA": {
-   "cnpj": "04.895.728/0001-80",
-   "identity_note": "Equatorial Para (CNPJ from CVM registry; ticker absent from the FCA securities file)"
   },
   "XOM": {
    "predecessor_ciks": [

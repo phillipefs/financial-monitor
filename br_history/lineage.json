@@ -126,13 +126,6 @@
         "evidence": "Ticker change TRNA11 -> TAEE11 (Terna Participacoes -> Taesa). Last TRNA11 close and first TAEE11 open differ by 2.3%. Yahoo's TAEE11 history is TRNA11 (stable in 99% of 899 sessions)."
       }
     ],
-    "EQPA3.SA": [
-      {
-        "ticker": "CELP3",
-        "until": "2019-12-17",
-        "evidence": "Ticker change CELP3 -> EQPA3 (Celpa -> Equatorial Para). Last CELP3 close and first EQPA3 open differ by 3.9%. Yahoo's EQPA3 history is CELP3 (ratio 1.000, stable in 97% of 964 sessions)."
-      }
-    ],
     "WEGE3.SA": [
       {
         "ticker": "ELMJ4",
