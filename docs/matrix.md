@@ -1,6 +1,6 @@
 # RSI Matrix
 
-The main table and its filters (`RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `RISKZONE_SCRIPT`, `FUNDAMENTALS_SCRIPT`, `SEARCH_PREVIEW_SCRIPT` and the row builder in `generate_dashboard.py`).
+The main table and its filters (`RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `MATRIX_BADGES_SCRIPT`, `RISKZONE_SCRIPT`, `FUNDAMENTALS_SCRIPT`, `SEARCH_PREVIEW_SCRIPT` and the row builder in `generate_dashboard.py`).
 
 ## Signals
 
@@ -40,7 +40,18 @@ The main table and its filters (`RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `
 - `Favorites` narrows the active filters to assets flagged `favorite` in `finance_stocks.py::assets` (good companies the owner monitors closely).
 - `Hold` narrows to assets flagged `hold` (profitable, perennial companies the owner would buy and keep for the long term). It is not a list of current positions.
 - `Beat Index` narrows to stocks whose total-return CAGR beat the local benchmark (Ibovespa or SPY, from `profitability/config.json`) over 5Y, 10Y and the full common history, on the same observed weeks (`_beat_index_matches`). FIIs, BDRs and excluded assets are out.
-- The toggles combine with each other and with the menus. Rows carry `data-favorite`, `data-hold` and `data-beat-index`, which other views (the Backtest Results Quick select) read.
+- The toggles combine with each other and with the menus. Rows carry `data-favorite`, `data-hold` and `data-beat-index`; the Backtest Results Quick select reads the first two.
+
+## Badges
+
+- Earned badges sit under the asset name, computed in Python (`_matrix_badges`), in this order:
+  - `Top in sector` (trophy): among the Beat Index stocks (no FIIs, BDRs or excluded assets) with a 10Y window, the eligible ones beat their benchmark over both the 5Y and the 10Y windows of the Beat Index. They are ranked by the 10Y CAGR (the `CAGR 10Y` window, unrounded) inside each sector, Brazil and the U.S. separately. The sector's size sets the podium: the top 5 where it has 10 or more stocks with a 10Y window (`SECTOR_TOP_WIDE_MIN`), the top 3 elsewhere; a sector with no eligible stock has no trophy. Each trophy shows its rank among the eligible stocks: gold, silver and bronze for #1 to #3, gray for #4 and #5.
+  - `Beat Index`: the Beat Index filter's rule, so it matches `data-beat-index`. It adds the full common history to the trophy's 5Y and 10Y test, so most trophy holders also hold it.
+  - `Safe2Y` (shield): every RSI backtest entry closed at 2Y, 3Y, 5Y and 10Y ended positive, with at least 5 closed at 2Y. Any asset, not only stocks.
+  - `Deep Dip`: in at least half of the RSI backtest entries closed at 1Y (5 or more), the first-year MAE reached −30% or worse.
+  - `Long Recovery` (hourglass): the longest stretch below a previous all-time high lasted 9 years or more (`LONG_RECOVERY_YEARS`). The peak is the true one, from the whole history; only stretches that recovered within the last 20 years, or are still open, count, and an open one runs to the last observed week. Weekly dividend-adjusted closes of the Drawdown Map; filled weeks never set a peak or end a stretch. Currencies are out.
+- Hovering, tapping or focusing a badge opens its card, drawn by `MATRIX_BADGES_SCRIPT` from numbers computed in Python (`MATRIX_BADGES`). Every card has the same neutral frame; only the header icon takes the badge's color (a trophy card looks the same at every rank). The trophy card shows the rank among the eligible stocks on a strip of the sector and the 5Y and 10Y CAGRs against the index; Beat Index, its three windows; stocks are green and the index takes its market's color (SPY blue, Ibovespa orange), with the edge in pp per year (two decimals when the shown CAGRs round to the same value). Safe2Y shows the closed entries per horizon and the weakest return; Deep Dip, each entry's worst first-year fall against the −30% line, the typical and deepest falls and how many deep falls were back above the entry price two years later; Long Recovery, the longest and the current stretch against the 9-year line, the peak and recovery years (`Ongoing`) and the stretch's maximum drawdown. A badge never expands its row. The legend under the command bar counts each badge and gives its rule.
+- Descriptive only: badges feed no matrix filter, Setup Buy, Priority or zone, and are independent of the Profitability and Fundamentals tabs. The Backtest Results tab shows them under each asset name, and its `Assets` menu can pick assets by badge.
 
 ## Sector Radar and search
 

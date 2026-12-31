@@ -32,6 +32,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 
 - Per asset, in this order: win rate (completed holds that closed positive, rounded like the report: one decimal, then an integer), `Average return`, average MAE 1Y, median edge 1Y over `base_12m.med` (the whole history), the Wilson 95% floor of the 1Y win rate (`Confidence`) and the last entry.
 - `Average return` shows, at 1, 2, 3, 5 and 10 years, three fixed rows labelled once per asset: average and median (in-progress operations at their latest close, like the report's holding-period table) and the return per year (the report's `Avg / Year`: completed operations only; `open` until one completes, `—` without operations). `Total` / `Per yr` picks what the horizon pills sort by.
+- The `Asset` column shows the asset's matrix badges under its name, drawn as in the matrix. Hovering or tapping one opens its card (`MATRIX_BADGES_SCRIPT`), never the report.
 - The default rank: 1Y win rate, then average 1Y, 2Y and 3Y returns, then operations, then name.
 - Each horizon tile shows average, median, per year, win rate and, with a zone or Risk set, the change in win rate, average and per-year return against the pure RSI setup on the same assets and period. That baseline only counts the entries the filter can judge (with a Walk-Forward line; with a Risk score on some fill): otherwise the warm-up years bias it (RiskW1 ≤ 0.30 at 5Y read −43.8 pp against all entries and +8.0 pp against the judgeable ones).
 
@@ -41,7 +42,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 - `RiskD1` and `RiskW1` (≤ 0.50 / 0.40 / 0.30 / 0.20) follow the report's cards exactly (`riskView`): fills at or below the level on two decimals, a partial operation measured from its kept fills (`rv`), one with none left out.
 - `Period` filters by the signal year (histogram bars, Shift-click for a range, From/To, presets).
 - `History` keeps assets with at least 5–25 years.
-- `Assets` picks assets by hand or by Quick select: `favorite`, `hold` and the matrix's Beat Index, read from the matrix rows; two or more groups intersect.
+- `Assets` picks assets by hand, by Quick select (`favorite` and `hold`, read from the matrix rows) or by badge (the matrix's five badges, from `MATRIX_BADGES`; Beat Index is one of them). Quick select groups intersect. Badges match `Any` by default (an asset with at least one selected badge) or `All` (every one), and an asset must pass both parts. Picking an asset by hand drops the picks.
 - Each control has its own accent color.
 - Each menu option counts the operations it would keep with the other filters, Evidence and Confidence included; `History` counts the assets the table would show.
 

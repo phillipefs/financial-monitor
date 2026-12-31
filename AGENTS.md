@@ -21,7 +21,7 @@ A static market dashboard. `generate_dashboard.py` collects prices (Yahoo Financ
 | Asset universe, flags, RSI and signals | `finance_stocks.py` |
 | Crypto prices (CoinMetrics) | `onchain.py` |
 | Generator: data, payload and the page's CSS/JS constants | `generate_dashboard.py` (about 15k lines) |
-| Matrix | `RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `RISKZONE_SCRIPT`, `FUNDAMENTALS_SCRIPT`, `SEARCH_PREVIEW_SCRIPT` |
+| Matrix | `RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `MATRIX_BADGES_SCRIPT`, `RISKZONE_SCRIPT`, `FUNDAMENTALS_SCRIPT`, `SEARCH_PREVIEW_SCRIPT` |
 | Drawdown Map | `DRAWDOWN_SCRIPT`, `_build_dd_entry` |
 | RSI backtest report and Backtest Results tab | `BACKTEST_SCRIPT`, `BACKTEST_RESULTS_SCRIPT`, `_build_rsi_backtest`, `_tag_signal_zones` |
 | Data Quality tab | `DATA_CONTRACT_SCRIPT`, `_build_data_contract` |
@@ -38,7 +38,7 @@ Read the doc before changing its area.
 - [docs/data-sources.md](docs/data-sources.md): sources and fallbacks, per-asset price fixes, weekly grid and anchors, data-quality notes.
 - [docs/drawdown-map.md](docs/drawdown-map.md): windows, Walk-Forward and In-Sample lines, Results, entry dots, traded prices.
 - [docs/rsi-backtest.md](docs/rsi-backtest.md): entry rule, the per-asset report and its Risk cards, the Backtest Results tab.
-- [docs/matrix.md](docs/matrix.md): signals, CAGR and Risk columns, command bar, Setup Buy, Priority, Favorites/Hold/Beat Index, Sector Radar, search, Fundamentals column.
+- [docs/matrix.md](docs/matrix.md): signals, CAGR and Risk columns, command bar, Setup Buy, Priority, Favorites/Hold/Beat Index, badges, Sector Radar, search, Fundamentals column.
 - [br_history/README.md](br_history/README.md): the B3 archive, per-asset review, promotion, FNET distributions.
 - [profitability/README.md](profitability/README.md): Profitability layout, formulas, versions and validation.
 - [README.md](README.md): setup, GitHub Pages, Fundamentals methodology and refresh.

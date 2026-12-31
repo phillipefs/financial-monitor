@@ -44,8 +44,8 @@ from br_history.history import (
 )
 import profitability
 from profitability.cdi import fetch_cdi
-from profitability.series import Weekly, weekly
-from profitability.walkforward import chart_window_cagr, wf_lines
+from profitability.series import Weekly, minus_years, weekly
+from profitability.walkforward import chart_window_cagr, js_round1, wf_lines
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
@@ -2369,10 +2369,10 @@ body:has(.dd-modal[open]){overflow:hidden}
 .map-top h5{color:#889ab0}
 .map-position strong{font:800 clamp(1.8rem,2.7vw,2.3rem)/1.15 var(--mono);letter-spacing:-.055em;color:var(--dq-accent)}
 .map-position span,.map-label p{font-size:.76rem;line-height:1.45;color:#afbed1}
-/* Four price and drawdown metrics above five risk and return metrics. */
-.dd-chips{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:6px}
-.dd-chip{grid-column:span 4;display:flex;flex-direction:column;gap:3px;border:1px solid var(--dd-border);background:#ffffff03;border-radius:9px;padding:8px 11px;min-width:0}
-.dd-chip:nth-child(-n+4){grid-column:span 5}
+/* Five price and drawdown metrics above six risk and return metrics. */
+.dd-chips{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:6px}
+.dd-chip{grid-column:span 10;display:flex;flex-direction:column;gap:3px;border:1px solid var(--dd-border);background:#ffffff03;border-radius:9px;padding:8px 11px;min-width:0}
+.dd-chip:nth-child(-n+5){grid-column:span 12}
 .dd-chip .k{font-size:11px;color:#b0bdd0;font-weight:600}
 .dd-chip .meta{font-size:.64rem;line-height:1.23;color:#90a0b7;font-weight:500}
 .dd-chip .v{font-family:var(--mono);font-size:.94rem;font-weight:800;letter-spacing:-.04em;overflow-wrap:anywhere}
@@ -3069,8 +3069,10 @@ DRAWDOWN_SCRIPT = r"""
         chip(win?"High · "+tag:"All-time high",moeda+" "+fmtNum(athNow),"warn",athMeta)+
         chip("Current DD · 5Y",s.cd5==null?"—":fmtPct(s.cd5),s.cd5<-15?"neg":"warn")+
         chip("Worst drawdown",fmtPct(md),"neg",mdd)+
+        uwNowChip(A.uw)+
         chip("P95 · "+pctTag,ready?fmtPct(lines.p95):"—","",!ready?"Insufficient calibration history":pit?weekOf(lines.applies):"")+
         chip("Time underwater",Math.round(uw)+"%","")+
+        uwLongestChip(A.uw)+
         chip("CAGR · 5Y",chartCagrText(s.c5),s.c5==null?"":s.c5>=0?"pos":"neg")+
         chip("CAGR · 10Y",chartCagrText(s.c10),s.c10==null?"":s.c10>=0?"pos":"neg")+
         chip("CAGR · "+tag,chartCagrText(s.cagr),s.cagr>=0?"pos":"neg")+
@@ -3117,7 +3119,19 @@ DRAWDOWN_SCRIPT = r"""
       if(el.classList.contains("pm-fills")) el.addEventListener("click",show);
     });
   }
-  function chip(k,v,cls,meta){ return '<div class="dd-chip"><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
+  function chip(k,v,cls,meta,title){ return '<div class="dd-chip"'+(title?' title="'+title+'"':'')+'><span class="k">'+k+'</span><span class="v '+cls+'">'+v+'</span>'+(meta?'<span class="meta">'+meta+'</span>':"")+'</div>'; }
+  /* Underwater durations: the Long Recovery reading (true peak, whole history), fixed whatever the window */
+  const UW_TIP="Measured from the true peak over the whole history, whatever the window. Longest: the longest stretch below a previous high that recovered within the last 20 years or is still open (the Long Recovery badge marks 9 years or more).";
+  function uwDate(iso){ return monthYear(new Date(iso+"T12:00:00Z")); }
+  function uwYears(v){ return Number(v).toFixed(1)+" years"; }
+  function uwNowChip(U){
+    return U&&U.cur>0?chip("Underwater now",uwYears(U.cur),"","below the "+uwDate(U.cf)+" peak",UW_TIP)
+                     :chip("Underwater now","At peak","pos","at the all-time high",UW_TIP);
+  }
+  function uwLongestChip(U){
+    return U&&U.y!=null?chip("Longest underwater",uwYears(U.y),"",uwDate(U.from)+" → "+(U.to?uwDate(U.to):"Ongoing")+" · max "+fmtPct(U.dd),UW_TIP)
+                       :chip("Longest underwater","—","","none in the last 20 years",UW_TIP);
+  }
   function ddLegend(athNow,last,s,tag){
     if(s.status!=="ready") return '<div class="dd-leg">Insufficient calibration history</div>';
     const moeda=A.moeda||"";
@@ -3956,6 +3970,14 @@ $B .btb-qtog.on .btb-ck{background:#061016;border-color:#061016;color:var(--c)}
 $B .btb-qtog.on .btb-ck::before{content:"\2713"}
 $B .btb-qtog.on b{color:#061016;background:rgba(6,16,22,.16)}
 $B .btb-qhint{width:100%;color:var(--rm-dim);font-size:.66rem;font-weight:600}
+$B .btb-bic{display:inline-grid;place-items:center;color:var(--c)}
+$B .btb-bic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+$B .btb-qtog.on .btb-bic{color:#061016}
+$B .btb-qrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+$B .btb-bmode{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rm-line);border-radius:999px}
+$B .btb-bmode button{padding:2px 10px;border:0;border-radius:999px;background:none;color:var(--rm-muted);font:800 .64rem var(--mono);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+$B .btb-bmode button:hover{color:var(--rm-text)}
+$B .btb-bmode button.on{background:var(--mk,#b396ff);color:#061016}
 $B .btb-asearch{width:100%;padding:8px 10px;border:1px solid var(--rm-line);border-radius:8px;background:#0c151c;color:var(--rm-text);font-size:.8rem;outline:none}
 $B .btb-asearch:focus{border-color:color-mix(in srgb,var(--mk,var(--rm-cyan)) 60%,transparent)}
 $B .btb-aact{display:flex;align-items:center;gap:6px;margin-top:8px}
@@ -4111,6 +4133,9 @@ $B .btb-asset{min-width:150px}
 $B .btb-aw{display:flex;align-items:center;gap:9px}
 $B .btb-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 20%,transparent)}
 $B .btb-asset b{display:block;color:var(--rm-text);font-size:.85rem;line-height:1.25;white-space:nowrap}
+/* the matrix badges under the asset (MATRIX_BADGES_CSS); the cell's b rule must not reach the trophy's rank */
+$B .btb-bdgs{display:flex;align-items:center;gap:4px;margin-top:4px}
+$B .btb-asset .btb-bdgs .bdg b{display:inline;font:800 .66rem/1 var(--mono);color:var(--c)}
 $B .btb-table .r{text-align:right}
 $B .btb-fresh{display:inline-block;margin-left:7px;padding:2px 7px;border:1px solid rgba(38,208,232,.3);border-radius:999px;background:rgba(38,208,232,.14);color:var(--rm-cyan);font:800 .62rem var(--mono);text-transform:uppercase;vertical-align:middle}
 $B .btb-open{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--rm-line);border-radius:8px;background:rgba(38,208,232,.06);color:var(--rm-cyan);cursor:pointer}
@@ -4287,9 +4312,11 @@ BACKTEST_RESULTS_SCRIPT = r"""
   /* The matrix's toggle colors */
   var GROUPS=[
     {k:'fav',label:'Favorites',short:'&#9733; Fav',c:'#f1bc4b',tip:'Assets flagged favorite: good companies you monitor closely'},
-    {k:'hold',label:'Hold',short:'Hold',c:'#48c8dc',tip:'Assets flagged hold: profitable, perennial companies to buy and keep for the long term'},
-    {k:'beat',label:'Beat Index',short:'Beat',c:'#79d9a8',tip:'Stocks with a higher total-return CAGR than Ibovespa or SPY in 5Y, 10Y and the full common history (the matrix&#39;s Beat Index)'}
+    {k:'hold',label:'Hold',short:'Hold',c:'#48c8dc',tip:'Assets flagged hold: profitable, perennial companies to buy and keep for the long term'}
   ];
+  /* The matrix badges (MATRIX_BADGES, computed in Python); MATRIX_BADGES_SCRIPT draws their cards in this tab too */
+  var BD=window.MATRIX_BADGES||{},BROWS=BD.rows||{},BNAMES=BD.names||{},BRULES=BD.rules||{},BICONS=BD.icons||{};
+  var BKINDS=(BD.order||[]).filter(function(k){return BNAMES[k];});
   var ACC={base:'#26d0e8',zone:'#fc8786',risk:'#ff9d5c',period:'#6ea2ff',hist:'#f1bc4b',assets:'#b396ff'};
   /* Evidence and Confidence wear the colors of the table columns they gate: Win rate (green) and Confidence (gold) */
   var GATE={ev:'#2ee6a6',cf:'#f5c34b'};
@@ -4354,14 +4381,14 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var base=bt.base_12m||null;
     return {key:key,tk:String(a.tk||key),name:String(a.name||key),grupo:String(a.grupo||''),years:num(a.years),
       start:start,end:isNaN(end)?NOW:end,threshold:(bt.threshold==null?null:bt.threshold),mcap:(bt.monthly_cap==null?null:bt.monthly_cap),
-      rows:rows,baseMed:(base&&base.med!=null)?Number(base.med):null,fav:false,hold:false,beat:false};
+      rows:rows,baseMed:(base&&base.med!=null)?Number(base.med):null,fav:false,hold:false,bdg:BROWS[key]||null};
   });
   var BY_KEY={};ASSETS.forEach(function(a){BY_KEY[a.key]=a;});
   var MINY=THIS_YEAR,MAXY=THIS_YEAR,TOTAL_OPS=0;
   ASSETS.forEach(function(a){a.rows.forEach(function(r){if(r.y<MINY)MINY=r.y;if(r.y>MAXY)MAXY=r.y;TOTAL_OPS++;});});
   var TOTAL_ASSETS=ASSETS.length;
   var PRESETS=[['All',MINY,MAXY],['Since 2010',2010,MAXY],['Last 10Y',MAXY-9,MAXY],['Last 5Y',MAXY-4,MAXY]];
-  /* favorite / hold flags and the Beat Index set, as the matrix rows carry them */
+  /* favorite / hold flags, as the matrix rows carry them */
   function readFlags(){
     var rows=document.querySelectorAll('tr.asset-row[data-ticker]'),byTk={};
     Array.prototype.forEach.call(rows,function(row){byTk[row.getAttribute('data-ticker')]=row;});
@@ -4369,7 +4396,6 @@ BACKTEST_RESULTS_SCRIPT = r"""
       var row=byTk[a.key.toLowerCase()];
       a.fav=!!row&&row.getAttribute('data-favorite')==='s';
       a.hold=!!row&&row.getAttribute('data-hold')==='s';
-      a.beat=!!row&&row.getAttribute('data-beat-index')==='s';
     });
   }
 
@@ -4418,7 +4444,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   /* The tab's aggregates for one asset: _build_rsi_backtest's formulas on the operations that remain. Average and
      median include in-progress operations at their latest close; win rate and the Wilson floor count completed holds. */
   function statsOf(a,ops,f){
-    var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,
+    var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,bdg:a.bdg,
       count:ops.length,total:a.rows.length,h:{}};
     HOR.forEach(function(y){
       var list=[],closed=[],ann=[];
@@ -4486,7 +4512,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   }
 
   /* ================= state ================= */
-  var F={zones:{},rd:null,rw:null,years:null,minHist:0,assets:{},groups:{},aq:''};
+  var F={zones:{},rd:null,rw:null,years:null,minHist:0,assets:{},groups:{},badges:{},bmode:'any',aq:''};
   var lastYear=null,markets={},minClosed=0,minConf=0,sortKey='rank',sortDir='asc',openMenu=null,RANK={},CTX=null;
   var retMode='avg';                      /* the Average return pills sort by the total (avg) or the per-year return (py) */
   var LOSE={y:null,key:null,sort:'ret'};  /* the losing-operations dialog: horizon, one asset or all, sort */
@@ -4517,14 +4543,33 @@ BACKTEST_RESULTS_SCRIPT = r"""
   }
   function periodOn(){return !!F.years;}
   function setupOn(){return coreOn()||periodOn();}
-  /* Quick select: Favorites, Hold, Beat Index tick their assets; two or more = assets in all of them, as in the matrix */
+  /* Quick select (Favorites, Hold) and the badges tick their assets. Quick select groups intersect, as in the matrix;
+     the badges match Any (at least one selected badge, the default) or All (every one); both parts must hold. */
   function groupOK(a){return Object.keys(F.groups).every(function(k){return a[k];});}
-  function groupsLabel(short){return GROUPS.filter(function(g){return F.groups[g.k];}).map(function(g){return short?g.short:g.label;}).join(' + ');}
+  function badgeOK(a){
+    var ks=Object.keys(F.badges),has=function(k){return !!(a.bdg&&a.bdg[k]);};
+    return !ks.length||(F.bmode==='all'?ks.every(has):ks.some(has));
+  }
+  function picks(){return nKeys(F.groups)+nKeys(F.badges);}
+  function pickOK(a){return groupOK(a)&&badgeOK(a);}
+  function groupsLabel(short){
+    var l=GROUPS.filter(function(g){return F.groups[g.k];}).map(function(g){return short?g.short:g.label;});
+    var b=BKINDS.filter(function(k){return F.badges[k];});
+    var all=F.bmode==='all';
+    if(short&&b.length>1)l.push((all?'all ':'any of ')+b.length+' badges');
+    else if(b.length)l.push(b.map(function(k){return esc(BNAMES[k]);}).join(all?' + ':' or '));
+    return l.join(' + ');
+  }
+  /* a badge's color: its matrix legend icon's, so it follows the theme */
+  function badgeColor(k){
+    var el=document.querySelector('#matrix .bdg-lg[data-badge="'+k+'"] .bdg');
+    return (el&&getComputedStyle(el).getPropertyValue('--c').trim())||'#94a2b8';
+  }
   function applyGroups(){
     F.assets={};
-    if(nKeys(F.groups))ASSETS.forEach(function(a){if(groupOK(a))F.assets[a.key]=true;});
+    if(picks())ASSETS.forEach(function(a){if(pickOK(a))F.assets[a.key]=true;});
   }
-  function assetSelOK(a){return (!nKeys(F.assets)||!!F.assets[a.key])&&(!nKeys(F.groups)||groupOK(a));}
+  function assetSelOK(a){return (!nKeys(F.assets)||!!F.assets[a.key])&&(!picks()||pickOK(a));}
   function marketOK(a){return !nKeys(markets)||!!markets[a.grupo];}
   function histOK(a,c){return !c||(a.years!=null&&a.years>=c);}
   function inScope(a){return marketOK(a)&&assetSelOK(a)&&histOK(a,F.minHist);}
@@ -4735,12 +4780,23 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var q=F.aq.trim().toLowerCase();
     var inView=function(a){return marketOK(a)&&histOK(a,F.minHist);};
     var list=ASSETS.filter(inView).slice().sort(function(x,y){return x.name.localeCompare(y.name);});
-    var gn=nKeys(F.groups);
+    var gn=picks(),ng=nKeys(F.groups),nb=nKeys(F.badges),all=F.bmode==='all';
+    var qhint=ng>1?'<span class="btb-qhint">Assets in every selected group</span>':'';
+    var bhint=nb>1||(nb&&ng)?'<span class="btb-qhint">'+(nb>1?(all?'Assets with every selected badge':'Assets with at least one selected badge'):'Assets with the selected badge')+
+      (ng?', inside the Quick select groups':'')+'</span>':'';
     var quick='<div class="btb-qsel"><span class="btb-qlbl">Quick select</span>'+GROUPS.map(function(g){
       var n=ASSETS.filter(function(a){return a[g.k]&&inView(a);}).length,on=!!F.groups[g.k];
       return '<button type="button" class="btb-qtog'+(on?' on':'')+'" data-group-sel="'+g.k+'" style="--c:'+g.c+'" aria-pressed="'+on+'" title="'+g.tip+'">'+
         (g.k==='fav'?'<span class="btb-star" aria-hidden="true">&#9733;</span>':'<span class="btb-ck" aria-hidden="true"></span>')+g.label+'<b>'+n+'</b></button>';
-    }).join('')+(gn>1?'<span class="btb-qhint">Assets in all selected groups</span>':'')+'</div>';
+    }).join('')+qhint+'</div>';
+    /* the matrix badges: each toggle counts the assets holding it in the markets and history shown */
+    var bmode='<span class="btb-bmode" role="group" aria-label="Badges match">'+[['any','Any','Assets with at least one selected badge'],['all','All','Assets with every selected badge']].map(function(o){
+      return '<button type="button" data-bmode="'+o[0]+'" class="'+(F.bmode===o[0]?'on':'')+'" aria-pressed="'+(F.bmode===o[0])+'" title="'+o[2]+'">'+o[1]+'</button>';}).join('')+'</span>';
+    if(BKINDS.length)quick+='<div class="btb-qsel btb-bsel"><span class="btb-qlbl btb-qrow">Badges'+bmode+'</span>'+BKINDS.map(function(k){
+      var n=ASSETS.filter(function(a){return a.bdg&&a.bdg[k]&&inView(a);}).length,on=!!F.badges[k];
+      return '<button type="button" class="btb-qtog'+(on?' on':'')+'" data-badge-sel="'+k+'" style="--c:'+badgeColor(k)+'" aria-pressed="'+on+'" title="'+esc(BRULES[k]||'')+'">'+
+        '<span class="btb-bic" aria-hidden="true">'+(BICONS[k]||'')+'</span>'+esc(BNAMES[k])+'<b>'+n+'</b></button>';
+    }).join('')+bhint+'</div>';
     var status=gn?groupsLabel()+' &middot; '+ctx.scope.length+' assets':(nKeys(F.assets)?nKeys(F.assets)+' selected':'all assets');
     return quick+'<input type="search" class="btb-asearch" data-asset-q placeholder="Search assets" value="'+esc(F.aq)+'" autocomplete="off" aria-label="Search assets">'+
       '<div class="btb-aact"><button type="button" data-asset-all>Select visible</button><button type="button" data-asset-clear>Clear</button><span>'+status+'</span></div>'+
@@ -4753,7 +4809,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
       }).join('')+'</div>';
   }
   function assetsCtl(ctx){
-    var keys=Object.keys(F.assets),n=keys.length,gn=nKeys(F.groups);
+    var keys=Object.keys(F.assets),n=keys.length,gn=picks();
     var dots=keys.slice(0,5).map(function(k){var a=BY_KEY[k];return a?'<i class="btb-mdot" style="--c:'+mk(a.grupo).c+'"></i>':'';}).join('');
     var val=gn?groupsLabel(true)+' &middot; '+ctx.scope.length:(n?'<span class="btb-dots">'+dots+'</span>'+n+' selected':'All '+TOTAL_ASSETS);
     /* 5. the asset list is built only while its popover is open */
@@ -4775,13 +4831,16 @@ BACKTEST_RESULTS_SCRIPT = r"""
     if(F.rw!=null)ch.push(achip('RiskW1 &le; '+F.rw.toFixed(2),RISK_COL[String(F.rw)],'rw'));
     if(periodOn())ch.push(achip(yearsLabel(),ACC.period,'period'));
     if(F.minHist)ch.push(achip('History &ge; '+F.minHist+'y',ACC.hist,'hist'));
-    if(nKeys(F.groups))ch.push(achip(groupsLabel()+' &middot; '+ctx.scope.length+' assets',GROUPS.filter(function(g){return F.groups[g.k];})[0].c,'assets'));
+    if(picks()){
+      var g0=GROUPS.filter(function(g){return F.groups[g.k];})[0],b0=BKINDS.filter(function(k){return F.badges[k];})[0];
+      ch.push(achip(groupsLabel()+' &middot; '+ctx.scope.length+' assets',g0?g0.c:badgeColor(b0),'assets'));
+    }
     else if(nKeys(F.assets))ch.push(achip(nKeys(F.assets)+' assets',ACC.assets,'assets'));
     if(minClosed)ch.push(achip('Evidence '+minClosed+'+ closed',GATE.ev,'ev'));
     if(minConf)ch.push(achip('Confidence &ge; '+minConf+'%',GATE.cf,'cf'));
     return ch.length?'<span class="btb-achips">'+ch.join('')+'</span>':'';
   }
-  function anyFilter(){return setupOn()||nKeys(F.assets)>0||nKeys(F.groups)>0||!!F.minHist||!!minClosed||!!minConf;}
+  function anyFilter(){return setupOn()||nKeys(F.assets)>0||picks()>0||!!F.minHist||!!minClosed||!!minConf;}
   function setupBar(ctx){
     var notes=notesList(ctx);
     return '<section class="btb-setup" aria-label="Setup builder"><div class="btb-sbar">'+
@@ -4835,11 +4894,21 @@ BACKTEST_RESULTS_SCRIPT = r"""
       return !q||(r.tk+' '+r.name+' '+mk(r.grupo).name+' '+r.grupo).toLowerCase().indexOf(q)!==-1;
     });
   }
+  /* the asset's matrix badges, as the matrix draws them (_badge_button); hover or tap opens the card, never the report */
+  function badgeLine(r){
+    var e=r.bdg;if(!e)return '';
+    var h=BKINDS.filter(function(k){return e[k];}).map(function(k){
+      var d=e[k],top=k==='top';
+      return '<button type="button" class="bdg bdg-'+k+(top?' r'+d.rank+' rn':'')+'" data-badge="'+k+'" data-tk="'+esc(r.key)+'" aria-label="'+
+        esc(top?'Top '+d.of+' in sector, #'+d.rank:BNAMES[k])+'">'+(BICONS[k]||'')+(top?'<b>'+d.rank+'</b>':'')+'</button>';
+    }).join('');
+    return h?'<span class="btb-bdgs">'+h+'</span>':'';
+  }
   function rowHtml(r,ctx){
     var rk=rankOf(r),m=mk(r.grupo);
     return '<tr class="btb-row'+(rk&&rk<=3?' btb-top':'')+'" data-key="'+esc(r.key)+'">'+
       '<td class="btb-rank g-id">'+(rk==null?'&mdash;':rk)+'</td>'+
-      '<td class="btb-asset st g-id"><div class="btb-aw"><i class="btb-dot" style="--c:'+m.c+'" title="'+esc(m.name)+'"></i><div><b>'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+' &middot; '+esc(m.name)+'</span></div></div></td>'+
+      '<td class="btb-asset st g-id"><div class="btb-aw"><i class="btb-dot" style="--c:'+m.c+'" title="'+esc(m.name)+'"></i><div><b class="bdg-nm">'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+' &middot; '+esc(m.name)+'</span>'+badgeLine(r)+'</div></div></td>'+
       '<td class="r g-id"><span class="btb-n">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
       '<td class="r g-id" data-c="count"><span class="btb-n">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+'"':'')+'>'+(ctx.so?'of '+r.total+' &middot; ':'')+'RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
       HOR.map(function(y,i){var w=r['win'+y],wd=r['wd'+y];
@@ -5037,10 +5106,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
     tb.innerHTML=visibleRows(CTX).map(function(r){return rowHtml(r,CTX);}).join('')||
       '<tr><td colspan="22" class="btb-empty">No asset matches the active filters.</td></tr>';
   }
-  function resetSetup(){F.zones={};F.rd=null;F.rw=null;F.years=null;F.minHist=0;F.assets={};F.groups={};F.aq='';lastYear=null;minClosed=0;minConf=0;}
+  function resetSetup(){F.zones={};F.rd=null;F.rw=null;F.years=null;F.minHist=0;F.assets={};F.groups={};F.badges={};F.bmode='any';F.aq='';lastYear=null;minClosed=0;minConf=0;}
   function clearOne(k){
     if(k==='zone')F.zones={};else if(k==='rd')F.rd=null;else if(k==='rw')F.rw=null;
-    else if(k==='period'){F.years=null;lastYear=null;}else if(k==='hist')F.minHist=0;else if(k==='assets'){F.assets={};F.groups={};}
+    else if(k==='period'){F.years=null;lastYear=null;}else if(k==='hist')F.minHist=0;else if(k==='assets'){F.assets={};F.groups={};F.badges={};}
     else if(k==='ev')minClosed=0;else if(k==='cf')minConf=0;
   }
   function bind(){
@@ -5051,7 +5120,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
         if(y0>y1){var tmp=y0;y0=y1;y1=tmp;}
         F.years=rangeSet(y0,y1);lastYear=null;render();
       }else if(t.hasAttribute('data-asset')){
-        var k=t.getAttribute('data-asset');F.groups={};if(t.checked)F.assets[k]=true;else delete F.assets[k];render();
+        var k=t.getAttribute('data-asset');F.groups={};F.badges={};if(t.checked)F.assets[k]=true;else delete F.assets[k];render();
       }
     });
     board.addEventListener('input',function(ev){
@@ -5095,12 +5164,14 @@ BACKTEST_RESULTS_SCRIPT = r"""
       }
       if((x=t.closest('[data-preset]'))){var p=PRESETS[+x.getAttribute('data-preset')];F.years=rangeSet(p[1],p[2]);lastYear=null;render();return;}
       if((x=t.closest('[data-group-sel]'))){var gk=x.getAttribute('data-group-sel');if(F.groups[gk])delete F.groups[gk];else F.groups[gk]=true;applyGroups();render();return;}
+      if((x=t.closest('[data-badge-sel]'))){var bk=x.getAttribute('data-badge-sel');if(F.badges[bk])delete F.badges[bk];else F.badges[bk]=true;applyGroups();render();return;}
+      if((x=t.closest('[data-bmode]'))){F.bmode=x.getAttribute('data-bmode');applyGroups();render();return;}
       if(t.closest('[data-asset-all]')){
-        F.groups={};
+        F.groups={};F.badges={};
         Array.prototype.forEach.call(board.querySelectorAll('.btb-arow:not([hidden]) input[data-asset]'),function(i){F.assets[i.getAttribute('data-asset')]=true;});
         render();return;
       }
-      if(t.closest('[data-asset-clear]')){F.assets={};F.groups={};render();return;}
+      if(t.closest('[data-asset-clear]')){F.assets={};F.groups={};F.badges={};render();return;}
       if(t.closest('[data-reset]')){resetSetup();openMenu=null;render();return;}
       if((x=t.closest('[data-clear]'))){clearOne(x.getAttribute('data-clear'));render();return;}
       if((x=t.closest('[data-group]'))){
@@ -11384,6 +11455,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         window = chart_window_cagr(entry, horizon)
         entry["st"][f"c{horizon}"] = window["display"] if window else None
     _tag_signal_zones(key, entry)
+    entry["uw"] = _underwater_payload(entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
     if any(c != "-" for c in close_days):
@@ -12431,9 +12503,10 @@ def _build_sector_radar(df: pd.DataFrame) -> str:
 
 def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict | None = None,
                        show_sector: bool = False, fund: dict | None = None,
-                       beat_index: set[str] | None = None) -> str:
+                       beat_index: set[str] | None = None, badges: dict | None = None) -> str:
     dd_data = dd_data or {}
     beat_index = beat_index or set()
+    badges = badges or {}
     fund_by = (fund or {}).get("by_ticker") or {}
     rows_html = ""
     for sig in SIGNAL_ORDER:
@@ -12574,12 +12647,13 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sector_html = _sector_badge(industria) if industria else '<span class="sec-na">-</span>'
             sector_sort = industria.lower() if industria else ""
             fund_sort, fund_attr, fund_cell = _fund_cell(tkey, fund_by.get(tkey))
+            badge_line = _badge_line(tkey, badges.get(tkey))
             risk_sort, risk_attr, risk_cell = _risk_cell(dd_entry, "D1")
             riskw_sort, riskw_attr, riskw_cell = _risk_cell(dd_entry, "W1")
             rows_html += f'''
             <tr class="asset-row" data-favorite="{favorite}" data-hold="{hold}" data-beat-index="{beat}" data-signal="{r['Signal']}" data-market="{escape(market_key)}"{sector_attr} data-ticker="{escape(str(r['Ticker']).lower())}" data-name="{escape(str(r['Name']).lower())}" data-peak-close="{escape(peak_close, quote=True)}" data-peak-date="{escape(peak_date, quote=True)}" data-dd="{escape(_format_percent(drawdown), quote=True)}" data-cagr="{cagr_attr}" data-cagr10="{c10_attr}" data-cagr5="{c5_attr}" data-rsiw="{rsiw_attr}" data-ddzone="{zone_attr}" data-riskband="{risk_attr}" data-riskwband="{riskw_attr}" data-fund="{fund_attr}" data-yahoo="{escape(yahoo_url, quote=True)}" data-tv="{escape(tv_url or '', quote=True)}">
               <td class="col-tk"><span class="tk-badge">{escape(str(r['Ticker']))}</span></td>
-              <td class="col-name" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div></td>
+              <td class="col-name{" bdg-cell" if badge_line else ""}" data-sort="{escape(asset_name, quote=True)}"><div class="name-cell">{favorite_icon}{name_inner}</div>{badge_line}</td>
               <td class="col-sector" data-sort="{escape(sector_sort, quote=True)}">{sector_html}</td>
               <td class="col-price">{_format_price(r['Weekly_Close'])}</td>
               <td class="col-rsi">{_rsi_meter(rsi_w)}</td>
@@ -13659,6 +13733,264 @@ MATRIX_COMMAND_SCRIPT = r"""
 """
 
 
+MATRIX_BADGES_CSS = r"""
+/* Matrix badges under the asset name (docs/matrix.md, Badges) */
+body.fm .t-assets .asset-row td.col-name.bdg-cell{padding-top:3px;padding-bottom:3px;line-height:1.15}
+.t-assets .col-name .bdg-line{display:flex;align-items:center;gap:4px;margin-top:3px}
+.bdg{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;padding:0;border:1px solid color-mix(in srgb,var(--c) 36%,transparent);border-radius:6px;
+  background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c);cursor:help;transition:background .12s,border-color .12s}
+.bdg svg,.bdg-lg svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bdg:is(:hover,:focus-visible){background:color-mix(in srgb,var(--c) 28%,transparent);border-color:var(--c);outline:none}
+.bdg.rn{width:auto;min-width:18px;gap:1px;padding:0 4px 0 3px;grid-auto-flow:column;background:color-mix(in srgb,var(--c) 9%,transparent)}
+.bdg.rn b{font:800 .66rem/1 var(--mono);color:var(--c)}
+.bdg-top.r1{--c:#f1bc4b}
+.bdg-top.r2{--c:#c5d0de}
+.bdg-top.r3{--c:#d69560}
+.bdg-top:is(.r4,.r5){--c:#9aa8b8}
+.bdg-beat{--c:#79d9a8}
+.bdg-safe{--c:#7aa2ff}
+.bdg-dip{--c:#ff6472}
+.bdg-long{--c:#a78bfa}
+body.theme-light .bdg-top.r1{--c:#c08a12}
+body.theme-light .bdg-top.r2{--c:#7d8a9b}
+body.theme-light .bdg-top.r3{--c:#b06a2e}
+body.theme-light .bdg-top:is(.r4,.r5){--c:#5f6b7a}
+body.theme-light .bdg-beat{--c:#1d9a68}
+body.theme-light .bdg-safe{--c:#3d6bd6}
+body.theme-light .bdg-dip{--c:#d63a4a}
+body.theme-light .bdg-long{--c:#6d4fd1}
+#matrix .bdg-legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rm-line);color:var(--rm-muted);font-size:.76rem}
+#matrix .bdg-legend .bdg-lt{font:800 .64rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--rm-dim)}
+#matrix .bdg-lg{display:inline-flex;align-items:center;gap:7px;padding:0;border:0;background:none;color:var(--rm-text);font:inherit;font-size:.76rem;font-weight:600;line-height:1.2;cursor:help}
+#matrix .bdg-lg .bdg{pointer-events:none}
+#matrix .bdg-lg b{font:700 .7rem var(--mono);color:var(--rm-muted)}
+#matrix .bdg-lg:is(:hover,:focus-visible) span{text-decoration:underline dotted;text-underline-offset:3px;outline:none}
+#bdgTip{position:fixed;z-index:10050;left:0;top:0;pointer-events:none;color:var(--rm-text);opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .12s,transform .12s,visibility .12s;
+  --bc-stock:#2bb077;--bc-pos:#2bb077;--bc-neg:#f2555a;--bc-idx:#338ced;
+  width:min(304px,calc(100vw - 16px));max-width:none;padding:0;overflow:hidden;border-radius:14px;
+  border:1px solid #273340;
+  background:linear-gradient(180deg,rgba(255,255,255,.045) 0,rgba(255,255,255,0) 78px),var(--rm-surface,#111820);
+  box-shadow:0 20px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.03);font-size:.76rem;line-height:1.4}
+#bdgTip .bc-hd{display:flex;align-items:center;gap:10px;padding:13px 14px 10px}
+#bdgTip .bc-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--c);
+  background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 42%,transparent)}
+#bdgTip .bc-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bdgTip .bc-tt{min-width:0}
+#bdgTip .bc-tt b{display:block;font-size:.86rem;font-weight:800;color:var(--rm-text);letter-spacing:-.01em}
+#bdgTip .bc-tt small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.7rem;color:var(--rm-muted)}
+#bdgTip .bc-tk{margin-left:auto;flex:none;padding:3px 7px;border:1px solid var(--rm-line);border-radius:6px;background:rgba(255,255,255,.04);font:700 .66rem var(--mono);color:var(--rm-muted)}
+#bdgTip .bc-bd{padding:0 14px 12px}
+#bdgTip .bc-lead{margin:0 0 11px;color:var(--rm-muted);font-size:.76rem;line-height:1.45}
+#bdgTip .bc-lead b{color:var(--rm-text);font-weight:700}
+#bdgTip .bc-ft{padding:8px 14px 9px;border-top:1px solid var(--rm-line);background:rgba(0,0,0,.14);font-size:.68rem;color:var(--rm-dim);line-height:1.4}
+/* stock vs index rows */
+#bdgTip .bc-key{display:flex;gap:12px;margin:0 0 7px;font-size:.68rem;color:var(--rm-muted)}
+#bdgTip .bc-key i{display:inline-block;width:10px;height:4px;margin-right:5px;border-radius:2px;vertical-align:middle;background:var(--bc-stock)}
+#bdgTip .bc-key i.ix,#bdgTip .bc-bar.ix span i{background:var(--bc-idx)}
+#bdgTip .bc-cr{display:grid;grid-template-columns:62px 1fr 62px;align-items:center;gap:8px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent)}
+#bdgTip .bc-cl{font:700 .7rem var(--mono);color:var(--rm-muted)}
+#bdgTip .bc-bars{display:grid;gap:3px}
+#bdgTip .bc-bar{display:grid;grid-template-columns:1fr 50px;align-items:center;gap:6px}
+#bdgTip .bc-bar span{height:5px;border-radius:3px;background:rgba(255,255,255,.05);overflow:hidden}
+#bdgTip .bc-bar span i{display:block;height:100%;border-radius:3px;background:var(--bc-stock)}
+#bdgTip .bc-bar em{font:700 .7rem var(--mono);font-style:normal;text-align:right;color:var(--rm-text)}
+#bdgTip .bc-bar.ix em{color:var(--rm-text);font-weight:600}
+#bdgTip .bc-edge{justify-self:end;padding:3px 6px;border-radius:6px;background:rgba(43,176,119,.16);font:800 .68rem var(--mono);color:#79d9a8;white-space:nowrap}
+/* sector rank */
+#bdgTip .bc-rank{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+#bdgTip .bc-rank>b{font:800 1.7rem/1 var(--mono);color:var(--rm-text);letter-spacing:-.04em}
+#bdgTip .bc-rank div{min-width:0;font-size:.74rem;color:var(--rm-muted);line-height:1.35}
+#bdgTip .bc-rank div strong{display:block;color:var(--rm-text);font-weight:700}
+#bdgTip .bc-strip{display:grid;gap:2px;margin:0 0 4px}
+#bdgTip .bc-strip i{height:8px;border-radius:2px;background:rgba(255,255,255,.07)}
+#bdgTip .bc-strip i.zone{background:rgba(255,255,255,.3)}
+#bdgTip .bc-strip i.el{background:rgba(255,255,255,.15)}
+#bdgTip .bc-strip i.me{background:var(--bc-stock);box-shadow:0 0 0 1px rgba(43,176,119,.6)}
+#bdgTip .bc-strip-l{display:grid;margin:0 0 12px;font:600 .64rem var(--mono);color:var(--rm-dim);white-space:nowrap}
+#bdgTip .bc-strip-l .z{color:var(--rm-muted);text-align:center}
+#bdgTip .bc-strip-l .e{justify-self:end;text-align:right}
+/* Safe2Y horizons */
+#bdgTip .bc-hz{display:grid;grid-template-columns:30px 1fr 44px 58px;align-items:center;gap:8px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent)}
+#bdgTip .bc-hz:first-of-type{border-top:0}
+#bdgTip .bc-seg{display:grid;gap:2px}
+#bdgTip .bc-seg i{height:8px;border-radius:2px;background:var(--bc-pos)}
+#bdgTip .bc-hz .n{font:700 .7rem var(--mono);color:var(--rm-text);text-align:right}
+#bdgTip .bc-hz .lo{font:600 .68rem var(--mono);color:var(--rm-muted);text-align:right}
+#bdgTip .bc-colh{display:grid;grid-template-columns:30px 1fr 44px 58px;gap:8px;margin:0 0 2px;font-size:.64rem;color:var(--rm-dim);text-transform:uppercase;letter-spacing:.06em}
+#bdgTip .bc-colh span:nth-child(n+3){text-align:right}
+/* Deep Dip chart */
+#bdgTip .bc-dd{position:relative;height:78px;margin:2px 0 4px;padding-left:34px}
+#bdgTip .bc-dd .bars{position:absolute;left:34px;right:0;top:0;bottom:0;display:grid;align-items:start}
+#bdgTip .bc-dd .bars i{justify-self:center;width:100%;max-width:22px;border-radius:0 0 3px 3px;background:#5a6778}
+#bdgTip .bc-dd .bars i.deep{background:var(--bc-neg)}
+#bdgTip .bc-dd .base{position:absolute;left:34px;right:0;top:0;border-top:1px solid var(--rm-muted)}
+#bdgTip .bc-dd .thr{position:absolute;left:34px;right:0;border-top:1px dashed var(--bc-neg)}
+#bdgTip .bc-dd .ax{position:absolute;left:0;width:30px;transform:translateY(-50%);font:600 .64rem var(--mono);color:var(--rm-dim);text-align:right}
+#bdgTip .bc-dd .ax.t{color:var(--bc-neg)}
+#bdgTip .bc-yrs{display:flex;justify-content:space-between;margin:9px 0 10px 34px;font:600 .64rem var(--mono);color:var(--rm-dim)}
+#bdgTip .bc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}
+#bdgTip .bc-stats div{padding:7px 8px;border:1px solid var(--rm-line);border-radius:9px;background:rgba(255,255,255,.025)}
+#bdgTip .bc-stats small{display:block;font-size:.64rem;color:var(--rm-muted);margin-bottom:2px}
+#bdgTip .bc-stats b{font:800 .84rem var(--mono);color:var(--rm-text)}
+#bdgTip .bc-stats b.hot{color:var(--bc-neg)}
+#bdgTip .bc-rec{display:grid;gap:7px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.035);font-size:.74rem;color:var(--rm-muted)}
+#bdgTip .bc-rec b{color:var(--rm-text)}
+#bdgTip .bc-rec .bc-mini{display:grid}
+#bdgTip .bc-rec .bc-mini i{height:8px;border-radius:2px;background:#5a6778}
+#bdgTip .bc-rec .bc-mini i.up{background:var(--bc-pos)}
+/* Long Recovery key-value rows */
+#bdgTip .bc-kv{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:7px 0;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);font-size:.74rem;color:var(--rm-muted)}
+#bdgTip .bc-kv b{font:700 .74rem var(--mono);color:var(--rm-text);white-space:nowrap}
+#bdgTip .bc-kv b.neg{color:var(--bc-neg)}
+/* legend card */
+#bdgTip .bc-rule{margin:0;color:var(--rm-muted);font-size:.76rem;line-height:1.5}
+#bdgTip.on{opacity:1;visibility:visible;transform:none}
+body.theme-light #bdgTip{box-shadow:0 18px 44px rgba(15,30,45,.18)}
+/* Long Recovery: the longest and the current stretch against the 9-year line */
+#bdgTip .bc-lr{position:relative;margin:2px 0 12px}
+#bdgTip .bc-lrr{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:8px;padding:4px 0}
+#bdgTip .bc-lrr>span{font:700 .68rem var(--mono);color:var(--rm-muted)}
+#bdgTip .bc-lrt{position:relative;height:10px;border-radius:3px;background:rgba(255,255,255,.05)}
+#bdgTip .bc-lrt i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c)}
+#bdgTip .bc-lrt i.now{background:color-mix(in srgb,var(--c) 55%,transparent)}
+#bdgTip .bc-lrt b{position:absolute;top:-3px;bottom:-3px;border-left:1px dashed var(--bc-neg)}
+#bdgTip .bc-lrs{position:relative;height:14px;margin-left:62px;font:600 .64rem var(--mono);color:var(--rm-dim)}
+#bdgTip .bc-lrs span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap}
+#bdgTip .bc-lrs span:first-child{transform:none}
+#bdgTip .bc-lrs span:last-child{transform:translateX(-100%)}
+#bdgTip .bc-lrs span.t{color:var(--bc-neg)}
+"""
+
+MATRIX_BADGES_SCRIPT = r"""
+/* Matrix badges: the card of each badge under the asset names (matrix and Backtest Results) and of the legend, from
+   MATRIX_BADGES. Hover with a mouse, tap on touch, Enter or Space from the keyboard; a badge never expands or opens its row. */
+(function(){
+  var D=window.MATRIX_BADGES,R=D&&D.rows;
+  if(!R)return;
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var sp=function(v){v=Number(v);return (v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(1)+'%';};
+  var pp=function(v){v=Math.round(v*10)/10;return (v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(1)+' pp';};
+  /* the edge of the shown CAGRs; when they round to the same value, the unrounded excess with two decimals */
+  var edge=function(a,b,x){return Math.abs(a-b)<0.05&&x!=null?(x>0?'+':x<0?'\u2212':'')+Math.abs(x).toFixed(2)+' pp':pp(a-b);};
+  var yrs=function(v){return Number(v).toFixed(1)+' years';};
+  var kv=function(a,b,cls){return '<div class="bc-kv"><span>'+a+'</span><b'+(cls?' class="'+cls+'"':'')+'>'+b+'</b></div>';};
+  var IDX_COLOR={Ibovespa:'#e76624'};  /* the market colors of the Backtest Results tab; SPY blue */
+  function cmpRows(rows,idx){
+    var c=IDX_COLOR[idx]||'#338ced';
+    var mx=Math.max.apply(null,rows.map(function(r){return Math.max(Math.abs(r[2]),Math.abs(r[3]));}))||1;
+    var w=function(v){return v>0?Math.max(3,v/mx*100):0;};
+    return '<div class="bc-key" style="--bc-idx:'+c+'"><span><i></i>This stock</span><span><i class="ix"></i>'+esc(idx)+'</span></div>'+rows.map(function(r){
+      return '<div class="bc-cr" style="--bc-idx:'+c+'"><span class="bc-cl">'+r[0]+(r[1]?'<small style="display:block;font-size:.62rem;font-weight:600;color:var(--rm-dim)">'+r[1]+'</small>':'')+'</span><div class="bc-bars">'+
+        '<div class="bc-bar"><span><i style="width:'+w(r[2])+'%"></i></span><em>'+sp(r[2])+'</em></div>'+
+        '<div class="bc-bar ix"><span><i style="width:'+w(r[3])+'%"></i></span><em>'+sp(r[3])+'</em></div></div>'+
+        '<span class="bc-edge">'+edge(r[2],r[3],r[4])+'</span></div>';}).join('');
+  }
+  function body(k,d){
+    if(k==='top'){
+      /* the sector's stocks: eligible first (podium, then the rest), then those that missed the 5Y or 10Y test */
+      var strip='';for(var i=1;i<=d.n;i++)strip+='<i class="'+(i===d.rank?'me':i<=Math.min(d.of,d.e)?'zone':i<=d.e?'el':'')+'"></i>';
+      var cols='grid-template-columns:repeat('+d.n+',1fr)';
+      return {t:'Top '+d.of+' in sector',b:
+        '<div class="bc-rank"><b>#'+d.rank+'</b><div><strong>of '+d.e+' eligible '+(d.e===1?'stock':'stocks')+'</strong>'+esc(d.mk)+' '+esc(d.sec)+' &middot; '+d.n+' in the sector</div></div>'+
+        '<div class="bc-strip" style="'+cols+'">'+strip+'</div>'+
+        '<div class="bc-strip-l" style="'+cols+'"><span class="z" style="grid-column:1 / span '+Math.min(d.of,d.e)+'">top '+d.of+'</span>'+
+          (d.n>d.e?'<span class="e" style="grid-column:'+(d.e+1)+' / span '+(d.n-d.e)+'">not eligible</span>':'')+'</div>'+
+        cmpRows([['5Y','',d.c5,d.i5,d.x5],['10Y','',d.c10,d.ib,d.x10]],d.idx),
+        f:'Eligible: CAGR above '+esc(d.idx)+' over both 5Y and 10Y. Ranked by the 10Y CAGR.'};
+    }
+    if(k==='beat')return {t:esc(D.names.beat),b:'<p class="bc-lead">Total-return CAGR above <b>'+esc(d.idx)+'</b> in all three windows, each ending this week.</p>'+
+      cmpRows([['5Y','',d['5y'].a,d['5y'].b,d['5y'].x],['10Y','',d['10y'].a,d['10y'].b,d['10y'].x],['Hist','since '+String(d.hist.from).slice(0,4),d.hist.a,d.hist.b,d.hist.x]],d.idx),
+      f:'Edge: stock minus index, in percentage points per year. Dividends included.'};
+    if(k==='safe'){
+      var rows='';
+      Object.keys(d.h).forEach(function(y){
+        var p=d.h[y][0],n=d.h[y][1],seg='';for(var i=0;i<n;i++)seg+='<i></i>';
+        rows+='<div class="bc-hz"><span class="bc-cl">'+y+'</span><div class="bc-seg" style="grid-template-columns:repeat('+n+',1fr);gap:'+(n>24?1:2)+'px">'+seg+'</div>'+
+          '<span class="n">'+p+'/'+n+'</span><span class="lo">'+sp(d.w[y])+'</span></div>';
+      });
+      return {t:esc(D.names.safe),b:'<p class="bc-lead">Every RSI entry held <b>2 years or more</b> ended <b>positive</b>.</p>'+
+        '<div class="bc-colh"><span></span><span>Entries</span><span>Positive</span><span>Weakest</span></div>'+rows,
+        f:'Weakest: the lowest return among the entries closed at that horizon. Same entries as the RSI backtest.'};
+    }
+    if(k==='dip'){
+      var scale=Math.max(40,Math.ceil(Math.max.apply(null,d.m.map(Math.abs))/10)*10),H=78,thr=(30/scale*H).toFixed(1);
+      var bars=d.m.map(function(m){return '<i class="'+(m<=-30?'deep':'')+'" style="height:'+(Math.abs(m)/scale*H).toFixed(1)+'px"></i>';}).join('');
+      var up=d.rec.filter(function(r){return r;}).length,mini=d.rec.map(function(r){return '<i class="'+(r?'up':'')+'"></i>';}).join('');
+      return {t:esc(D.names.dip),b:
+        '<p class="bc-lead">After the RSI buy signal the price often kept falling: in <b>'+d.k+' of '+d.n+'</b> entries it dropped <b>30% or more</b> within the next 12 months.</p>'+
+        '<div class="bc-key" style="margin-bottom:6px"><span>Worst fall within 1 year of each entry</span></div>'+
+        '<div class="bc-dd"><span class="base"></span><span class="thr" style="top:'+thr+'px"></span>'+
+          '<span class="ax" style="top:0">0%</span><span class="ax t" style="top:'+thr+'px">\u221230%</span><span class="ax" style="top:'+H+'px">\u2212'+scale+'%</span>'+
+          '<div class="bars" style="grid-template-columns:repeat('+d.m.length+',1fr);column-gap:'+(d.m.length>24?1:3)+'px">'+bars+'</div></div>'+
+        '<div class="bc-yrs"><span>'+d.y0+'</span><span>'+d.n+' entries</span><span>'+d.y1+'</span></div>'+
+        '<div class="bc-stats"><div><small>Fell 30%+</small><b class="hot">'+d.k+'/'+d.n+'</b></div><div><small>Typical fall</small><b>'+sp(d.med)+'</b></div><div><small>Deepest</small><b>'+sp(d.worst)+'</b></div></div>'+
+        (d.rec.length?'<div class="bc-rec"><span>After the deep falls, back above the entry price 2 years later: <b>'+up+' of '+d.rec.length+'</b></span><span class="bc-mini" style="grid-template-columns:repeat('+d.rec.length+',1fr);column-gap:'+(d.rec.length>20?1:2)+'px">'+mini+'</span></div>'
+                     :'<div class="bc-rec"><span>Too recent to tell how the deep falls did 2 years later.</span></div>'),
+        f:'Bars: the lowest price within 12 months of each entry, against the entry price (MAE). Same entries as the RSI backtest.'};
+    }
+    /* Long Recovery: the longest and the current stretch against the 9-year line */
+    var S=Math.max(12,Math.ceil(d.y/5)*5),  /* 12+ so the 9y mark never meets the scale's end label */
+      at=function(v){return (Math.min(v,S)/S*100).toFixed(1)+'%';},mk='<b style="left:'+at(9)+'"></b>';
+    return {t:esc(D.names.long),b:'<p class="bc-lead">Historically prolonged recovery periods.</p>'+
+      '<div class="bc-lr">'+
+        '<div class="bc-lrr"><span>Longest</span><div class="bc-lrt"><i style="width:'+at(d.y)+'"></i>'+mk+'</div></div>'+
+        '<div class="bc-lrr"><span>Now</span><div class="bc-lrt"><i class="now" style="width:'+at(d.cur)+'"></i>'+mk+'</div></div>'+
+        '<div class="bc-lrs"><span style="left:0">0</span><span class="t" style="left:'+at(9)+'">9y</span><span style="left:100%">'+S+'y</span></div></div>'+
+      kv('Longest underwater period',yrs(d.y))+kv('Peak &rarr; Recovery',d.from+' &rarr; '+(d.to==null?'Ongoing':d.to))+
+      kv('Max drawdown in period',sp(d.dd),'neg')+kv('Current underwater period',d.cur>0?yrs(d.cur):'At peak'),f:''};
+  }
+  function card(icon,title,sub,tk,html,foot){
+    return '<div class="bc-hd"><span class="bc-ic">'+icon+'</span><div class="bc-tt"><b>'+title+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>'+(tk?'<span class="bc-tk">'+esc(tk)+'</span>':'')+'</div>'+
+      '<div class="bc-bd">'+html+'</div>'+(foot?'<div class="bc-ft">'+foot+'</div>':'');
+  }
+  var tip=document.createElement('div');tip.id='bdgTip';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
+  var cur=null,wasOpen=false,ptr='mouse';
+  var hit=function(e){return e.target&&e.target.closest?e.target.closest('.bdg[data-tk],.bdg-lg'):null;};
+  function show(el){
+    var k=el.getAttribute('data-badge'),tk=el.getAttribute('data-tk'),d=tk?(R[tk]||{})[k]:null;
+    if(tk?!d:!D.rules[k])return;
+    /* one card per badge kind: the legend's icon sets its color (a trophy card looks the same at every rank) */
+    var ico=el.matches('.bdg')?el:el.querySelector('.bdg'),kindIco=document.querySelector('#matrix .bdg-lg[data-badge="'+k+'"] .bdg')||ico;
+    var svg=ico.querySelector('svg'),icon=svg?svg.outerHTML:'';
+    tip.style.setProperty('--c',getComputedStyle(kindIco).getPropertyValue('--c').trim()||'currentColor');
+    if(tk){
+      var tr=el.closest('tr'),nm=tr&&tr.querySelector('.cn-txt,.bdg-nm'),c=body(k,d);
+      tip.innerHTML=card(icon,c.t,nm?esc(nm.textContent.trim()):'',tk,c.b,c.f);
+    }else{
+      var n=Object.keys(R).filter(function(t){return R[t][k];}).length;
+      tip.innerHTML=card(icon,esc(D.names[k]),n+' assets',null,'<p class="bc-rule">'+esc(D.rules[k])+'</p>','');
+    }
+    tip.classList.add('on');cur=el;
+    var r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+    var x=Math.min(Math.max(8,r.left+r.width/2-w/2),window.innerWidth-w-8),y=r.top-h-8;
+    if(y<8)y=r.bottom+8;
+    tip.style.left=x+'px';tip.style.top=y+'px';
+  }
+  function hide(){tip.classList.remove('on');cur=null;}
+  document.addEventListener('pointerdown',function(e){var b=hit(e);ptr=e.pointerType||'mouse';wasOpen=!!b&&cur===b;},true);
+  document.addEventListener('pointerover',function(e){if(e.pointerType!=='mouse')return;var b=hit(e);if(b)show(b);});
+  document.addEventListener('pointerout',function(e){if(e.pointerType!=='mouse')return;var b=hit(e);if(b&&!b.contains(e.relatedTarget))hide();});
+  document.addEventListener('focusin',function(e){var b=hit(e);if(b)show(b);});
+  document.addEventListener('focusout',function(e){if(hit(e)&&hit(e)===cur)hide();});
+  // Capture: the row's own click (expand) and keydown (Enter/Space) handlers never see a badge.
+  document.addEventListener('click',function(e){
+    var b=hit(e);
+    if(b){e.stopPropagation();e.preventDefault();if(ptr!=='mouse'){if(wasOpen)hide();else show(b);}return;}
+    if(cur)hide();
+  },true);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){if(cur)hide();return;}
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    var b=hit(e);if(!b)return;
+    e.preventDefault();e.stopPropagation();
+    if(cur===b)hide();else show(b);
+  },true);
+  window.addEventListener('scroll',function(){if(cur)hide();},true);
+  window.addEventListener('resize',function(){if(cur)hide();});
+})();
+"""
+
+
 def _mxc_bar(count: int, total: int) -> str:
     """Proportion bar of a menu option (count over the rendered rows)."""
     width = 100 * count / total if total else 0
@@ -13953,7 +14285,7 @@ def _mxc_grow(label: str, default: str) -> str:
 
 
 def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hold_count: int, total: int,
-                          *, beat_index_count: int = 0) -> str:
+                          *, beat_index_count: int = 0, badge_legend: str = "") -> str:
     """Matrix command bar with the menus, Setup Buy and quick filters.
 
     The menus hold the same .fbtn buttons and data attributes RESEARCH_V2_SCRIPT binds,
@@ -14001,6 +14333,7 @@ def _build_matrix_filters(menus: dict, setup_html: str, favorite_count: int, hol
         <div class="mxc-chips" id="mxcChips"></div>
         <button class="mxc-reset" hidden="" id="mxFilterReset" type="button"><span aria-hidden="true">×</span> Clear filters</button>
       </div>
+      {badge_legend}
     </div>'''
 
 
@@ -14139,65 +14472,285 @@ def _profitability_payload(dd_data: dict, cdi=None, cdi_error: str | None = None
     return text.replace("</", "<\\/")
 
 
-def _beats_index(ticker: str, entry: dict, index: Weekly) -> bool:
-    """Strict wins on the stock's chart windows and on both series' common history."""
+def _index_windows(ticker: str, entry: dict, index: Weekly) -> dict | None:
+    """The Beat Index windows, all ending on the last week: the 5Y and 10Y chart windows, then the common history.
+
+    Each window holds both total-return CAGRs (one decimal, as the matrix shows them), the unrounded excess in
+    percentage points (two decimals) and whether the stock won, or is None when the two series cannot be compared."""
     stock = weekly(ticker, entry, complete_only=False)
     offset = stock.shift_to(index)
     if offset is None or stock.n < 2:
-        return False
+        return None
     last = stock.n - 1
     index_last = last + offset
     if not 0 <= index_last < index.n or not (stock.obs[last] and index.obs[index_last]):
-        return False
+        return None
 
-    starts = []
-    for years in (5, 10):
-        window = chart_window_cagr(entry, years)
-        if window is None:
-            return False
-        start = date.fromisoformat(window["from"])
-        starts.append((start - stock.start).days // 7)
-
-    overlap = max(0, -offset)
-    common = np.flatnonzero(stock.obs[overlap:last] & index.obs[overlap + offset:index_last])
-    if not common.size:
-        return False
-    starts.append(overlap + int(common[0]))
-
-    # Comparing growth factors on identical dates is equivalent to comparing unrounded CAGRs.
-    for i in starts:
+    def compare(i: int) -> dict | None:
         j = i + offset
         if not 0 <= j < index_last or not (stock.obs[i] and index.obs[j]):
-            return False
-        if stock.p[last] / stock.p[i] <= index.p[index_last] / index.p[j]:
-            return False
-    return True
+            return None
+        years = (last - i) * 7 / 365.25
+        mine, theirs = float(stock.p[last] / stock.p[i]), float(index.p[index_last] / index.p[j])
+        # Comparing growth factors on identical dates is equivalent to comparing unrounded CAGRs.
+        return {"from": (stock.start + timedelta(weeks=int(i))).isoformat(),
+                "a": js_round1((mine ** (1 / years) - 1) * 100), "b": js_round1((theirs ** (1 / years) - 1) * 100),
+                "x": round((mine ** (1 / years) - theirs ** (1 / years)) * 100, 2), "beat": mine > theirs}
+
+    windows = {}
+    for years in (5, 10):
+        window = chart_window_cagr(entry, years)
+        start = None if window is None else (date.fromisoformat(window["from"]) - stock.start).days // 7
+        windows[f"{years}y"] = None if start is None else compare(start)
+    overlap = max(0, -offset)
+    common = np.flatnonzero(stock.obs[overlap:last] & index.obs[overlap + offset:index_last])
+    windows["hist"] = compare(overlap + int(common[0])) if common.size else None
+    return windows
 
 
-def _beat_index_matches(df: pd.DataFrame, dd_data: dict) -> set[str]:
-    """Screen stocks against the same local benchmarks as Profitability."""
+def _beats_index(windows: dict | None) -> bool:
+    """Strict wins on every Beat Index window."""
+    return bool(windows) and all(w is not None and w["beat"] for w in windows.values())
+
+
+# Short benchmark names for the badge tooltips; other benchmarks show their ticker (SPY).
+BENCHMARK_SHORT = {"BVSP": "Ibovespa"}
+
+
+def _index_comparisons(df: pd.DataFrame, dd_data: dict) -> dict[str, dict]:
+    """Each local stock's market and Beat Index windows, against the same local benchmarks as Profitability."""
     try:
         universe = profitability.load_config()["universe"]
     except (OSError, ValueError, KeyError, TypeError):
-        return set()
+        return {}
     benchmarks = {}
     for market, spec in universe["markets"].items():
         key = spec["benchmark"]
         if key in dd_data:
-            benchmarks[market] = weekly(key, dd_data[key], complete_only=False)
+            benchmarks[market] = (spec, weekly(key, dd_data[key], complete_only=False))
 
-    winners = set()
+    out = {}
     for ticker, market in df[["Ticker", "Setor"]].itertuples(index=False, name=None):
         ticker = str(ticker)
-        entry, index = dd_data.get(ticker), benchmarks.get(market)
-        if entry is None or index is None or ticker in universe["excluded"]:
+        entry, bench = dd_data.get(ticker), benchmarks.get(market)
+        if entry is None or bench is None or ticker in universe["excluded"]:
             continue
         # Brazilian depositary receipts (suffixes 31–39) are outside the local stock universe.
         if market == "Brasil" and "31" <= ticker[-2:] <= "39":
             continue
-        if _beats_index(ticker, entry, index):
-            winners.add(ticker)
-    return winners
+        spec, index = bench
+        out[ticker] = {"market": market, "label": spec.get("label", market),
+                       "index": BENCHMARK_SHORT.get(spec["benchmark"], spec["benchmark"]),
+                       "windows": _index_windows(ticker, entry, index)}
+    return out
+
+
+def _beat_index_matches(comparisons: dict[str, dict]) -> set[str]:
+    """The Beat Index set: stocks that beat their local benchmark on every window."""
+    return {ticker for ticker, c in comparisons.items() if _beats_index(c["windows"])}
+
+
+# Matrix badges (docs/matrix.md, Badges). Descriptive: they feed no filter, preset or score.
+SECTOR_TOP = 3                # trophies per market and sector, among the stocks above the index over 5Y and 10Y
+SECTOR_TOP_WIDE = 5           # ... where the sector has at least SECTOR_TOP_WIDE_MIN stocks with a 10Y window
+SECTOR_TOP_WIDE_MIN = 10
+SAFE2Y_HORIZONS = (2, 3, 5, 10)
+SAFE2Y_MIN_CLOSED = 5         # RSI backtest entries closed at 2Y
+DEEP_DIP_DROP = -30.0         # MAE within the first year, in %
+DEEP_DIP_MIN_CLOSED = 5       # RSI backtest entries closed at 1Y
+LONG_RECOVERY_YEARS = 9.0     # the longest stretch below a true peak
+LONG_RECOVERY_LOOKBACK = 20   # stretches that recovered within these many years, or are still open
+LONG_RECOVERY_EXCLUDED = {"Moeda"}  # a currency quote below its peak has no holding reading
+MATRIX_BADGE_ORDER = ("top", "beat", "safe", "dip", "long")
+MATRIX_BADGE_NAMES = {"top": "Top in sector", "beat": "Beat Index", "safe": "Safe2Y", "dip": "Deep Dip",
+                      "long": "Long Recovery"}
+MATRIX_BADGE_RULES = {
+    "top": ("Eligible: stocks with a total-return CAGR above their index (Ibovespa or SPY) over both the last 5 and "
+            "the last 10 years. Among them, the highest 10Y CAGRs of each sector, ranked separately in Brazil and the "
+            f"U.S.: the top {SECTOR_TOP_WIDE} where the sector has {SECTOR_TOP_WIDE_MIN} or more stocks with 10 years of "
+            f"history, the top {SECTOR_TOP} elsewhere. Each trophy shows its rank: gold, silver and bronze for #1 to #3, "
+            "gray for #4 and #5. Stocks only: no FIIs or BDRs."),
+    "beat": "Total-return CAGR above the Ibovespa or SPY over 5Y, 10Y and the full common history: the rule of the "
+            "Beat Index filter.",
+    "safe": (f"Every RSI backtest entry held 2 years or more closed positive at 2Y, 3Y, 5Y and 10Y, with at least "
+             f"{SAFE2Y_MIN_CLOSED} entries closed at 2Y."),
+    "dip": (f"In at least half of the RSI backtest entries ({DEEP_DIP_MIN_CLOSED} or more closed at 1Y), the price fell "
+            f"{-DEEP_DIP_DROP:.0f}% or more within the first year."),
+    "long": (f"Spent {LONG_RECOVERY_YEARS:.0f} years or more below a previous all-time high (its true peak, from the whole "
+             f"history) in a stretch that recovered within the last {LONG_RECOVERY_LOOKBACK} years or is still open. "
+             "Weekly dividend-adjusted closes, as in the Drawdown Map. Currencies are excluded."),
+}
+MATRIX_BADGE_ICONS = {
+    "top": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 13v4M8.5 20h7M10 17h4"/></svg>',
+    "beat": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18" stroke-dasharray="2 3"/><path d="M4 15l5-5 3 3 7-7"/><path d="M14 6h5v5"/></svg>',
+    "safe": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+    "dip": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18" stroke-dasharray="2 3"/><path d="M4 9l5 5 3-3 7 7"/><path d="M14 18h5v-5"/></svg>',
+    "long": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14M5 21h14"/><path d="M7 3v2.5a5 5 0 0 0 2.2 4.1L12 12l-2.8 2.4A5 5 0 0 0 7 18.5V21M17 3v2.5a5 5 0 0 1-2.2 4.1L12 12l2.8 2.4a5 5 0 0 1 2.2 4.1V21"/></svg>',
+}
+
+
+def _underwater_periods(entry: dict) -> tuple[list[dict], date | None]:
+    """Stretches below a true peak on the weekly dividend-adjusted closes (the Drawdown Map series), and the last observed week.
+
+    The peak is the highest observed close since the history starts. A stretch ends on the first observed close back at or
+    above it, or stays open to the last observed close. Filled weeks (no trade) never set a peak or end a stretch."""
+    prices, flags = entry.get("p") or [], entry.get("obs") or ""
+    seen = [i for i, flag in enumerate(flags[:len(prices)]) if flag == "1"]
+    if not seen:
+        return [], None
+    start = date.fromisoformat(entry["start"])
+    out, peak, low = [], seen[0], prices[seen[0]]
+
+    def stretch(end: int, is_open: bool) -> dict:
+        return {"peak": start + timedelta(weeks=peak), "end": start + timedelta(weeks=end), "open": is_open,
+                "years": (end - peak) * 7 / 365.25, "dd": (low / prices[peak] - 1) * 100}
+
+    for i in seen[1:]:
+        if prices[i] >= prices[peak]:
+            if low < prices[peak]:
+                out.append(stretch(i, False))
+            peak, low = i, prices[i]
+        else:
+            low = min(low, prices[i])
+    if peak != seen[-1]:
+        out.append(stretch(seen[-1], True))
+    return out, start + timedelta(weeks=seen[-1])
+
+
+def _underwater_summary(entry: dict) -> tuple[dict | None, dict | None] | None:
+    """The longest stretch below a true peak that recovered within the lookback or is still open, and the open one.
+
+    None when the history has no observed close below a peak."""
+    periods, last = _underwater_periods(entry)
+    if not periods:
+        return None
+    cutoff = minus_years(last, LONG_RECOVERY_LOOKBACK)
+    scope = [x for x in periods if x["open"] or x["end"] >= cutoff]
+    longest = max(scope, key=lambda x: x["years"], default=None)
+    return longest, (periods[-1] if periods[-1]["open"] else None)
+
+
+def _long_recovery(entry: dict) -> dict | None:
+    """Long Recovery: the longest stretch below a true peak that recovered within the lookback, or is still open."""
+    summary = _underwater_summary(entry)
+    longest, current = summary or (None, None)
+    if longest is None or longest["years"] < LONG_RECOVERY_YEARS:
+        return None
+    return {"y": round(longest["years"], 1), "from": longest["peak"].year,
+            "to": None if longest["open"] else longest["end"].year, "dd": round(longest["dd"], 1),
+            "cur": round(current["years"], 1) if current else 0.0}
+
+
+def _underwater_payload(entry: dict) -> dict:
+    """The Drawdown Map's `Underwater now` and `Longest underwater`: the Long Recovery reading, for every asset."""
+    longest, current = _underwater_summary(entry) or (None, None)
+    out = {"cur": round(current["years"], 1) if current else 0.0,
+           "cf": current["peak"].isoformat() if current else None}
+    if longest is not None:
+        out.update({"y": round(longest["years"], 1), "from": longest["peak"].isoformat(),
+                    "to": None if longest["open"] else longest["end"].isoformat(), "dd": round(longest["dd"], 1)})
+    return out
+
+
+def _matrix_badges(df: pd.DataFrame, dd_data: dict, comparisons: dict[str, dict]) -> dict[str, dict]:
+    """The badges each matrix asset earned, keyed by ticker, with the numbers their tooltips show."""
+    badges: dict[str, dict] = {}
+    sector_of = {}
+    if "Industria" in df:
+        sector_of = {str(t): s for t, s in zip(df["Ticker"], df["Industria"]) if isinstance(s, str) and s}
+
+    groups: dict[tuple, list] = {}
+    for ticker, c in comparisons.items():
+        windows = c["windows"]
+        if _beats_index(windows):
+            badges.setdefault(ticker, {})["beat"] = {"idx": c["index"], **{
+                k: {"from": w["from"], "a": w["a"], "b": w["b"], "x": w["x"]} for k, w in windows.items()}}
+        window = chart_window_cagr(dd_data[ticker], 10)
+        if ticker in sector_of and window is not None:
+            groups.setdefault((c["market"], sector_of[ticker]), []).append((window["annual"], ticker, window["display"]))
+    for (_, sector), members in groups.items():
+        # The sector's size sets the podium; only stocks above the index over both 5Y and 10Y compete for it.
+        size = SECTOR_TOP_WIDE if len(members) >= SECTOR_TOP_WIDE_MIN else SECTOR_TOP
+        eligible = []
+        for m in members:
+            w = comparisons[m[1]]["windows"] or {}
+            if all(w.get(k) is not None and w[k]["beat"] for k in ("5y", "10y")):
+                eligible.append(m)
+        eligible.sort(key=lambda m: (-m[0], m[1]))
+        for rank, (_, ticker, shown) in enumerate(eligible[:size], 1):
+            c = comparisons[ticker]
+            w5, w10 = c["windows"]["5y"], c["windows"]["10y"]
+            badges.setdefault(ticker, {})["top"] = {
+                "rank": rank, "of": size, "e": len(eligible), "n": len(members), "mk": c["label"], "sec": sector,
+                "c10": shown, "ib": w10["b"], "x10": w10["x"], "c5": w5["a"], "i5": w5["b"], "x5": w5["x"], "idx": c["index"]}
+
+    for ticker in df["Ticker"].astype(str):
+        entries = ((dd_data.get(ticker) or {}).get("bt") or {}).get("entries") or []
+        held, weakest = {}, {}
+        for y in SAFE2Y_HORIZONS:
+            closed = [e[f"return_{y}y"] for e in entries
+                      if e.get(f"complete_{y}y") and e.get(f"return_{y}y") is not None]
+            held[y] = (sum(r > 0 for r in closed), len(closed))
+            weakest[y] = min(closed, default=None)
+        if held[SAFE2Y_HORIZONS[0]][1] >= SAFE2Y_MIN_CLOSED and all(p == n for p, n in held.values()):
+            badges.setdefault(ticker, {})["safe"] = {"h": {f"{y}Y": [p, n] for y, (p, n) in held.items() if n},
+                                                     "w": {f"{y}Y": weakest[y] for y, (_, n) in held.items() if n}}
+        closed_1y = sorted((e for e in entries if e.get("complete_1y") and e.get("mae_1y") is not None),
+                           key=lambda e: str(e.get("entry_date")))
+        first_year = [e["mae_1y"] for e in closed_1y]
+        deep = sum(m <= DEEP_DIP_DROP for m in first_year)
+        if len(first_year) >= DEEP_DIP_MIN_CLOSED and 2 * deep >= len(first_year):
+            # the card's bars (each entry's worst first year, in order) and whether each deep fall was back above
+            # its entry price two years later
+            badges.setdefault(ticker, {})["dip"] = {
+                "k": deep, "n": len(first_year), "worst": min(first_year), "m": first_year,
+                "y0": int(str(closed_1y[0]["entry_date"])[:4]), "y1": int(str(closed_1y[-1]["entry_date"])[:4]),
+                "med": float(np.median(first_year)),
+                "rec": [int(e["return_2y"] > 0) for e in closed_1y
+                        if e["mae_1y"] <= DEEP_DIP_DROP and e.get("complete_2y") and e.get("return_2y") is not None]}
+
+    for ticker, market in df[["Ticker", "Setor"]].itertuples(index=False, name=None):
+        ticker = str(ticker)
+        if market in LONG_RECOVERY_EXCLUDED or ticker not in dd_data:
+            continue
+        long_recovery = _long_recovery(dd_data[ticker])
+        if long_recovery:
+            badges.setdefault(ticker, {})["long"] = long_recovery
+    return badges
+
+
+def _badge_button(kind: str, ticker: str, data: dict) -> str:
+    """One badge in a matrix name cell; MATRIX_BADGES_SCRIPT builds its tooltip from MATRIX_BADGES."""
+    if kind == "top":
+        rank = data["rank"]
+        label, cls, number = f"Top {data['of']} in sector, #{rank}", f" r{rank} rn", f"<b>{rank}</b>"
+    else:
+        label, cls, number = MATRIX_BADGE_NAMES[kind], "", ""
+    return (f'<button type="button" class="bdg bdg-{kind}{cls}" data-badge="{kind}" data-tk="{escape(ticker, quote=True)}" '
+            f'aria-label="{escape(label, quote=True)}">{MATRIX_BADGE_ICONS[kind]}{number}</button>')
+
+
+def _badge_line(ticker: str, earned: dict | None) -> str:
+    if not earned:
+        return ""
+    return ('<div class="bdg-line">' + "".join(
+        _badge_button(k, ticker, earned[k]) for k in MATRIX_BADGE_ORDER if k in earned) + "</div>")
+
+
+def _badge_legend(badges: dict[str, dict]) -> str:
+    """Legend under the matrix command bar: each badge, how many assets hold it, its rule on hover or tap."""
+    items = "".join(
+        f'<button type="button" class="bdg-lg" data-badge="{k}"><i class="bdg bdg-{k}{" r1" if k == "top" else ""}">'
+        f'{MATRIX_BADGE_ICONS[k]}</i><span>{MATRIX_BADGE_NAMES[k]}</span>'
+        f'<b>{sum(k in v for v in badges.values())}</b></button>'
+        for k in MATRIX_BADGE_ORDER)
+    return f'<div class="bdg-legend" role="group" aria-label="Badges"><span class="bdg-lt">Badges</span>{items}</div>'
+
+
+def _badges_payload(badges: dict[str, dict]) -> str:
+    payload = {"rows": badges, "names": MATRIX_BADGE_NAMES, "rules": MATRIX_BADGE_RULES,
+               "order": list(MATRIX_BADGE_ORDER), "icons": MATRIX_BADGE_ICONS}
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
 
 
 def generate_html(df: pd.DataFrame, deltas: dict | None = None,
@@ -14226,7 +14779,9 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
     fund_json = _fund_payload(df, fund)
     favorite_count = int(df["Favorite"].sum()) if "Favorite" in df else 0
     hold_count = int(df["Hold"].sum()) if "Hold" in df else 0
-    beat_index = _beat_index_matches(df, dd_data)
+    comparisons = _index_comparisons(df, dd_data)
+    beat_index = _beat_index_matches(comparisons)
+    badges = _matrix_badges(df, dd_data, comparisons)
     matrix_filters_html = _build_matrix_filters(
         {
             "market": _build_market_filter(df),
@@ -14236,7 +14791,8 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
             "fund": _build_fund_filter(df, fund),
             "risk": _build_risk_filter(df, dd_data),
         },
-        _build_setup_filter(df, dd_data), favorite_count, hold_count, total, beat_index_count=len(beat_index))
+        _build_setup_filter(df, dd_data), favorite_count, hold_count, total, beat_index_count=len(beat_index),
+        badge_legend=_badge_legend(badges))
 
     # Signal changes ("What changed") + Watch-zone + per-asset timeline payload
     signal_history = signal_history or []
@@ -14265,7 +14821,7 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
         s_counts = sub["Signal"].value_counts().to_dict()
 
         rows = _build_sector_rows(sub, grupo.lower(), dd_data, show_sector=with_sectors,
-                                  fund=fund, beat_index=beat_index)
+                                  fund=fund, beat_index=beat_index, badges=badges)
         sector_panels += f'''
       <div class="sector-panel {"active" if first else ""}" id="panel-{grupo.lower()}">
         <div class="panel-summary"><h3>{title} <span class="market-n"></span></h3>
@@ -14455,6 +15011,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 {TOPBAR_DOCK_CSS}
 {FUNDAMENTALS_CSS}
 {MATRIX_COMMAND_CSS}
+{MATRIX_BADGES_CSS}
 {RISKZONE_CSS}
 </style>
 </head>
@@ -14526,12 +15083,15 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
 </div>
 
 <script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};</script>
-<script>window.PROF_DATA={prof_json};</script>
+<script>window.PROF_DATA={prof_json};window.MATRIX_BADGES={_badges_payload(badges)};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
 </script>
 <script>
 {MATRIX_COMMAND_SCRIPT}
+</script>
+<script>
+{MATRIX_BADGES_SCRIPT}
 </script>
 <script>
 {SEARCH_PREVIEW_SCRIPT}

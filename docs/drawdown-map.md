@@ -6,6 +6,7 @@ The drawdown modal (`DRAWDOWN_SCRIPT` / `DRAWDOWN_CSS` in `generate_dashboard.py
 
 - The matrix's `DD 5Y` measures drawdown from the most recent peak inside the five-year window.
 - The modal shows both the five-year and the historical current drawdown. They are not expected to match, and the two horizons stay separate.
+- `Underwater now` and `Longest underwater` (every asset, built by `_underwater_payload` into `uw`) give how long the asset has been below its peak and its longest stretch below a peak, with the peak and recovery months (`Ongoing` while open) and the stretch's maximum drawdown. They are the Long Recovery badge's reading (`_underwater_summary`, see [matrix.md](matrix.md#badges)): the true peak from the whole history, stretches that recovered within the last 20 years or are still open, filled weeks never setting a peak. They do not follow the window buttons.
 - The matrix's `Zone` column, the `DD Zone` filter, Setup Buy and Priority use the generator's full-history percentiles (`st`), whatever the modal shows. They move to a window or to Walk-Forward only after a point-in-time backtest of the owner's entry system.
 
 ## Windows
