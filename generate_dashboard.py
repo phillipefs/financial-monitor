@@ -4847,11 +4847,11 @@ BACKTEST_RESULTS_SCRIPT = r"""
         return '<td class="r g-win'+(i===0?' gl':'')+'" data-c="win'+y+'" title="'+r['wn'+y]+' of '+wd+' completed '+y+'Y holds positive"><span class="btb-n '+wcls(w)+'">'+fmtWin(w)+'</span><span class="btb-sub">'+(wd?r['wn'+y]+'/'+wd:'0 closed')+'</span>'+
           (lost>0?'<button type="button" class="btb-lose-link" data-losers="'+y+'" data-lose-key="'+esc(r.key)+'" title="See this asset&#39;s '+lost+' losing '+y+'Y operation'+(lost>1?'s':'')+'">'+lost+' lost</button>':'')+'</td>';
       }).join('')+
-      '<td class="r gl g-conf" data-c="conf" title="95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed operations"><span class="btb-n '+(r.conf==null?'na':(r.conf>=50?'pos':'warn'))+'">'+(r.conf==null?'&mdash;':r.conf.toFixed(0)+'%')+'</span><span class="btb-sub">95% floor</span></td>'+
       '<td class="g-ret gl btb-lg" aria-hidden="true"><div class="btb-led btb-led-l"><span>avg</span><span>med</span><span>/yr</span></div></td>'+
       HOR.map(function(y){return retCell(r,y);}).join('')+
       '<td class="r gl g-mae" data-c="mae"><span class="btb-n '+(r.mae==null?'na':(r.mae<0?'neg':''))+'" title="Average worst loss vs entry within the first year (completed operations)">'+fmtPct(r.mae)+'</span></td>'+
       '<td class="r g-edge" data-c="edge"><span class="btb-n '+tone(r.edge)+'" title="Median completed 1Y return minus the median 12-month return of any week in the same history">'+(r.edge==null?'&mdash;':(r.edge>0?'+':'')+r.edge.toFixed(1)+' pp')+'</span></td>'+
+      '<td class="r gl g-conf" data-c="conf" title="95% Wilson lower bound of the 1Y win rate given '+r.hitD+' completed operations"><span class="btb-n '+(r.conf==null?'na':(r.conf>=50?'pos':'warn'))+'">'+(r.conf==null?'&mdash;':r.conf.toFixed(0)+'%')+'</span><span class="btb-sub">95% floor</span></td>'+
       '<td class="g-last" data-c="last"><span class="btb-n">'+(r.last?esc(r.last):'&mdash;')+'</span>'+(r.fresh?'<span class="btb-fresh" title="Most recent kept entry happened within the last 6 months">new</span>':'')+'</td>'+
       '<td class="g-last"><button class="bt-ico btb-open" type="button" data-bt="'+esc(r.key)+'"'+riskAttrs()+' title="Open the full RSI backtest report'+riskNote()+'" aria-label="Open RSI backtest report for '+esc(r.name)+'">'+ICON+'</button></td></tr>';
   }
@@ -4881,10 +4881,10 @@ BACKTEST_RESULTS_SCRIPT = r"""
         th('rank','#','g-id','Rank inside the active filters: 1Y win rate, then average 1Y/2Y/3Y returns',RS)+th('name','Asset','st g-id','',RS)+
         th('years','History','r g-id','Weekly history used by the backtest',RS)+th('count','Operations','r g-id','RSI buy-zone operations kept by the active setup',RS)+
         gh('g-win','Win rate','completed holds')+
-        th('conf','Confidence','r gl g-conf','95% Wilson lower bound of the 1Y win rate: punishes small samples',RS)+
         retHeader()+
         th('mae','Avg MAE 1Y','r gl g-mae','Average worst loss vs entry within the first year (completed operations)',RS)+
         th('edge','Med edge 1Y','r g-edge','Median completed 1Y return minus the median 12-month return of any week in the same history',RS)+
+        th('conf','Confidence','r gl g-conf','95% Wilson lower bound of the 1Y win rate: punishes small samples',RS)+
         th('last','Last entry','g-last','Most recent kept entry; "new" = within the last 6 months',RS)+'<th class="g-last"'+RS+'></th>'+
       '</tr><tr>'+
         HOR.map(function(y,i){return th('win'+y,hp(y),'r g-win'+(i===0?' gl':''),'Sort by '+y+'Y win rate');}).join('')+

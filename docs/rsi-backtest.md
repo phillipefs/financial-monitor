@@ -30,7 +30,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 
 ### Columns and tiles
 
-- Per asset: win rate (completed holds that closed positive, rounded like the report: one decimal, then an integer), the Wilson 95% floor of the 1Y win rate (`Confidence`), average MAE 1Y, median edge 1Y over `base_12m.med` (the whole history) and the last entry.
+- Per asset, in this order: win rate (completed holds that closed positive, rounded like the report: one decimal, then an integer), `Average return`, average MAE 1Y, median edge 1Y over `base_12m.med` (the whole history), the Wilson 95% floor of the 1Y win rate (`Confidence`) and the last entry.
 - `Average return` shows, at 1, 2, 3, 5 and 10 years, three fixed rows labelled once per asset: average and median (in-progress operations at their latest close, like the report's holding-period table) and the return per year (the report's `Avg / Year`: completed operations only; `open` until one completes, `—` without operations). `Total` / `Per yr` picks what the horizon pills sort by.
 - The default rank: 1Y win rate, then average 1Y, 2Y and 3Y returns, then operations, then name.
 - Each horizon tile shows average, median, per year, win rate and, with a zone or Risk set, the change in win rate, average and per-year return against the pure RSI setup on the same assets and period. That baseline only counts the entries the filter can judge (with a Walk-Forward line; with a Risk score on some fill): otherwise the warm-up years bias it (RiskW1 ≤ 0.30 at 5Y read −43.8 pp against all entries and +8.0 pp against the judgeable ones).
