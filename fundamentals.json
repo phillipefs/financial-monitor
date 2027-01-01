@@ -4,18 +4,18 @@
  "methodology_version": "1.2.3",
  "freeze_tag": null,
  "spec_sha256": "cb80e629ebcc49d1d9c85b277d873a6c5e72f1242f8cd4d4c0959b5422afdc49",
- "frozen_code_sha256": "5ecc12f59d6c7cdaa6597b23c28a2a2e65f6b61dc58e13e14b7ae109ead0887a",
- "built_at": "2026-12-28T10:50:22",
- "refreshed_at": "2026-12-28T10:50:22Z",
+ "frozen_code_sha256": "5eb121e0344fad5cfc9b6920f7da872c6a33e32bf002e34ed894118fcddf0c8d",
+ "built_at": "2027-01-01T17:47:43",
+ "refreshed_at": "2027-01-01T17:47:43Z",
  "data_view": "latest (includes restatements)",
  "ifdata_quarter": 202609,
  "sources": {
-  "cvm/cad": "2026-12-28",
+  "cvm/cad": "2027-01-01",
   "cvm/dfp": "2026-12-27",
   "cvm/fca": "2026-12-27",
   "cvm/itr": "2026-12-27",
-  "sec/company APIs (fetched)": "2026-12-28",
-  "sec/company_tickers.json": "2026-12-23",
+  "sec/company APIs (fetched)": "2027-01-01",
+  "sec/company_tickers.json": "2026-12-31",
   "sec/fsds (latest quarter)": "2026q3"
  },
  "price_free": true,
@@ -181,7 +181,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-09-26",
-   "fy_age_months": 3,
+   "fy_age_months": 4,
    "stale": false,
    "ttm": {
     "required": false,
@@ -438,7 +438,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -639,7 +639,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "657f89b8dc152c2e",
+   "data_fp": "546063bbcef884cd",
    "capital": {
     "cet1": 0.111674,
     "requirement": 0.07,
@@ -673,7 +673,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -921,7 +921,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-08-31",
-   "fy_age_months": 4,
+   "fy_age_months": 5,
    "stale": false,
    "ttm": {
     "required": true,
@@ -1209,7 +1209,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-11-28",
-   "fy_age_months": 13,
+   "fy_age_months": 14,
    "stale": false,
    "ttm": {
     "required": true,
@@ -1506,7 +1506,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -1796,7 +1796,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -2061,7 +2061,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -2283,7 +2283,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-10-25",
-   "fy_age_months": 2,
+   "fy_age_months": 3,
    "stale": false,
    "ttm": {
     "required": false,
@@ -2536,7 +2536,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-27",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -2814,7 +2814,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -3100,7 +3100,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -3353,7 +3353,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -3622,7 +3622,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -3911,7 +3911,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -4242,7 +4242,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -4512,7 +4512,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-11-01",
-   "fy_age_months": 1,
+   "fy_age_months": 2,
    "stale": false,
    "ttm": {
     "required": false,
@@ -4772,7 +4772,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -5010,7 +5010,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -5238,7 +5238,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -5487,7 +5487,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -5722,7 +5722,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -5912,7 +5912,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "88e53d5f7cead947",
+   "data_fp": "f49f8bc8ab90d245",
    "capital": {
     "cet1": 0.108045,
     "requirement": 0.08,
@@ -5946,7 +5946,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -6136,7 +6136,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "869b21d576626513",
+   "data_fp": "adf83e590e3f3fe8",
    "capital": {
     "cet1": 0.121331,
     "requirement": 0.08,
@@ -6172,7 +6172,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -6282,7 +6282,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -6479,7 +6479,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "f5ff4e71b629cb6b",
+   "data_fp": "67995c98ac22c1fb",
    "capital": {
     "cet1": 0.152407,
     "requirement": 0.07,
@@ -6513,7 +6513,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -6750,7 +6750,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -7064,7 +7064,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -7307,7 +7307,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -7504,7 +7504,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "6f00a4f4937479cb",
+   "data_fp": "038ceaff4329eac5",
    "capital": {
     "cet1": 0.137252,
     "requirement": 0.07,
@@ -7538,7 +7538,7 @@
    "variant_label": null,
    "n_years": 9,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -7728,7 +7728,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "9402da7bec582507",
+   "data_fp": "fa1fd608158b7bba",
    "capital": {
     "cet1": 0.097813,
     "requirement": 0.07,
@@ -7762,7 +7762,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -7952,7 +7952,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "c8ea3255d9487fc8",
+   "data_fp": "aad4ae4c7b8c8c1c",
    "capital": {
     "cet1": 0.11638,
     "requirement": 0.070013,
@@ -8035,7 +8035,7 @@
    "variant_label": "financial holding (P4)",
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -8191,7 +8191,7 @@
    "rules": [
     "P4"
    ],
-   "data_fp": "03d59c162b77b901"
+   "data_fp": "602e196cc462e742"
   },
   "BRK-B": {
    "name": "Berkshire",
@@ -8215,7 +8215,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -8572,7 +8572,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -8762,7 +8762,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "5f7d8882159e53d7",
+   "data_fp": "003c4b380cb04ee9",
    "capital": {
     "cet1": 0.121233,
     "requirement": 0.07,
@@ -8810,7 +8810,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -9123,7 +9123,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -9279,7 +9279,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -9528,7 +9528,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -9804,7 +9804,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -10046,7 +10046,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -10275,7 +10275,7 @@
    "variant_label": null,
    "n_years": 5,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -10556,7 +10556,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -10784,7 +10784,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -11046,7 +11046,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -11286,7 +11286,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -11532,7 +11532,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -11757,7 +11757,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -12039,7 +12039,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-08-30",
-   "fy_age_months": 4,
+   "fy_age_months": 5,
    "stale": false,
    "ttm": {
     "required": true,
@@ -12368,7 +12368,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -12604,7 +12604,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -12845,7 +12845,7 @@
    "variant_label": null,
    "n_years": 2,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -13101,7 +13101,7 @@
    "variant_label": null,
    "n_years": 8,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -13367,7 +13367,7 @@
    "variant_label": null,
    "n_years": 2,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -13659,7 +13659,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -13881,7 +13881,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-05-31",
-   "fy_age_months": 7,
+   "fy_age_months": 8,
    "stale": false,
    "ttm": {
     "required": true,
@@ -14134,7 +14134,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -14382,7 +14382,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -14506,7 +14506,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -14759,7 +14759,7 @@
    "variant_label": null,
    "n_years": 8,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -15010,7 +15010,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -15265,7 +15265,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -15499,7 +15499,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -15727,7 +15727,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -15973,7 +15973,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -16202,7 +16202,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -16433,7 +16433,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -16676,7 +16676,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -16982,7 +16982,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -17230,7 +17230,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -17518,7 +17518,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -17777,7 +17777,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -18030,7 +18030,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -18289,7 +18289,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -18534,7 +18534,7 @@
    "variant_label": null,
    "n_years": 3,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -18837,7 +18837,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -19095,7 +19095,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -19348,7 +19348,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -19599,7 +19599,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -19854,7 +19854,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-02-01",
-   "fy_age_months": 10,
+   "fy_age_months": 11,
    "stale": false,
    "ttm": {
     "required": true,
@@ -20140,7 +20140,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-10-31",
-   "fy_age_months": 2,
+   "fy_age_months": 3,
    "stale": false,
    "ttm": {
     "required": false,
@@ -20400,7 +20400,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -20657,7 +20657,7 @@
    "variant_label": "broker-dealer (P5)",
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -20818,7 +20818,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -21062,7 +21062,7 @@
    "variant_label": "real assets",
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -21286,7 +21286,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-27",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -21599,7 +21599,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-07-31",
-   "fy_age_months": 5,
+   "fy_age_months": 6,
    "stale": false,
    "ttm": {
     "required": true,
@@ -21847,7 +21847,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -22074,7 +22074,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -22301,7 +22301,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -22620,7 +22620,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -22810,7 +22810,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "d4ce4b8247db7efb",
+   "data_fp": "4f6b565dd4b7f75a",
    "capital": {
     "cet1": 0.126662,
     "requirement": 0.080597,
@@ -22852,7 +22852,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-28",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -23179,7 +23179,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -23401,7 +23401,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -23650,7 +23650,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -23905,7 +23905,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -24168,7 +24168,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -24475,7 +24475,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -24724,7 +24724,7 @@
    "variant_label": null,
    "n_years": 9,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -25037,7 +25037,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -25330,7 +25330,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-28",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -25616,7 +25616,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -25864,7 +25864,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -26140,7 +26140,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -26452,7 +26452,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -26705,7 +26705,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -26961,7 +26961,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -27267,7 +27267,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -27590,7 +27590,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -27877,7 +27877,7 @@
    "variant_label": "concession",
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -28108,7 +28108,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -28385,7 +28385,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -28688,7 +28688,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -28974,7 +28974,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -29219,7 +29219,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -29606,7 +29606,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-09-03",
-   "fy_age_months": 3,
+   "fy_age_months": 4,
    "stale": false,
    "ttm": {
     "required": true,
@@ -29864,7 +29864,7 @@
    "variant_label": "real assets",
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -30095,7 +30095,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -30399,7 +30399,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -30645,7 +30645,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -30910,7 +30910,7 @@
    "variant_label": "financial holding (P4)",
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -31068,7 +31068,7 @@
    "rules": [
     "P4"
    ],
-   "data_fp": "a1c918cc7e573f57"
+   "data_fp": "d349cfd46d9572ee"
   },
   "NVDA": {
    "name": "Nvidia",
@@ -31090,7 +31090,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-01-25",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -31343,7 +31343,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -31628,7 +31628,7 @@
    "variant_label": null,
    "n_years": 3,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -31872,7 +31872,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-05-31",
-   "fy_age_months": 7,
+   "fy_age_months": 8,
    "stale": false,
    "ttm": {
     "required": true,
@@ -32126,7 +32126,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -32414,7 +32414,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-07-31",
-   "fy_age_months": 5,
+   "fy_age_months": 6,
    "stale": false,
    "ttm": {
     "required": true,
@@ -32709,7 +32709,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -32968,7 +32968,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -33297,7 +33297,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -33459,7 +33459,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-06-30",
-   "fy_age_months": 6,
+   "fy_age_months": 7,
    "stale": false,
    "ttm": {
     "required": true,
@@ -33747,7 +33747,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -33950,7 +33950,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "5600e57ccfd28d1b",
+   "data_fp": "67232417915b83c7",
    "capital": {
     "cet1": 0.093027,
     "requirement": 0.07,
@@ -33986,7 +33986,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -34250,7 +34250,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -34532,7 +34532,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -34780,7 +34780,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -35041,7 +35041,7 @@
    "variant_label": "no structured underwriting data",
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -35149,7 +35149,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-09-27",
-   "fy_age_months": 3,
+   "fy_age_months": 4,
    "stale": false,
    "ttm": {
     "required": false,
@@ -35412,7 +35412,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -35665,7 +35665,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -35918,7 +35918,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -36183,7 +36183,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-03-28",
-   "fy_age_months": 9,
+   "fy_age_months": 10,
    "stale": false,
    "ttm": {
     "required": true,
@@ -36441,7 +36441,7 @@
    "variant_label": null,
    "n_years": 8,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -36696,7 +36696,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -36949,7 +36949,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -37206,7 +37206,7 @@
    "variant_label": null,
    "n_years": 6,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -37534,7 +37534,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -37796,7 +37796,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -38093,7 +38093,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -38283,7 +38283,7 @@
     }
    ],
    "rules": [],
-   "data_fp": "5bde5566bd1c8de4",
+   "data_fp": "fdd7e457c7657e69",
    "capital": {
     "cet1": 0.108756,
     "requirement": 0.08,
@@ -38319,7 +38319,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -38577,7 +38577,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -38810,7 +38810,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -39045,7 +39045,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -39294,7 +39294,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -39520,7 +39520,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -39766,7 +39766,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -40038,7 +40038,7 @@
    "variant_label": null,
    "n_years": 3,
    "last_fy": "2026-07-03",
-   "fy_age_months": 5,
+   "fy_age_months": 6,
    "stale": false,
    "ttm": {
     "required": true,
@@ -40291,7 +40291,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -40581,7 +40581,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -40844,7 +40844,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -41097,7 +41097,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -41322,7 +41322,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-09-30",
-   "fy_age_months": 3,
+   "fy_age_months": 4,
    "stale": false,
    "ttm": {
     "required": false,
@@ -41584,7 +41584,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-28",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -41903,7 +41903,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -42159,7 +42159,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -42412,7 +42412,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -42745,7 +42745,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-03-31",
-   "fy_age_months": 9,
+   "fy_age_months": 10,
    "stale": false,
    "ttm": {
     "required": false,
@@ -43007,7 +43007,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -43298,7 +43298,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -43546,7 +43546,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -43785,7 +43785,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -44115,7 +44115,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": false,
@@ -44364,7 +44364,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -44660,7 +44660,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-30",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -44977,7 +44977,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -45235,7 +45235,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -45534,7 +45534,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -45795,7 +45795,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -46075,7 +46075,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-09-30",
-   "fy_age_months": 3,
+   "fy_age_months": 4,
    "stale": false,
    "ttm": {
     "required": false,
@@ -46318,7 +46318,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -46579,7 +46579,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -46832,7 +46832,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -47088,7 +47088,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -47349,7 +47349,7 @@
    "variant_label": null,
    "n_years": 7,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -47661,7 +47661,7 @@
    "variant_label": null,
    "n_years": 9,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -47930,7 +47930,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -48181,7 +48181,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -48430,7 +48430,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -48729,7 +48729,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2026-01-31",
-   "fy_age_months": 11,
+   "fy_age_months": 12,
    "stale": false,
    "ttm": {
     "required": true,
@@ -49026,7 +49026,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
@@ -49277,7 +49277,7 @@
    "variant_label": null,
    "n_years": 10,
    "last_fy": "2025-12-31",
-   "fy_age_months": 12,
+   "fy_age_months": 13,
    "stale": false,
    "ttm": {
     "required": true,
