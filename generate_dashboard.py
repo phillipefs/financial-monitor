@@ -6611,7 +6611,7 @@ BACKTEST_CSS = """
 .btr-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:2px 0 4px;font-size:.7rem;color:var(--rm-muted)}
 .btr-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .btr-twrap{margin:10px 20px;border:1px solid var(--rm-line);border-radius:10px;overflow:auto;background:rgba(255,255,255,.012)}
-.btr-twrap table{width:100%;border-collapse:collapse;min-width:1240px}
+.btr-twrap table{width:100%;border-collapse:collapse;min-width:1290px}
 .btr-twrap th{position:sticky;top:0;text-align:left;color:var(--rm-dim);font-size:.64rem;text-transform:uppercase;letter-spacing:.06em;background:#0c1219;padding:11px 8px;border-bottom:1px solid var(--rm-line);z-index:2}
 .btr-twrap th em{font-style:normal;text-transform:none;letter-spacing:0;opacity:.8}
 .btr-twrap td{padding:11px 8px;border-bottom:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);font-size:.86rem;vertical-align:top}
@@ -6622,22 +6622,45 @@ BACKTEST_CSS = """
 .btr-twrap tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--rm-cyan)}
 .btr-twrap tbody tr.btr-flash td{animation:btrFlash 1.8s ease-out}
 @keyframes btrFlash{0%,30%{background:rgba(38,208,232,.28)}100%{background:transparent}}
-.btr-e b{font:700 .9rem ui-monospace,Consolas,monospace;color:var(--rm-text);white-space:nowrap}
-.btr-scale-badge{display:inline-block;margin-left:7px;padding:2px 6px;border:1px solid color-mix(in srgb,var(--btr-scale) 65%,transparent);border-radius:999px;background:color-mix(in srgb,var(--btr-scale) 13%,transparent);color:var(--btr-scale);font:800 .6rem ui-monospace,Consolas,monospace;vertical-align:2px}
-.btr-e small{display:block;margin-top:3px;font:700 .62rem ui-monospace,Consolas,monospace;text-transform:uppercase}
-.btr-e small.done{color:var(--rm-green)}.btr-e small.live{color:var(--rm-yellow)}
-.btr-buy{font:600 .8rem ui-monospace,Consolas,monospace;color:var(--rm-muted);white-space:nowrap}
-.btr-buy .avg{display:block;color:var(--rm-text);font-weight:800}
-.btr-buy small{display:block;margin-top:3px;color:var(--rm-dim);font-size:.62rem;font-weight:600}
-.btr-buy small.btr-px{color:var(--rm-muted);font-size:.7rem}
-.btr-buy small.btr-rsi{color:var(--rm-green);font-size:.7rem}
-.btr-scale-list span.btr-scale-rsi{color:var(--rm-green);padding-left:1.2em}
-.btr-buy small.btr-risk{color:var(--rm-dim);font-size:.7rem;font-weight:700}
-.btr-scale-list span.btr-scale-risk{color:var(--rm-dim);padding-left:1.2em;font-weight:700}
-.btr-buy .btr-risk span,.btr-scale-list .btr-scale-risk span{display:inline;padding:0;color:var(--rc)}
-.btr-buy .btr-out{opacity:.42}
-.btr-scale-list{display:grid;gap:2px;margin-top:5px;color:var(--btr-scale);font-size:.64rem}
-.btr-scale-list span{display:block}
+/* Entry cell: the operation (month, status, fills, average price) over a card per fill with its RSI and Risk;
+   the result cells sit in the middle of its height. Risk pills take their band's color (.rz-N). */
+.btr-twrap tbody td:not(.btr-ent){vertical-align:middle}
+.btr-twrap th .btr-thn{margin-left:8px;font-size:.62rem;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--rm-dim)}
+.btr-ent{font:600 .8rem ui-monospace,Consolas,monospace;color:var(--rm-muted)}
+.btr-ent-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.btr-ent-date{font:800 1.02rem ui-monospace,Consolas,monospace;color:var(--rm-text);letter-spacing:-.01em;white-space:nowrap}
+.btr-st,.btr-nf{padding:2px 8px;border-radius:999px;font:800 .66rem ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.btr-st.live{color:var(--rm-yellow);background:color-mix(in srgb,var(--rm-yellow) 12%,transparent);border:1px solid color-mix(in srgb,var(--rm-yellow) 35%,transparent)}
+.btr-st.done{color:var(--rm-green);background:color-mix(in srgb,var(--rm-green) 11%,transparent);border:1px solid color-mix(in srgb,var(--rm-green) 32%,transparent)}
+.btr-nf{color:var(--btr-scale);background:color-mix(in srgb,var(--btr-scale) 12%,transparent);border:1px solid color-mix(in srgb,var(--btr-scale) 55%,transparent)}
+.btr-ent-px{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:7px 0 8px}
+.btr-avg,.btr-traded{display:inline-flex;align-items:baseline;white-space:nowrap}
+.btr-avg{gap:8px}
+.btr-traded{gap:5px;font:700 .74rem ui-monospace,Consolas,monospace;color:var(--rm-dim)}
+.btr-avg em,.btr-traded em{font:700 .66rem "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-muted)}
+.btr-traded em{font-size:.64rem;color:var(--rm-dim)}
+.btr-avg b{font:800 1.2rem ui-monospace,Consolas,monospace;color:var(--rm-green);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.btr-fills{display:grid;gap:5px;max-width:370px}
+.btr-fill{display:grid;gap:5px;padding:6px 8px 7px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid color-mix(in srgb,var(--rm-line) 80%,transparent);border-left:3px solid color-mix(in srgb,var(--rm-text) 45%,transparent)}
+.btr-fill.sc{border-left-color:var(--btr-scale)}
+.btr-fill.btr-out{opacity:.4}
+.btr-fill.btr-out .btr-fp{text-decoration:line-through}
+.btr-fill-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.btr-fd{color:var(--rm-muted);font-size:.76rem}
+.btr-fp{color:var(--rm-text);font-size:.84rem;font-weight:800}
+.btr-fn{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font:800 .66rem ui-monospace,Consolas,monospace;color:var(--rm-text);border:1.5px solid color-mix(in srgb,var(--rm-text) 55%,transparent)}
+.btr-fn.sc{color:#071019;background:var(--btr-scale);border-color:var(--btr-scale)}
+.btr-fskip{padding:1px 6px;border:1px solid var(--rm-line);border-radius:5px;font:700 .62rem "Segoe UI",Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--rm-dim)}
+.btr-chips{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.btr-pk{display:inline-flex;align-items:baseline;justify-content:center;gap:5px;padding:2px 7px;border-radius:6px;white-space:nowrap;
+  color:var(--rc,var(--rm-muted));background:color-mix(in srgb,var(--rc,#94a2b8) var(--rf,8%),transparent);border:1px solid color-mix(in srgb,var(--rc,#94a2b8) var(--rb,24%),transparent)}
+.btr-pk b{font:800 .78rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.btr-pk i{font:700 .64rem "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;letter-spacing:.03em;color:var(--rm-muted)}
+.btr-pk u{margin:0 3px;text-decoration:none;opacity:.6}
+.btr-pk.na{--rc:#7d8ca0;--rf:6%;--rb:22%}
+.btr-pk.rsi{--rc:#36dca0;--rf:8%;--rb:26%}
+.btr-pk.ib{border-style:dashed}
+.btr-sep{width:1px;align-self:stretch;margin:1px 2px;background:var(--rm-line)}
 .btr-h{min-width:132px}
 .btr-mae .cl{display:block;font:800 .95rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-mae .cl.neg{color:var(--rm-red)}
@@ -6763,13 +6786,85 @@ BACKTEST_SCRIPT = r"""
   }
 
   // Price traded at the time: an adjusted fill times the traded/adjusted ratio of its week's close.
-  function tradedOn(a,price,date){
-    const t=a.tf; if(!t||!t.length||price==null||!date||!a.start) return null;
+  // The traded/adjusted ratio in force on a fill's session (a.tf change points), or null.
+  function tradedRatio(a,date){
+    const t=a.tf; if(!t||!t.length||!date||!a.start) return null;
     const i=Math.round((Date.parse(date)-Date.parse(a.start))/(7*864e5)), d=a.sd?.[i];
     const off=7*i+(d==null||d==="-"?4:Number(d));
     let lo=0,hi=t.length-1,k=0;
     while(lo<=hi){const m=(lo+hi)>>1; if(t[m][0]<=off){k=m;lo=m+1;}else hi=m-1;}
-    return price*t[k][1];
+    return t[k][1];
+  }
+  function tradedOn(a,price,date){const r=tradedRatio(a,date);return r==null||price==null?null:price*r;}
+  // Later dividends or splits moved the adjusted price: the ratio is off 1 by more than _traded_points' tolerance.
+  const wasAdjusted=r=>r!=null&&Math.abs(r-1)>2e-4;
+  // Ibovespa RiskD1 at the close of each grid week (DD_DATA.BVSP.rks, aligned with its weeks): each fill of a
+  // Brazilian stock shows the value the index's RiskD1 column showed then. Descriptive: no filter reads it.
+  const IBOV=DATA.BVSP&&DATA.BVSP.rks?{s:DATA.BVSP.start,v:DATA.BVSP.rks}:null;
+  const hasIbov=a=>!!IBOV&&a.grupo==="Brasil";
+  function ibovAt(date){
+    const i=Math.round((Date.parse(date+"T00:00:00Z")-Date.parse(IBOV.s+"T00:00:00Z"))/(7*864e5));
+    const x=i>=0?IBOV.v[i]:null;return x?{v:x[0],z:x[1]}:null;
+  }
+  // Prices with at least two decimals, up to the payload's four (_round_px): R$ 13.00, R$ 1.2968.
+  const num2=v=>Number(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:4});
+  const px2=(v,cur)=>(cur?cur+" ":"")+num2(v);
+  const TIP_D="RiskD1 at the close of the fill's week (daily closes, 374-day SMA): the value the RiskD1 column showed then";
+  const TIP_W="RiskW1 at the close of the fill's week (weekly closes, 374-week SMA): the value the RiskW1 column showed then";
+  const TIP_I="Ibovespa RiskD1 at the close of the fill's week (daily closes, 374-day SMA): the market's Risk when this fill happened";
+  const TIP_D0="No RiskD1: fewer than 374 daily closes behind this fill";
+  const TIP_W0="No RiskW1: fewer than 374 weekly closes behind this fill";
+  const TIP_I0="No Ibovespa RiskD1 for this week";
+  // One row per fill of an operation: the entry, then its scaled fills; kept marks the fills the Risk levels kept.
+  function fillRows(a,e,kept){
+    const sc=e.scale_entries||[],ib=hasIbov(a);
+    return [e].concat(sc).map((f,k)=>({k:k,date:f.entry_date,buy:f.buy,rw:f.rsi_w,rm:f.rsi_m,
+      d:f.risk==null?null:{v:f.risk,z:f.risk_z},w:f.risk_w==null?null:{v:f.risk_w,z:f.risk_wz},
+      ib:ib?ibovAt(f.entry_date):undefined,kept:kept(k),rt:tradedRatio(a,f.entry_date),tr:tradedOn(a,f.buy,f.entry_date)}));
+  }
+  const riskPill=(x,lab,tip,cls)=>'<span class="btr-pk '+(x==null?'na':'rz-'+x.z)+(cls||'')+'" title="'+esc(tip)+'"><i>'+lab+'</i><b>'+(x==null?'&mdash;':x.v.toFixed(2))+'</b></span>';
+  const rsiPill=f=>'<span class="btr-pk rsi" title="Weekly RSI · in-progress monthly RSI at the close of the fill&#39;s week"><i>RSI</i><b>'+(f.rw==null?'&mdash;':f.rw)+(f.rm==null?'':'<u>·</u>'+f.rm)+'</b></span>';
+  const fillNum=f=>'<span class="btr-fn'+(f.k?' sc':'')+'" title="'+(f.k?'Scaled fill +'+f.k:'First fill')+'">'+(f.k+1)+'</span>';
+  function entryStatus(e){
+    const ongoing=!e.complete_5y;
+    return '<span class="btr-st '+(ongoing?'live':'done')+'">'+(ongoing?('ongoing · '+e.weeks_observed+'w'):(e.complete_10y?'10y complete':'5y complete'))+'</span>';
+  }
+  // Price traded at the time (tradedOn) of the kept fills, averaged; null when a fill has none.
+  function tradedAvg(F){
+    const trs=F.filter(f=>f.kept).map(f=>f.tr);
+    return trs.length&&trs.every(v=>v!=null)?_round2(trs.reduce((x,y)=>x+y,0)/trs.length):null;
+  }
+  function fillTip(a,f){
+    const tr=f.tr==null?null:_round2(f.tr);
+    return 'Fill price, adjusted for dividends and splits'+(tr!=null&&wasAdjusted(f.rt)?'; traded '+px2(tr,a.moeda)+' at the time':'');
+  }
+  // The operation's average price, the base of its returns; the traded price only where later dividends or
+  // splits adjusted a kept fill (its ratio, not the rounded prices, decides).
+  function avgPrice(a,e,F){
+    const avg=e.average_buy==null?e.buy:e.average_buy,tr=tradedAvg(F);
+    const showTr=tr!=null&&F.some(f=>f.kept&&wasAdjusted(f.rt));
+    return '<span class="btr-avg" title="Average price of the position'+(F.length>1?' (its kept fills)':'')+', adjusted for dividends and splits: the returns are measured from it">'+
+      '<em>Avg price</em><b>'+esc(px2(avg,a.moeda))+'</b></span>'+
+      (showTr?'<span class="btr-traded" title="Average price traded at the time. It differs from the average price because dividends and splits since then adjust past prices"><em>traded</em>'+esc(px2(tr,a.moeda))+'</span>':'');
+  }
+  function entryCell(a,e,F){
+    const cards=F.map(f=>'<span class="btr-fill'+(f.k?' sc':'')+(f.kept?'':' btr-out')+'">'+
+      '<span class="btr-fill-h">'+fillNum(f)+'<span class="btr-fd">'+esc(f.date)+'</span><b class="btr-fp" title="'+esc(fillTip(a,f))+'">'+esc(px2(f.buy,a.moeda))+'</b>'+
+      (f.kept?'':'<span class="btr-fskip" title="Left out by the Risk level">skipped</span>')+'</span>'+
+      '<span class="btr-chips">'+rsiPill(f)+riskPill(f.d,'D1',f.d?TIP_D:TIP_D0)+riskPill(f.w,'W1',f.w?TIP_W:TIP_W0)+
+      (f.ib===undefined?'':'<span class="btr-sep"></span>'+riskPill(f.ib,'Ibov',f.ib?TIP_I:TIP_I0,' ib'))+'</span></span>').join("");
+    return '<td class="btr-ent"><span class="btr-ent-top"><b class="btr-ent-date">'+esc(e.entry)+'</b>'+entryStatus(e)+
+      (F.length>1?'<span class="btr-nf" title="'+(F.length-1)+' scaled fill'+(F.length>2?'s':'')+' inside this operation">'+F.length+' fills</span>':'')+'</span>'+
+      '<span class="btr-ent-px">'+avgPrice(a,e,F)+'</span><span class="btr-fills">'+cards+'</span></td>';
+  }
+  function maeCell(e,maeMin,bt){
+    const mae=e.mae_1y,maeW=Math.max(0,Math.min(100,(mae||0)/maeMin*100));
+    const maeCls=e.complete_1y?(mae<0?"neg":""):"live";
+    const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
+    return '<td class="btr-mae" title="'+esc(maeTitle)+'"><span class="cl '+maeCls+'">'+pct(mae)+'</span><span class="btr-bb mae"><i class="bcl '+(e.complete_1y?"neg":"live")+'" style="left:'+(100-maeW).toFixed(2)+'%;width:'+maeW.toFixed(2)+'%"></i></span></td>';
+  }
+  function entryHead(a){
+    return '<th>Entry &amp; fills <em>(newest first)</em>'+(hasIbov(a)?'<span class="btr-thn">Ibov = Ibovespa RiskD1 at the fill</span>':'')+'</th>';
   }
   // rows: one {e, i, keep} per operation shown; keep marks the fills the RiskD1/RiskW1 levels kept (null: all).
   function entryRows(a,rows){
@@ -6779,35 +6874,9 @@ BACKTEST_SCRIPT = r"""
     rows.forEach(r=>{if(typeof r.e.mae_1y==="number"&&r.e.mae_1y<maeMin)maeMin=r.e.mae_1y;});
     return rows.slice().reverse().map(r=>{
       const e=r.e,kept=k=>!r.keep||r.keep[k];
-      const out=k=>kept(k)?'':' btr-out',skip=k=>kept(k)?'':' · skipped';
       const state={soFarShown:false};
       const cells=HOR.map(y=>horizonCell(e,y,state,a)).join("");
-      const ongoing=!e.complete_5y;
-      const mae=e.mae_1y;
-      const maeW=Math.max(0,Math.min(100,(mae||0)/maeMin*100));
-      const maeCls=e.complete_1y?(mae<0?"neg":""):"live";
-      const scales=e.scale_entries||[];
-      const avgBuy=e.average_buy==null?e.buy:e.average_buy;
-      const badge=scales.length?'<span class="btr-scale-badge" title="'+scales.length+' scaled entr'+(scales.length===1?'y':'ies')+' inside this operation">+'+scales.length+'x</span>':"";
-      const rsiText=(w,m)=>'RSIW '+w+(m==null?'':' · RSIM '+m);
-      const riskTip=(tf,w)=>'Risk'+tf+' at the close of the '+w+' ('+(tf==='D1'?'daily closes, 374-day SMA':'weekly closes, 374-week SMA')+'): the value the Risk'+tf+' column showed then';
-      const riskText=(f,w)=>[f.risk==null?'':'<span class="rz-'+f.risk_z+'" title="'+riskTip('D1',w)+'">RiskD1 '+f.risk.toFixed(2)+'</span>',
-        f.risk_w==null?'':'<span class="rz-'+f.risk_wz+'" title="'+riskTip('W1',w)+'">RiskW1 '+f.risk_w.toFixed(2)+'</span>'].filter(Boolean).join(' · ');
-      const scaleList=scales.length?'<span class="btr-scale-list">'+scales.map((s,k)=>'<span'+(kept(k+1)?'':' class="btr-out"')+'>+'+s.sequence+' · '+esc(s.entry_date)+' · '+esc(money(s.buy,a.moeda))+skip(k+1)+'</span>'+(s.rsi_w==null?'':'<span class="btr-scale-rsi'+out(k+1)+'" title="Weekly RSI and in-progress monthly RSI at the close of the scaled fill\'s week">'+rsiText(s.rsi_w,s.rsi_m)+'</span>')+(riskText(s,"scaled fill's week")?'<span class="btr-scale-risk'+out(k+1)+'">'+riskText(s,"scaled fill's week")+'</span>':'')).join("")+'</span>':"";
-      const fills=(kept(0)?[tradedOn(a,e.buy,e.entry_date)]:[]).concat(scales.filter((s,k)=>kept(k+1)).map(s=>tradedOn(a,s.buy,s.entry_date)));
-      const tradedBuy=fills.every(v=>v!=null)?fills.reduce((x,y)=>x+y,0)/fills.length:null;
-      const priceLine=tradedBuy==null?'':'<small class="btr-px" title="Price traded at the time'+(scales.length?' (average of the fills)':'')+'; Buy price is adjusted for dividends and splits">Price '+esc(money(_round2(tradedBuy),a.moeda))+'</small>';
-      const rsiLine=e.rsi_w==null?'':'<small class="btr-rsi'+out(0)+'" title="Weekly RSI and in-progress monthly RSI at the close of the entry week">'+rsiText(e.rsi_w,e.rsi_m)+'</small>';
-      const riskLine=riskText(e,'entry week')?'<small class="btr-risk'+out(0)+'">'+riskText(e,'entry week')+'</small>':'';
-      const buyCell=scales.length
-        ?'<span class="avg">avg '+esc(money(avgBuy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine+'<small'+(kept(0)?'':' class="btr-out"')+'>initial '+esc(money(e.buy,a.moeda))+skip(0)+'</small>'+scaleList
-        :'<span class="avg">'+esc(money(e.buy,a.moeda))+'</span>'+priceLine+rsiLine+riskLine;
-      const maeTitle="1-year maximum adverse excursion: worst weekly "+(bt.drawdown_basis==="Weekly low"?"low":"close")+" versus average fill price, measured from the last fill"+(e.complete_1y?"":" (so far; horizon still running)");
-      return '<tr data-i="'+r.i+'">'+
-        '<td class="btr-e"><b>'+esc(e.entry)+'</b>'+badge+'<small class="'+(ongoing?"live":"done")+'">'+(ongoing?("ongoing · "+e.weeks_observed+"w"):(e.complete_10y?"10y complete":"5y complete"))+'</small></td>'+
-        '<td class="btr-buy">'+buyCell+'</td>'+
-        '<td class="btr-mae" title="'+esc(maeTitle)+'"><span class="cl '+maeCls+'">'+pct(mae)+'</span><span class="btr-bb mae"><i class="bcl '+(e.complete_1y?"neg":"live")+'" style="left:'+(100-maeW).toFixed(2)+'%;width:'+maeW.toFixed(2)+'%"></i></span></td>'+
-        cells+'</tr>';
+      return '<tr data-i="'+r.i+'">'+entryCell(a,e,fillRows(a,e,kept))+maeCell(e,maeMin,bt)+cells+'</tr>';
     }).join("");
   }
 
@@ -7127,8 +7196,8 @@ BACKTEST_SCRIPT = r"""
     const tb=entryBody();if(!tb)return;
     const active=["d","w"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
     tb.innerHTML=view.rows&&!view.rows.length
-      ?'<tr class="btr-riskempty"><td colspan="8" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
-      :(entryRows(a,view.rows)||'<tr><td colspan="8" class="btr-emptyrow">No RSI entries with this entry rule in this history.</td></tr>');
+      ?'<tr class="btr-riskempty"><td colspan="7" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
+      :(entryRows(a,view.rows)||'<tr><td colspan="7" class="btr-emptyrow">No RSI entries with this entry rule in this history.</td></tr>');
     clearSelection(tb);
   }
 
@@ -7184,13 +7253,14 @@ BACKTEST_SCRIPT = r"""
     return '<div class="btr-method-body">'+
       '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.'+(bt.warmup_weeks?' No entry starts in the first '+bt.warmup_weeks+' weeks of the history, while the weekly RSI is still settling.':'')+'</p>'+
       '<p><b>Scaled entries</b>Up to two blue fills: the weekly low only needs to touch each price 10% below the previous fill. '+(bt.peak_basis==="Weekly high"?'A weekly high above the principal signal candle high':'A weekly close above the principal signal candle close')+' cancels the remaining plan.</p>'+
-      '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Price under the buy price is the price traded at the time.</p>'+
+      '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Avg price is that average, adjusted for dividends and splits; traded, shown only where later dividends or splits make it differ, is the average price traded at the time.</p>'+
       '<p><b>Holding clock</b>All horizons restart at the last fill in the operation; scaled fills remain inside the principal entry and do not increase Entries.</p>'+
       '<p><b>Average return</b>Mean return from average fill price to adjusted weekly close at the horizon end when completed; in-progress entries use the latest available close.</p>'+
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
       '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
+      (hasIbov(a)?'<p><b>Ibov</b>Each fill of a Brazilian stock also shows the Ibovespa&#39;s RiskD1 at the close of its week (the index&#39;s own series, daily closes, 374-day SMA): the market&#39;s Risk then. It is descriptive; the Filter does not read it.</p>':'')+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
 
@@ -7205,8 +7275,8 @@ BACKTEST_SCRIPT = r"""
       '<div class="btr-top">'+topHtml(a,null)+'</div>'+
       '<div class="btr-plot"><h4>Where the entries happened &mdash; weekly close, log scale</h4><div class="btr-chartbox"></div>'+
       '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>2y closed positive</span><span><i style="background:var(--rm-red)"></i>2y closed negative</span><span><i style="background:var(--rm-yellow)"></i>2y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
-      '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th title="Adjusted for dividends and splits; Price below it is the price traded at the time">Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th><th>10y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
-      (rows||('<tr><td colspan="8" class="btr-emptyrow">No RSI entries found in this history.</td></tr>'))+'</tbody></table></div>'+
+      '<div class="btr-twrap"><table><thead><tr>'+entryHead(a)+'<th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th><th>10y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
+      (rows||('<tr><td colspan="7" class="btr-emptyrow">No RSI entries found in this history.</td></tr>'))+'</tbody></table></div>'+
       '<details class="btr-method"><summary><span>Methodology <span aria-hidden="true">&#9432;</span></span></summary>'+methodText(a)+'</details>';
     card.querySelector(".btr-x").onclick=()=>modal.close();
     drawChart(card.querySelector(".btr-chartbox"),a);
@@ -10867,6 +10937,9 @@ ENTRY_RULE_MONTHLY = (None, 50, 45, 40)
 # RiskW1: the same indicator on the weekly closes, with the same 374-bar SMA, as MT5 runs it on a W1
 # chart: 374 weeks, about 7.2 years of history before the first score.
 RISK_W1_MA = RISK_MA
+# The Ibovespa: its RiskD1 at each week close goes with its drawdown entry (``rks``), and the backtest
+# report shows it at each fill of a Brazilian stock.
+IBOV_KEY = "BVSP"
 
 
 def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
@@ -11684,6 +11757,22 @@ def _risk_lookup(closes: Optional[pd.Series]):
     return at
 
 
+def _weekly_risk_path(closes: Optional[pd.Series], start: str, weeks: int) -> Optional[list]:
+    """RiskD1 at the close of each grid week from ``start`` (_risk_lookup), as [score, band] or None.
+
+    Index i is the week ``start`` + 7·i, like the drawdown entry's prices, so a fill's week reads the
+    value the RiskD1 column showed then; weeks before RISK_MA closes have none."""
+    at = _risk_lookup(closes)
+    if at is None:
+        return None
+    first = pd.Timestamp(start)
+    path = []
+    for i in range(weeks):
+        value = at((first + pd.Timedelta(days=7 * i)).strftime("%Y-%m-%d"))
+        path.append(None if value is None else [round(value, 4), risk_zone(value)])
+    return path if any(path) else None
+
+
 def _download_dd_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
     remaining = list(dict.fromkeys(symbols))
     data = {}
@@ -12176,6 +12265,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 entry["rk"] = risk
             else:
                 entry["rk_na"] = risk_reason
+            if key == IBOV_KEY:
+                path = _weekly_risk_path(risk_closes, entry["start"], len(entry["p"]))
+                if path:
+                    entry["rks"] = path
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
                 if fund and nominal is not None:
