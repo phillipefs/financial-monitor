@@ -6,6 +6,7 @@ Output: dashboard.html (open in browser)
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import math
 import os
@@ -52,6 +53,8 @@ OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_
 # versioned (.gitignore); the Pages artifact copies the folder.
 BACKTEST_RUNS_DIR = OUTPUT_FILE.with_name("backtest_runs")
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
+# Stored Yahoo bars of indices whose registered start must not depend on Yahoo still serving their oldest years.
+INDEX_HISTORY_DIR = Path(__file__).with_name("index_history")
 SAO_PAULO_TZ = "America/Sao_Paulo"
 
 # Display order for coverage groups.
@@ -11370,6 +11373,17 @@ def _dd_quality(bars: pd.DataFrame, notes: dict, data_issue: Optional[str]) -> l
         out.append({"code": "ANCHOR_SHIFTED", "level": "warn",
                     "text": f"The registered anchor {notes['anchor_shifted']} has no valid quote. "
                             f"This run starts at the next observed week, {bars.index[0]:%Y-%m-%d}."})
+    if notes.get("index_history"):
+        stored = notes["index_history"]
+        moved = stored["yahoo_from"] is not None and stored["yahoo_from"] > stored["from"]
+        text = (f"Bars through {stored['until']} come from the copy stored in index_history/ (Yahoo's own bars, "
+                f"retrieved {stored['retrieved']}); Yahoo supplies the later ones.")
+        if moved:
+            text += f" Yahoo now starts on {stored['yahoo_from']}; the stored copy keeps the registered start."
+        if stored["revised"]:
+            text += (f" {stored['revised']} of {stored['compared']} Yahoo closes in the stored period differ from it "
+                     "by more than 0.1%.")
+        out.append({"code": "STORED_HISTORY", "level": "warn" if moved or stored["revised"] else "info", "text": text})
     if notes.get("out_of_order"):
         out.append({"code": "UNSORTED_WEEK", "level": "warn", "text": "Source weeks arrived out of order."})
     if notes.get("weekly_alignment_fallback"):
@@ -11801,6 +11815,50 @@ def _load_dd_anchors() -> tuple[dict[str, str], set[str], dict[str, dict]]:
     return anchors, rebuilt, trims
 
 
+def _load_index_history() -> dict[str, dict]:
+    """The stored bars of index_history/manifest.json, keyed by Yahoo symbol: weekly ("1wk") and daily ("1d") frames
+    and their provenance. A file that does not match its manifest checksum stops the run."""
+    path = INDEX_HISTORY_DIR / "manifest.json"
+    if not path.exists():
+        return {}
+    out = {}
+    for sym, spec in json.loads(path.read_text(encoding="utf-8"))["series"].items():
+        file = INDEX_HISTORY_DIR / spec["file"]
+        if hashlib.sha256(file.read_bytes()).hexdigest() != spec["sha256"]:
+            raise ValueError(f"index_history/{spec['file']} does not match the checksum in its manifest")
+        table = pd.read_csv(file, parse_dates=["date"], index_col="date")
+        frames = {interval: rows.drop(columns="interval") for interval, rows in table.groupby("interval")}
+        out[sym] = {"1wk": frames["1wk"], "1d": frames["1d"], "from": spec["from"], "until": spec["until"],
+                    "retrieved": spec["retrieved"]}
+    return out
+
+
+def _with_index_history(stored: dict, weekly_bars: Optional[pd.DataFrame],
+                        daily: Optional[pd.DataFrame]) -> tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], dict]:
+    """The stored bars through their last date, then Yahoo's, for the weekly and the daily frame; and the Data Quality
+    note (STORED_HISTORY). A frame Yahoo did not deliver stays missing: the stored bars alone would end in the past."""
+    note = {"from": stored["from"], "until": stored["until"], "retrieved": stored["retrieved"], "revised": 0,
+            "compared": 0, "yahoo_from": None}
+
+    def splice(mine: pd.DataFrame, yahoo: Optional[pd.DataFrame], weekly: bool) -> Optional[pd.DataFrame]:
+        if yahoo is None or yahoo.empty or "Close" not in yahoo.columns:
+            return yahoo
+        yahoo = yahoo.set_axis(_local_dates(yahoo.index))
+        closes = yahoo["Close"].where(yahoo["Close"] > 0).dropna()
+        common = closes.index.intersection(mine.index)
+        note["compared"] += len(common)
+        note["revised"] += int(((closes[common] / mine.loc[common, "Close"] - 1).abs() > 0.001).sum())
+        if weekly and len(closes):
+            note["yahoo_from"] = closes.index[0].strftime("%Y-%m-%d")
+        # Yahoo's daily dividend and split columns are zero on an index.
+        mine = mine.assign(**{column: 0.0 for column in yahoo.columns if column not in mine.columns})
+        out = pd.concat([mine, yahoo.loc[yahoo.index > mine.index[-1]]])
+        out.attrs.update(yahoo.attrs)
+        return out
+
+    return splice(stored["1wk"], weekly_bars, True), splice(stored["1d"], daily, False), note
+
+
 def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, *,
                         missing: Optional[dict] = None, today: Optional[date] = None,
                         historical: Optional[HistoricalPrices] = None,
@@ -11813,6 +11871,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     """
     started = perf_counter()
     anchors, weekly_from_daily, initial_trims = _load_dd_anchors()
+    index_history = _load_index_history()
     missing = missing if missing is not None else {}
     # (normalized_key, setor, yahoo_symbol, name, rolling_5y_drawdown,
     # buy_threshold, monthly_cap) for
@@ -12051,6 +12110,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                     sub = yf.Ticker(sym).history(period="max", interval="1wk", auto_adjust=True)
                     fonte = "Yahoo fallback"
                     fallbacks += 1
+                if sym in index_history:
+                    sub, daily, notes["index_history"] = _with_index_history(index_history[sym], sub, daily)
                 labels = _local_dates(sub.index[sub["Close"].notna()])
                 if key in weekly_from_daily or (key not in anchors and (labels.weekday != 0).any()):
                     # Weeks that start on another weekday: rebuild Monday weeks from the daily bars.
@@ -13294,7 +13355,7 @@ def _build_data_contract(df: pd.DataFrame, dd_data: dict, missing: dict | None =
             critical = [item["text"] for item in quality if item.get("level") == "critical"]
             warnings = [item["text"] for item in quality if item.get("level") == "warn"]
             visible_info = [item["text"] for item in quality if item.get("level") == "info" and
-                            (item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC", "ARCHIVE_PROVENANCE",
+                            (item["code"] in {"DAILY_BASIS_MISMATCH", "INVALID_OHLC", "ARCHIVE_PROVENANCE", "STORED_HISTORY",
                                               "ARCHIVE_COVERAGE", "ARCHIVE_PENDING", "DISTRIBUTION_COVERAGE"}
                              or (asset.get("setor") == "Brasil" and item["code"] == "WEEKS_FILLED"))]
             quality_text = " ".join(warnings + visible_info)

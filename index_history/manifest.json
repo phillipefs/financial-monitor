@@ -1,0 +1,19 @@
+{
+  "version": "1",
+  "about": "Stored Yahoo bars of indices whose registered drawdown start must not depend on Yahoo still serving its oldest years. The generator uses the stored bars through `until` and Yahoo's after it (docs/data-sources.md).",
+  "series": {
+    "^BVSP": {
+      "file": "BVSP.csv.gz",
+      "source": "Yahoo Finance ^BVSP, auto-adjusted daily and weekly bars as the generator downloads them",
+      "retrieved": "2027-01-01",
+      "check": "Daily closes cross-checked against the Banco Central's daily Ibovespa (SGS 7, adjusted for the index's divisions by 10)",
+      "from": "1994-07-04",
+      "until": "2025-12-28",
+      "rows": {
+        "1wk": 1643,
+        "1d": 7799
+      },
+      "sha256": "1550a7c7764f47d64e9755c0d5e8dacce082d7573c46606963b1a355713ba77d"
+    }
+  }
+}

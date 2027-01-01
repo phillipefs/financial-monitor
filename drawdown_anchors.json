@@ -1,5 +1,5 @@
 {
-  "source": "2026-12-24 published drawdown snapshot (11a44f8); Brazilian assets in br_history/approved.json start at their reviewed archive anchors (2026-12-27)",
+  "source": "2026-12-24 published drawdown snapshot (11a44f8); Brazilian assets in br_history/approved.json start at their reviewed archive anchors (2026-12-27); BVSP starts in the week of the Plano Real (2027-01-01)",
   "anchors": {
     "AAPL": "1996-12-23",
     "AAVE": "2020-10-05",
@@ -41,7 +41,7 @@
     "BRSR6": "2007-09-03",
     "BTC": "2010-07-12",
     "BTLG11": "2017-01-16",
-    "BVSP": "1996-12-23",
+    "BVSP": "1994-07-04",
     "CAT": "1996-12-23",
     "CB": "1996-12-23",
     "CCJ": "1996-12-23",

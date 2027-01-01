@@ -28,6 +28,7 @@ A static market dashboard. `generate_dashboard.py` collects prices (Yahoo Financ
 | Profitability tab | `PROFITABILITY_SCRIPT`; methodology in `profitability/` |
 | Risk indicator | `risk/metric.py` |
 | Brazilian B3 history and FII distributions | `br_history/`, `database/`, `drawdown_anchors.json` |
+| Stored Ibovespa bars (its 1994 start) | `index_history/` |
 | Fundamentals rating | `fundamentals/`, `fundamentals.json`; each company's model in `fundamentals/overrides.json` |
 | Production | `.github/workflows/` |
 
