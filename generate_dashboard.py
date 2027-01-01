@@ -4901,9 +4901,9 @@ BACKTEST_RESULTS_SCRIPT = r"""
   function badgeLine(r){
     var e=r.bdg;if(!e)return '';
     var h=BKINDS.filter(function(k){return e[k];}).map(function(k){
-      var d=e[k],top=k==='top';
-      return '<button type="button" class="bdg bdg-'+k+(top?' r'+d.rank+' rn':'')+'" data-badge="'+k+'" data-tk="'+esc(r.key)+'" aria-label="'+
-        esc(top?'Top '+d.of+' in sector, #'+d.rank:BNAMES[k])+'">'+(BICONS[k]||'')+(top?'<b>'+d.rank+'</b>':'')+'</button>';
+      var d=e[k],top=k==='top',tier=/^safe\d$/.test(k)?d.y+'Y':'';
+      return '<button type="button" class="bdg bdg-'+k+(top?' r'+d.rank+' rn':tier?' rn':'')+'" data-badge="'+k+'" data-tk="'+esc(r.key)+'" aria-label="'+
+        esc(top?'Top '+d.of+' in sector, #'+d.rank:BNAMES[k])+'">'+(BICONS[k]||'')+(top?'<b>'+d.rank+'</b>':tier?'<b>'+tier+'</b>':'')+'</button>';
     }).join('');
     return h?'<span class="btb-bdgs">'+h+'</span>':'';
   }
@@ -13871,7 +13871,9 @@ body.fm .t-assets .asset-row td.col-name.bdg-cell{padding-top:3px;padding-bottom
 .bdg-top.r3{--c:#d69560}
 .bdg-top:is(.r4,.r5){--c:#9aa8b8}
 .bdg-beat{--c:#79d9a8}
-.bdg-safe{--c:#7aa2ff}
+.bdg-safe1{--c:#2ede6e}
+.bdg-safe2{--c:#78ad8a}
+.bdg-safe3{--c:#efd047}
 .bdg-dip{--c:#ff6472}
 .bdg-long{--c:#a78bfa}
 body.theme-light .bdg-top.r1{--c:#c08a12}
@@ -13879,7 +13881,9 @@ body.theme-light .bdg-top.r2{--c:#7d8a9b}
 body.theme-light .bdg-top.r3{--c:#b06a2e}
 body.theme-light .bdg-top:is(.r4,.r5){--c:#5f6b7a}
 body.theme-light .bdg-beat{--c:#1d9a68}
-body.theme-light .bdg-safe{--c:#3d6bd6}
+body.theme-light .bdg-safe1{--c:#03a646}
+body.theme-light .bdg-safe2{--c:#5a7b6b}
+body.theme-light .bdg-safe3{--c:#b38000}
 body.theme-light .bdg-dip{--c:#d63a4a}
 body.theme-light .bdg-long{--c:#6d4fd1}
 #matrix .bdg-legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rm-line);color:var(--rm-muted);font-size:.76rem}
@@ -13932,7 +13936,7 @@ body.theme-light .bdg-long{--c:#6d4fd1}
 #bdgTip .bc-strip-l{display:grid;margin:0 0 12px;font:600 .64rem var(--mono);color:var(--rm-dim);white-space:nowrap}
 #bdgTip .bc-strip-l .z{color:var(--rm-muted);text-align:center}
 #bdgTip .bc-strip-l .e{justify-self:end;text-align:right}
-/* Safe2Y horizons */
+/* Safe1Y, Safe2Y and Safe3Y horizons */
 #bdgTip .bc-hz{display:grid;grid-template-columns:30px 1fr 44px 58px;align-items:center;gap:8px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent)}
 #bdgTip .bc-hz:first-of-type{border-top:0}
 #bdgTip .bc-seg{display:grid;gap:2px}
@@ -14024,14 +14028,14 @@ MATRIX_BADGES_SCRIPT = r"""
     if(k==='beat')return {t:esc(D.names.beat),b:'<p class="bc-lead">Total-return CAGR above <b>'+esc(d.idx)+'</b> in all three windows, each ending this week.</p>'+
       cmpRows([['5Y','',d['5y'].a,d['5y'].b,d['5y'].x],['10Y','',d['10y'].a,d['10y'].b,d['10y'].x],['Hist','since '+String(d.hist.from).slice(0,4),d.hist.a,d.hist.b,d.hist.x]],d.idx),
       f:'Edge: stock minus index, in percentage points per year. Dividends included.'};
-    if(k==='safe'){
+    if(/^safe\d$/.test(k)){
       var rows='';
       Object.keys(d.h).forEach(function(y){
         var p=d.h[y][0],n=d.h[y][1],seg='';for(var i=0;i<n;i++)seg+='<i></i>';
         rows+='<div class="bc-hz"><span class="bc-cl">'+y+'</span><div class="bc-seg" style="grid-template-columns:repeat('+n+',1fr);gap:'+(n>24?1:2)+'px">'+seg+'</div>'+
           '<span class="n">'+p+'/'+n+'</span><span class="lo">'+sp(d.w[y])+'</span></div>';
       });
-      return {t:esc(D.names.safe),b:'<p class="bc-lead">Every RSI entry held <b>2 years or more</b> ended <b>positive</b>.</p>'+
+      return {t:esc(D.names[k]),b:'<p class="bc-lead">Every RSI entry held <b>'+d.y+(d.y>1?' years':' year')+' or more</b> ended <b>positive</b>.</p>'+
         '<div class="bc-colh"><span></span><span>Entries</span><span>Positive</span><span>Weakest</span></div>'+rows,
         f:'Weakest: the lowest return among the entries closed at that horizon. Same entries as the RSI backtest.'};
     }
@@ -14718,16 +14722,17 @@ def _beat_index_matches(comparisons: dict[str, dict]) -> set[str]:
 SECTOR_TOP = 3                # trophies per market and sector, among the stocks above the index over 5Y and 10Y
 SECTOR_TOP_WIDE = 5           # ... where the sector has at least SECTOR_TOP_WIDE_MIN stocks with a 10Y window
 SECTOR_TOP_WIDE_MIN = 10
-SAFE2Y_HORIZONS = (2, 3, 5, 10)
-SAFE2Y_MIN_CLOSED = 5         # RSI backtest entries closed at 2Y
+SAFE_TIERS = (1, 2, 3)        # SafeNY: every RSI backtest entry held N years or more closed positive
+SAFE_HORIZONS = (1, 2, 3, 5, 10)
+SAFE_MIN_CLOSED = 5           # RSI backtest entries closed at the tier's own horizon
 DEEP_DIP_DROP = -30.0         # MAE within the first year, in %
 DEEP_DIP_MIN_CLOSED = 5       # RSI backtest entries closed at 1Y
 LONG_RECOVERY_YEARS = 9.0     # the longest stretch below a true peak
 LONG_RECOVERY_LOOKBACK = 20   # stretches that recovered within these many years, or are still open
 LONG_RECOVERY_EXCLUDED = {"Moeda"}  # a currency quote below its peak has no holding reading
-MATRIX_BADGE_ORDER = ("top", "beat", "safe", "dip", "long")
-MATRIX_BADGE_NAMES = {"top": "Top in sector", "beat": "Beat Index", "safe": "Safe2Y", "dip": "Deep Dip",
-                      "long": "Long Recovery"}
+MATRIX_BADGE_ORDER = ("top", "beat", *(f"safe{n}" for n in SAFE_TIERS), "dip", "long")
+MATRIX_BADGE_NAMES = {"top": "Top in sector", "beat": "Beat Index", **{f"safe{n}": f"Safe{n}Y" for n in SAFE_TIERS},
+                      "dip": "Deep Dip", "long": "Long Recovery"}
 MATRIX_BADGE_RULES = {
     "top": ("Eligible: stocks with a total-return CAGR above their index (Ibovespa or SPY) over both the last 5 and "
             "the last 10 years. Among them, the highest 10Y CAGRs of each sector, ranked separately in Brazil and the "
@@ -14736,8 +14741,10 @@ MATRIX_BADGE_RULES = {
             "gray for #4 and #5. Stocks only: no FIIs or BDRs."),
     "beat": "Total-return CAGR above the Ibovespa or SPY over 5Y, 10Y and the full common history: the rule of the "
             "Beat Index filter.",
-    "safe": (f"Every RSI backtest entry held 2 years or more closed positive at 2Y, 3Y, 5Y and 10Y, with at least "
-             f"{SAFE2Y_MIN_CLOSED} entries closed at 2Y."),
+    **{f"safe{n}": (f"Every RSI backtest entry held {n} year{'s' if n > 1 else ''} or more closed positive at "
+                    f"{', '.join(f'{y}Y' for y in SAFE_HORIZONS if y >= n)}, with at least {SAFE_MIN_CLOSED} entries "
+                    f"closed at {n}Y. Each asset shows one Safe badge, the shortest hold it earned.")
+       for n in SAFE_TIERS},
     "dip": (f"In at least half of the RSI backtest entries ({DEEP_DIP_MIN_CLOSED} or more closed at 1Y), the price fell "
             f"{-DEEP_DIP_DROP:.0f}% or more within the first year."),
     "long": (f"Spent {LONG_RECOVERY_YEARS:.0f} years or more below a previous all-time high (its true peak, from the whole "
@@ -14747,7 +14754,8 @@ MATRIX_BADGE_RULES = {
 MATRIX_BADGE_ICONS = {
     "top": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 13v4M8.5 20h7M10 17h4"/></svg>',
     "beat": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18" stroke-dasharray="2 3"/><path d="M4 15l5-5 3 3 7-7"/><path d="M14 6h5v5"/></svg>',
-    "safe": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+    **{f"safe{n}": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'
+       for n in SAFE_TIERS},
     "dip": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18" stroke-dasharray="2 3"/><path d="M4 9l5 5 3-3 7 7"/><path d="M14 18h5v-5"/></svg>',
     "long": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14M5 21h14"/><path d="M7 3v2.5a5 5 0 0 0 2.2 4.1L12 12l-2.8 2.4A5 5 0 0 0 7 18.5V21M17 3v2.5a5 5 0 0 1-2.2 4.1L12 12l2.8 2.4a5 5 0 0 1 2.2 4.1V21"/></svg>',
 }
@@ -14850,15 +14858,16 @@ def _matrix_badges(df: pd.DataFrame, dd_data: dict, comparisons: dict[str, dict]
 
     for ticker in df["Ticker"].astype(str):
         entries = ((dd_data.get(ticker) or {}).get("bt") or {}).get("entries") or []
-        held, weakest = {}, {}
-        for y in SAFE2Y_HORIZONS:
-            closed = [e[f"return_{y}y"] for e in entries
-                      if e.get(f"complete_{y}y") and e.get(f"return_{y}y") is not None]
-            held[y] = (sum(r > 0 for r in closed), len(closed))
-            weakest[y] = min(closed, default=None)
-        if held[SAFE2Y_HORIZONS[0]][1] >= SAFE2Y_MIN_CLOSED and all(p == n for p, n in held.values()):
-            badges.setdefault(ticker, {})["safe"] = {"h": {f"{y}Y": [p, n] for y, (p, n) in held.items() if n},
-                                                     "w": {f"{y}Y": weakest[y] for y, (_, n) in held.items() if n}}
+        closed = {y: [e[f"return_{y}y"] for e in entries if e.get(f"complete_{y}y") and e.get(f"return_{y}y") is not None]
+                  for y in SAFE_HORIZONS}
+        # Tiers nest (Safe1Y checks every longer horizon too), so an asset shows only the shortest one it earned.
+        for tier in SAFE_TIERS:
+            horizons = [y for y in SAFE_HORIZONS if y >= tier]
+            if len(closed[tier]) >= SAFE_MIN_CLOSED and all(r > 0 for y in horizons for r in closed[y]):
+                badges.setdefault(ticker, {})[f"safe{tier}"] = {
+                    "y": tier, "h": {f"{y}Y": [len(closed[y])] * 2 for y in horizons if closed[y]},
+                    "w": {f"{y}Y": min(closed[y]) for y in horizons if closed[y]}}
+                break
         closed_1y = sorted((e for e in entries if e.get("complete_1y") and e.get("mae_1y") is not None),
                            key=lambda e: str(e.get("entry_date")))
         first_year = [e["mae_1y"] for e in closed_1y]
@@ -14888,6 +14897,8 @@ def _badge_button(kind: str, ticker: str, data: dict) -> str:
     if kind == "top":
         rank = data["rank"]
         label, cls, number = f"Top {data['of']} in sector, #{rank}", f" r{rank} rn", f"<b>{rank}</b>"
+    elif kind.startswith("safe"):
+        label, cls, number = MATRIX_BADGE_NAMES[kind], " rn", f"<b>{data['y']}Y</b>"
     else:
         label, cls, number = MATRIX_BADGE_NAMES[kind], "", ""
     return (f'<button type="button" class="bdg bdg-{kind}{cls}" data-badge="{kind}" data-tk="{escape(ticker, quote=True)}" '

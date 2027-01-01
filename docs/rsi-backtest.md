@@ -43,7 +43,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 - `RiskD1` and `RiskW1` (≤ 0.90 down to 0.10, the report's levels) follow the report's Filter exactly (`riskView`): fills at or below the level on two decimals, a partial operation measured from its kept fills (`rv`), one with none left out.
 - `Period` filters by the signal year (histogram bars, Shift-click for a range, From/To, presets).
 - `History` keeps assets with at least 5–25 years.
-- `Assets` picks assets by hand, by Quick select (`favorite` and `hold`, read from the matrix rows) or by badge (the matrix's five badges, from `MATRIX_BADGES`; Beat Index is one of them). Quick select groups intersect. Badges match `Any` by default (an asset with at least one selected badge) or `All` (every one), and an asset must pass both parts. Picking an asset by hand drops the picks.
+- `Assets` picks assets by hand, by Quick select (`favorite` and `hold`, read from the matrix rows) or by badge (the matrix's badges, from `MATRIX_BADGES`; Beat Index is one of them, and each asset holds at most one Safe badge). Quick select groups intersect. Badges match `Any` by default (an asset with at least one selected badge) or `All` (every one), and an asset must pass both parts. Picking an asset by hand drops the picks.
 - Each control has its own accent color.
 - Each menu option counts the operations it would keep with the other filters, Evidence and Confidence included; `History` counts the assets the table would show.
 
