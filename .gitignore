@@ -227,6 +227,10 @@ __marimo__/
 
 tests/
 
+# The report Filter's entry-rule re-runs: written beside dashboard.html by every run and published with it
+# (GitHub Pages artifact), never versioned.
+backtest_runs/
+
 # Raw B3 COTAHIST downloads (hundreds of MB each; B3 terms forbid redistributing them).
 # Only the derived, reviewed package in database/ is versioned.
 cotahist_download/

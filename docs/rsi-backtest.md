@@ -2,6 +2,7 @@
 
 - Entries and aggregates: `_build_rsi_backtest` in `generate_dashboard.py` (payload `DD_DATA[key].bt`).
 - Per-asset report (modal): `BACKTEST_SCRIPT` / `BACKTEST_CSS`.
+- The report Filter's entry-rule re-runs: `_entry_rule_runs`, written by `_write_backtest_runs` to `backtest_runs/` beside the HTML, one script per asset (`window.BACKTEST_RUNS` maps each asset to its file). The folder is not versioned; the Pages artifact copies it.
 - Consolidated tab: `BACKTEST_RESULTS_SCRIPT` / `BACKTEST_RESULTS_CSS`, with `_tag_signal_zones` writing each entry's Walk-Forward zone.
 
 ## Entry rule
@@ -14,14 +15,14 @@
 ## Per-asset report
 
 - **Buy price cell:** under the price traded at the time, the weekly RSI and the in-progress monthly RSI of the entry week (`RSIW 33 · RSIM 47`, rounded like the live signal), then the Risk scores at the close of the same week (`RiskD1 0.12 · RiskW1 0.30`, each in its band's color); the same lines repeat under each scaled fill. They are the values the matrix's Risk columns showed then (same series and start). A fill before 374 daily or 374 weekly closes has no value for that part.
-- **Risk cards** (`RiskD1`, `RiskW1`, after `1Y Avg Edge vs Any Week`) filter the report at 0.50, 0.40, 0.30 or 0.20:
-  - A fill (entry or scaled fill) qualifies when its week closed at or below the level, on the two decimals the Risk line shows. With both cards set a fill must pass both; a fill without that score never qualifies.
-  - Each option counts the operations it would keep with the other card's choice.
-  - An operation with no kept fill disappears. One with only some is measured from those: `_build_rsi_backtest` stores, per operation and per partial set the two menus can keep together, the results from their average price with every horizon from the last kept fill (`rv`, keyed by the kept fills, e.g. `011` for ITUB4's 2020-03 entry at RiskD1 0.48 with both scaled fills at 0.33). Its row marks the other fills `skipped`, and left-out fills fade on the chart.
-  - The browser recomputes every card and the holding-period table from the operations shown, with the generator's formulas and Python's rounding. `Any week` stays the whole history. The filter never waits for the Risk to fall.
-  - Both cards open at `All`, except when the report is opened from the Backtest Results tab (below).
+- **Top section:** a strip with Entries, `Positive at 1Y`, 1Y peak return, 1Y MAE, 1Y edge vs any week and the `Filter` button, then a tile per holding period (1, 2, 3, 5 and 10 years): average and median (in-progress entries at their latest close), the return per year (the mean of each completed entry's annualised return; `open` until one completes), the win rate of the completed holds and how many entries completed the hold.
+- **Filter** (the button's menu; the chosen options show under it):
+  - **Entry rule:** a weekly RSI level (25, 30, 35, 40, `ENTRY_RULE_WEEKLY`, and the asset's own) and a monthly RSI cap (off, 50, 45, 40, `ENTRY_RULE_MONTHLY`, and the asset's own). It re-runs `_build_rsi_backtest` with that rule, so the entries, their weeks and prices change; it is not a filter on the entries shown. The re-runs load from `backtest_runs/` when the report opens; without the folder the entry rule is off and the menu says so.
+  - **Risk at each fill:** RiskD1 and RiskW1 at 0.90 down to 0.10 (`RISK_FILTER_CUTS`). A fill (entry or scaled fill) qualifies when its week closed at or below the level, on the two decimals the Risk line shows. With both set a fill must pass both; a fill without that score never qualifies.
+  - An operation with no kept fill disappears. One with only some is measured from those: `_build_rsi_backtest` stores, per operation and per partial set the two levels can keep together, the results from their average price with every horizon from the last kept fill (`rv`, keyed by the kept fills, e.g. `011` for ITUB4's 2020-03 entry at RiskD1 0.48 with both scaled fills at 0.33). Its row marks the other fills `skipped`, and left-out fills fade on the chart.
+  - Each option counts the operations it would keep with the other choices. The browser recomputes the top section from the operations shown, with the generator's formulas and Python's rounding. `Any week` stays the whole history. The filter never waits for the Risk to fall.
+  - The Filter opens at the asset's own rule with Risk at `All`, except when the report is opened from the Backtest Results tab (below).
 - **Entry rows** show close and peak at 1, 2, 3, 5 and 10 years. Each close cell adds `CAGR`, the close as a yearly rate (over the time elapsed while the horizon runs; a dash before a full year). A cell's tooltip gives only the adjusted entry, close and peak prices behind its percentages.
-- **Average Return by Holding Period** has the same five rows. `Entries` reads completed/total (`13/15`). `Average Return` and `Median Return` include in-progress entries at their latest close; `Avg / Year` is the mean of each completed entry's annualised return (in-progress entries left out).
 - **Chart:** each entry is colored by its 2-year close (green positive, red negative, yellow until it completes); clicking a dot moves its operation's row to the top.
 
 ## Backtest Results tab
@@ -31,7 +32,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 ### Columns and tiles
 
 - Per asset, in this order: win rate (completed holds that closed positive, rounded like the report: one decimal, then an integer), `Average return`, average MAE 1Y, median edge 1Y over `base_12m.med` (the whole history), the Wilson 95% floor of the 1Y win rate (`Confidence`) and the last entry.
-- `Average return` shows, at 1, 2, 3, 5 and 10 years, three fixed rows labelled once per asset: average and median (in-progress operations at their latest close, like the report's holding-period table) and the return per year (the report's `Avg / Year`: completed operations only; `open` until one completes, `—` without operations). `Total` / `Per yr` picks what the horizon pills sort by.
+- `Average return` shows, at 1, 2, 3, 5 and 10 years, three fixed rows labelled once per asset: average and median (in-progress operations at their latest close, like the report's holding-period tiles) and the return per year (the report's `Avg / Year`: completed operations only; `open` until one completes, `—` without operations). `Total` / `Per yr` picks what the horizon pills sort by.
 - The `Asset` column shows the asset's matrix badges under its name, drawn as in the matrix. Hovering or tapping one opens its card (`MATRIX_BADGES_SCRIPT`), never the report.
 - The default rank: 1Y win rate, then average 1Y, 2Y and 3Y returns, then operations, then name.
 - Each horizon tile shows average, median, per year, win rate and, with a zone or Risk set, the change in win rate, average and per-year return against the pure RSI setup on the same assets and period. That baseline only counts the entries the filter can judge (with a Walk-Forward line; with a Risk score on some fill): otherwise the warm-up years bias it (RiskW1 ≤ 0.30 at 5Y read −43.8 pp against all entries and +8.0 pp against the judgeable ones).
@@ -39,7 +40,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 ### Setup builder
 
 - `DD zone` keeps an operation by the drawdown at its signal week's close against that week's Walk-Forward Historical lines (`wf_lines`, earlier weeks only, after 5 years of history): `zone` 95 at or below P95, 90 between P95 and P90. P90 and P95 combine. An entry without a line (the first 5 years, a week without a trade) leaves when a zone is set.
-- `RiskD1` and `RiskW1` (≤ 0.50 / 0.40 / 0.30 / 0.20) follow the report's cards exactly (`riskView`): fills at or below the level on two decimals, a partial operation measured from its kept fills (`rv`), one with none left out.
+- `RiskD1` and `RiskW1` (≤ 0.90 down to 0.10, the report's levels) follow the report's Filter exactly (`riskView`): fills at or below the level on two decimals, a partial operation measured from its kept fills (`rv`), one with none left out.
 - `Period` filters by the signal year (histogram bars, Shift-click for a range, From/To, presets).
 - `History` keeps assets with at least 5–25 years.
 - `Assets` picks assets by hand, by Quick select (`favorite` and `hold`, read from the matrix rows) or by badge (the matrix's five badges, from `MATRIX_BADGES`; Beat Index is one of them). Quick select groups intersect. Badges match `Any` by default (an asset with at least one selected badge) or `All` (every one), and an asset must pass both parts. Picking an asset by hand drops the picks.
@@ -59,7 +60,7 @@ Consolidates every asset's `bt.entries` and recomputes everything in the browser
 
 ### Opening the report
 
-- Clicking a row opens the asset's report with its RiskD1 and RiskW1 cards at the tab's levels (the opener carries `data-bt-rd` / `data-bt-rw`). Zone, period and the other filters stay in the tab.
+- Clicking a row opens the asset's report with its Filter at the tab's RiskD1 and RiskW1 levels (the opener carries `data-bt-rd` / `data-bt-rw`). Zone, period and the other filters stay in the tab.
 - From the losing operations the opener also carries `data-bt-entry`, and the report selects and scrolls to that operation's row.
 - Opened from anywhere else (matrix, search), the report starts at `All`.
 - Do not show the "Historical, not predictive" sentence in this tab (owner's decision).

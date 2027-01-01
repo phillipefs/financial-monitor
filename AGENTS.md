@@ -37,7 +37,7 @@ Read the doc before changing its area.
 
 - [docs/data-sources.md](docs/data-sources.md): sources and fallbacks, per-asset price fixes, weekly grid and anchors, data-quality notes.
 - [docs/drawdown-map.md](docs/drawdown-map.md): windows, Walk-Forward and In-Sample lines, Results, entry dots, traded prices.
-- [docs/rsi-backtest.md](docs/rsi-backtest.md): entry rule, the per-asset report and its Risk cards, the Backtest Results tab.
+- [docs/rsi-backtest.md](docs/rsi-backtest.md): entry rule, the per-asset report and its Filter, the Backtest Results tab.
 - [docs/matrix.md](docs/matrix.md): signals, CAGR and Risk columns, command bar, Setup Buy, Priority, Favorites/Hold/Beat Index, badges, Sector Radar, search, Fundamentals column.
 - [br_history/README.md](br_history/README.md): the B3 archive, per-asset review, promotion, FNET distributions.
 - [profitability/README.md](profitability/README.md): Profitability layout, formulas, versions and validation.
@@ -64,7 +64,7 @@ Owner decisions. Do not reverse or recommend reversing them unless the user asks
 - **Setup Buy** is fixed: market, `DD Zone` P90 + P95 and `CAGR` Hist > 10%, ranked by CAGR 10Y, CAGR 5Y, then weekly RSI. Do not add criteria.
 - **Flags.** `favorite` means monitored closely; `hold` means a company the owner would buy and keep. `hold` is not a list of positions. Add flags only when asked.
 - **Risk** (`RiskD1`, `RiskW1`) is descriptive: it stays out of Setup Buy, Priority and the zones, and it intentionally differs from MT5 (different start, dividend-adjusted).
-- **Backtest parity.** The Backtest Results tab and the report's Risk cards recompute in the browser with the generator's formulas and Python's rounding; their Risk filter must stay identical to the report's `riskView`. The Backtest Results tab does not show the "Historical, not predictive" sentence.
+- **Backtest parity.** The Backtest Results tab and the report's Filter recompute in the browser with the generator's formulas and Python's rounding; their Risk filter must stay identical to the report's `riskView`. The Backtest Results tab does not show the "Historical, not predictive" sentence.
 - **Profitability** describes past results with no demonstrated predictive ability: say so wherever its scores appear, and never call non-overlapping holding periods independent observations. Compute its metrics in Python, not while filtering in the browser. `profitability/config.json` is versioned and its changes need the audit and diagnostics. Do not lower the episode or population minimums, pool markets or fill a missing zone with zero. Badges never change scores.
 - **Fundamentals** uses only filed statements and regulatory data (CVM, SEC EDGAR, BCB IF.data) and is independent of prices, RSI, Setup Buy, Priority, zones and flags. Methodology changes need the owner's approval. Preserve the frozen `fundamentals-v1.2` tag, specs and manifests; later approved changes go in `fundamentals/methodology_revisions.json`, verified by `fundamentals/freeze/runtime_candidate.json`. A new company's entry in `fundamentals/overrides.json` (model, bank, insurer, identity) is not a methodology change: add it and reseal it as the `add-asset` skill says. A local refresh is not a promotion.
 - **Data.** A disclosed fallback is traceability, not an error. Values behind a data-quality note are not corrected. An anchor changes only with evidence, at least 40 observed weeks, the before-and-after risk metrics and the owner's approval.
@@ -75,6 +75,7 @@ Owner decisions. Do not reverse or recommend reversing them unless the user asks
 - `update-dashboard.yml` (schedule, push, `workflow_dispatch`) and `update-dashboard-with-fundamentals.yml` (monthly and `workflow_dispatch`) both call `.github/workflows/_dashboard-pipeline.yml`. Only the second refreshes Fundamentals; see the README for its commit, cache and restore rules.
 - Pushes to `main` or `master` run the workflow and deploy to GitHub Pages.
 - Production sets `FM_PERSIST_HISTORY=1` and commits `snapshot_history.json` and `signal_history.json`.
+- The Pages artifact also carries `backtest_runs/`, the report Filter's entry-rule re-runs written beside `dashboard.html`; the folder is not versioned.
 - The SEC contact secret (`FM_SEC_USER_AGENT`) is sent only to sec.gov.
 
 ## Shared skills

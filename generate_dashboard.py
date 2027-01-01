@@ -48,6 +48,9 @@ from profitability.series import Weekly, minus_years, weekly
 from profitability.walkforward import chart_window_cagr, js_round1, wf_lines
 
 OUTPUT_FILE = Path(os.environ.get("FM_DASHBOARD_OUTPUT") or Path(__file__).with_name("dashboard.html"))
+# The report Filter's entry-rule re-runs: one file per asset beside the HTML, loaded when its report opens. Not
+# versioned (.gitignore); the Pages artifact copies the folder.
+BACKTEST_RUNS_DIR = OUTPUT_FILE.with_name("backtest_runs")
 DD_ANCHORS_FILE = Path(__file__).with_name("drawdown_anchors.json")
 SAO_PAULO_TZ = "America/Sao_Paulo"
 
@@ -4296,9 +4299,9 @@ BACKTEST_RESULTS_SCRIPT = r"""
 
   var HOR=[1,2,3,5,10];
   /* RISK_CUTS = RISK_FILTER_CUTS in the generator; colors: the RISK_PALETTE band of each level */
-  var RISK_CUTS=[0.5,0.4,0.3,0.2];
-  var RISK_COL={'0.5':'#97d2b8','0.4':'#6dca9f','0.3':'#3ec98a','0.2':'#1fd17a'};
+  var RISK_CUTS=[0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1];
   var PAL=['#00e676','#1fd17a','#3ec98a','#6dca9f','#97d2b8','#6fa8ff','#f2d24b','#f7a531','#fb7a2c','#f24a4a'];
+  var RISK_COL={};RISK_CUTS.forEach(function(c){RISK_COL[String(c)]=PAL[Math.round(c*10)-1];});
   var PAL_GRAD='linear-gradient(90deg,'+PAL.map(function(c,i){return c+' '+(i*10)+'% '+((i+1)*10)+'%';}).join(',')+')';
   var NOW=Date.now(),MS_DAY=86400000,YMS=365.25*MS_DAY;
   /* Market colors: the dataviz dark categorical slots, validated on the board's surfaces. The color follows the
@@ -4967,7 +4970,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   /* ===== losing operations: the completed holds that closed at or below zero, under the active setup ===== */
   var ZCHIP={95:['P95','#ff6472'],90:['P90','#f5c34b'],0:['above P90','#94a2b8']};
   var riskCol=function(v){return v==null?'#5d6b80':PAL[Math.min(9,Math.max(0,Math.floor(Number(v.toFixed(2))*10)))];};
-  /* The report opens with the tab's RiskD1 / RiskW1 levels (its own cards; zone, period and the rest stay in the tab) */
+  /* The report opens with the tab's RiskD1 / RiskW1 levels in its Filter (zone, period and the rest stay in the tab) */
   function riskAttrs(){return (F.rd!=null?' data-bt-rd="'+F.rd+'"':'')+(F.rw!=null?' data-bt-rw="'+F.rw+'"':'');}
   function riskNote(){
     var l=[];if(F.rd!=null)l.push('RiskD1 &le; '+F.rd.toFixed(2));if(F.rw!=null)l.push('RiskW1 &le; '+F.rw.toFixed(2));
@@ -5064,7 +5067,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
     dlg.scrollTop=0;
   }
   function refreshLosers(){var dlg=board.querySelector('dialog.btb-lose');if(dlg&&dlg.open)dlg.innerHTML=losersHtml(CTX);}
-  var FOOT='<div class="btb-foot">Average and median include in-progress operations at their latest close, like the per-asset report&#39;s holding-period table; win rate and the 95% floor count completed holds only. DD zone looks at the signal week (Walk-Forward Historical lines, earlier weeks only); Risk looks at each fill, as the report&#39;s RiskD1 and RiskW1 cards; the period at the signal year. A row opens its asset&#39;s report with the same RiskD1 and RiskW1 levels. Prices are adjusted for dividends and splits.</div>';
+  var FOOT='<div class="btb-foot">Average and median include in-progress operations at their latest close, like the per-asset report&#39;s holding-period tiles; win rate and the 95% floor count completed holds only. DD zone looks at the signal week (Walk-Forward Historical lines, earlier weeks only); Risk looks at each fill, as the report&#39;s Filter; the period at the signal year. A row opens its asset&#39;s report with the same RiskD1 and RiskW1 levels. Prices are adjusted for dividends and splits.</div>';
 
   /* ================= render + events ================= */
   function syncPops(){
@@ -6518,38 +6521,79 @@ BACKTEST_CSS = """
 .btr-title .src{flex-basis:100%;font-size:.78rem;color:var(--rm-dim)}
 .btr-x{flex:none;cursor:pointer;width:32px;height:32px;border-radius:8px;border:1px solid var(--rm-line);background:transparent;color:var(--rm-muted);font-size:1.2rem;line-height:1;display:grid;place-items:center}
 .btr-x:hover{color:var(--rm-text);border-color:var(--rm-red)}
-.btr-chips{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;padding:6px 20px 2px}
-.btr-chip{min-width:0;border:1px solid var(--rm-line);background:rgba(255,255,255,.02);border-radius:10px;padding:10px 12px}
-.btr-chip .k{display:block;min-height:2.45em;font-size:.64rem;line-height:1.25;text-transform:uppercase;letter-spacing:.06em;color:var(--rm-dim);margin-bottom:4px}
-.btr-chip .v{display:block;font:800 1.16rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
-.btr-chip .s{display:block;font-size:.68rem;line-height:1.35;color:var(--rm-dim);margin-top:4px}
-.btr-chip .v.pos{color:var(--rm-green)}.btr-chip .v.neg{color:var(--rm-red)}.btr-chip .v.warn{color:var(--rm-yellow)}
-.btr-riskchip{position:relative;padding:0}
-.btr-riskchip:hover,.btr-riskchip.open{border-color:color-mix(in srgb,var(--rm-cyan) 55%,var(--rm-line))}
-.btr-riskbtn{display:flex;flex-direction:column;justify-content:flex-start;width:100%;height:100%;margin:0;padding:10px 12px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.btr-riskbtn:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:2px}
-.btr-riskbtn:disabled{cursor:default}
-.btr-riskbtn .v em{font-style:normal;font-size:.72rem;color:var(--rm-dim);margin-left:6px}
-.btr-chip .v.rz{color:var(--rc)}
-.btr-riskmenu{position:absolute;z-index:30;top:calc(100% + 6px);right:0;min-width:210px;padding:5px;border:1px solid var(--rm-line);border-radius:10px;background:#0d141c;box-shadow:0 18px 42px rgba(0,0,0,.55)}
-.btr-riskmenu button{display:flex;align-items:center;gap:9px;width:100%;margin:0;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--rm-text);font:700 .8rem ui-monospace,Consolas,monospace;text-align:left;cursor:pointer}
-.btr-riskmenu button:hover,.btr-riskmenu button:focus-visible{background:rgba(255,255,255,.06);outline:none}
-.btr-riskmenu button[aria-checked="true"]{background:rgba(38,208,232,.12)}
-.btr-riskmenu i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--rc,var(--rm-muted))}
-.btr-riskmenu span{flex:1}
-.btr-riskmenu b{color:var(--rm-dim);font-weight:700}
-.btr-riskchip[data-tf="d"] .btr-riskmenu{left:0;right:auto}
-.btr-horizon{display:grid;grid-template-columns:minmax(180px,.32fr) minmax(0,1fr);gap:18px;align-items:center;margin:12px 20px 4px;padding:12px 14px;border:1px solid var(--rm-line);border-radius:10px;background:rgba(255,255,255,.015)}
-.btr-horizon .eyebrow{display:block;font-size:.6rem;letter-spacing:.09em;text-transform:uppercase;color:var(--rm-cyan);font-weight:800;margin-bottom:3px}
-.btr-horizon h3{margin:0;color:var(--rm-text);font-size:.92rem;letter-spacing:-.01em}
-.btr-horizon p{margin:4px 0 0;color:var(--rm-dim);font-size:.68rem}
-.btr-horizon-wrap{overflow-x:auto}
-.btr-horizon table{width:100%;border-collapse:collapse;min-width:380px;font-variant-numeric:tabular-nums}
-.btr-horizon th{padding:4px 10px 7px;color:var(--rm-dim);font-size:.61rem;text-transform:uppercase;letter-spacing:.055em;text-align:right;border-bottom:1px solid var(--rm-line)}
-.btr-horizon th:first-child,.btr-horizon td:first-child{text-align:left}
-.btr-horizon td{padding:8px 10px 4px;color:var(--rm-muted);font:700 .76rem ui-monospace,Consolas,monospace;text-align:right}
-.btr-horizon td:first-child{color:var(--rm-text);font-weight:800}
-.btr-horizon td.pos{color:var(--rm-green)}.btr-horizon td.neg{color:var(--rm-red)}
+/* top section: the 1Y statistics and the Filter, then a tile per holding period */
+.btr-top{padding:6px 20px 2px}
+.btr-top .pos{color:var(--rm-green)}.btr-top .neg{color:var(--rm-red)}.btr-top .warn{color:var(--rm-yellow)}.btr-top .na{color:var(--rm-dim)}
+.btr-top em{font-style:normal}
+.btr-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;border:1px solid var(--rm-line);border-radius:12px;background:rgba(255,255,255,.02)}
+.btr-stat{min-width:0;padding:11px 14px 12px;border-right:1px solid var(--rm-line)}
+.btr-stat .k{display:block;font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--rm-dim)}
+.btr-stat b{display:block;margin-top:5px;font:800 1.2rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--rm-text)}
+.btr-stat b.pos{color:var(--rm-green)}.btr-stat b.neg{color:var(--rm-red)}.btr-stat b.warn{color:var(--rm-yellow)}
+.btr-stat small{display:block;margin-top:3px;font-size:.68rem;line-height:1.35;color:var(--rm-dim)}
+.btr-bar{display:block;height:4px;margin-top:7px;border-radius:2px;background:linear-gradient(90deg,var(--rm-green) var(--w),rgba(255,255,255,.08) var(--w))}
+.btr-bar.c{background:linear-gradient(90deg,var(--rm-cyan) var(--w),rgba(255,255,255,.08) var(--w))}
+.btr-fcell{display:flex;align-items:flex-start;justify-content:flex-end;padding:11px 12px}
+.btr-hzh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:14px 0 8px}
+.btr-hzh b{font-size:.86rem;font-weight:800;color:var(--rm-text)}
+.btr-hzh span{font-size:.7rem;color:var(--rm-dim)}
+.btr-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.btr-tile{--tc:var(--rm-green);display:flex;flex-direction:column;gap:3px;min-width:0;padding:11px 13px 12px;border:1px solid color-mix(in srgb,var(--tc) 26%,var(--rm-line));border-radius:12px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 10%,transparent),transparent 72%)}
+.btr-tile.neg{--tc:var(--rm-red)}
+.btr-tile.na{--tc:var(--rm-dim)}
+.btr-tile .h{display:flex;justify-content:space-between;align-items:baseline;font:800 .82rem ui-monospace,Consolas,monospace;color:var(--rm-text)}
+.btr-tile .h small{font:700 .64rem "Segoe UI",Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--rm-dim)}
+.btr-tile .avg{margin-top:4px;font:800 1.38rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.btr-tile .md{font-size:.74rem;color:var(--rm-muted)}
+.btr-tile .md em{font:700 .76rem ui-monospace,Consolas,monospace}
+.btr-tile .py{align-self:flex-start;margin-top:3px;padding:2px 8px;border:1px solid rgba(122,162,255,.3);border-radius:999px;background:rgba(122,162,255,.12);color:#9cc0ff;font:800 .76rem ui-monospace,Consolas,monospace}
+.btr-tile .py small{margin-left:2px;font-size:.64rem;opacity:.8}
+.btr-tile .wr{display:flex;align-items:baseline;gap:6px;margin-top:6px}
+.btr-tile .wr b{font:800 .92rem ui-monospace,Consolas,monospace}
+.btr-tile .wr small,.btr-tile .cl{font-size:.68rem;color:var(--rm-dim)}
+/* Filter: entry rule and Risk at each fill */
+.btr-filter{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.btr-filterbtn{display:flex;align-items:center;gap:9px;margin:0;padding:6px 11px 6px 7px;border:1px solid var(--rm-line);border-radius:10px;background:rgba(255,255,255,.03);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.btr-filterbtn:hover,.btr-filter.open .btr-filterbtn{border-color:color-mix(in srgb,var(--rm-cyan) 55%,var(--rm-line))}
+.btr-filterbtn:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:2px}
+.btr-filter.on .btr-filterbtn{border-color:var(--rm-cyan);background:rgba(38,208,232,.1)}
+.btr-filterbtn .fi{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(38,208,232,.12);color:var(--rm-cyan)}
+.btr-filterbtn .fi svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.btr-filterbtn .ft{display:flex;flex-direction:column;line-height:1.2}
+.btr-filterbtn .ft b{font-size:.8rem;font-weight:800;color:var(--rm-text)}
+.btr-filterbtn .ft em{font:700 .7rem ui-monospace,Consolas,monospace;color:var(--rm-dim)}
+.btr-filter.on .ft em{color:var(--rm-cyan)}
+.btr-filterbtn .fv{font-size:.72rem;color:var(--rm-dim)}
+.btr-factive{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:300px}
+.btr-factive span{padding:2px 7px;border:1px solid color-mix(in srgb,var(--rm-cyan) 35%,var(--rm-line));border-radius:999px;font:700 .66rem ui-monospace,Consolas,monospace;color:var(--rm-text);white-space:nowrap}
+.btr-factive small{width:100%;text-align:right;font-size:.66rem;color:var(--rm-dim)}
+.btr-filtermenu{position:absolute;z-index:30;top:calc(100% + 6px);right:0;width:min(580px,92vw);padding:14px;border:1px solid var(--rm-line);border-radius:12px;background:#0d141c;box-shadow:0 18px 42px rgba(0,0,0,.55);cursor:default;text-align:left}
+.btr-filtermenu .bf-sec+.bf-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--rm-line)}
+.btr-filtermenu header{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;margin-bottom:6px}
+.btr-filtermenu header b{font:800 .7rem ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--rm-text)}
+.btr-filtermenu header span{font-size:.7rem;line-height:1.35;color:var(--rm-dim)}
+.btr-filtermenu header .bf-note{color:var(--rm-yellow)}
+.btr-filtermenu .bf-row{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:start;gap:8px;margin-top:8px}
+.btr-filtermenu .bf-l{padding-top:8px;font:700 .72rem ui-monospace,Consolas,monospace;color:var(--rm-muted);white-space:nowrap}
+.btr-filtermenu .bf-opts{display:flex;flex-wrap:wrap;gap:5px}
+.btr-filtermenu .bf-opts button{display:inline-flex;align-items:center;gap:7px;min-height:32px;margin:0;padding:5px 10px;border:1px solid var(--rm-line);border-radius:8px;background:rgba(255,255,255,.02);color:var(--rm-text);font:700 .78rem ui-monospace,Consolas,monospace;cursor:pointer}
+.btr-filtermenu .bf-opts button span{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.btr-filtermenu .bf-opts button b{margin-left:auto;color:var(--rm-dim);font-size:.72rem;font-weight:700}
+.btr-filtermenu .bf-def{font:800 .62rem "Segoe UI",Inter,system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--rm-cyan)}
+.btr-filtermenu .bf-opts button:hover{border-color:color-mix(in srgb,var(--rm-cyan) 45%,var(--rm-line));background:rgba(255,255,255,.05)}
+.btr-filtermenu .bf-opts button:focus-visible{outline:2px solid var(--rm-cyan);outline-offset:1px}
+.btr-filtermenu .bf-opts button.on{border-color:var(--rm-cyan);background:rgba(38,208,232,.14)}
+.btr-filtermenu .bf-opts button.on b{color:var(--rm-text)}
+.btr-filtermenu .bf-opts button:disabled{opacity:.45;cursor:default}
+.btr-filtermenu .bf-risk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.btr-filtermenu .bf-risk button i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--rc,var(--rm-muted))}
+.btr-filtermenu .bf-risk button.on{border-color:var(--rc,var(--rm-cyan));background:color-mix(in srgb,var(--rc,var(--rm-cyan)) 15%,transparent)}
+.btr-filtermenu .bf-none{padding-top:7px;font-size:.74rem;color:var(--rm-dim)}
+.btr-filtermenu .bf-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:11px;border-top:1px solid var(--rm-line);font-size:.68rem;color:var(--rm-dim)}
+.btr-filtermenu .bf-foot button{flex:none;padding:6px 12px;border:1px solid var(--rm-line);border-radius:8px;background:none;color:var(--rm-text);font:700 .74rem "Segoe UI",Inter,system-ui,sans-serif;cursor:pointer}
+.btr-filtermenu .bf-foot button:hover:not(:disabled){border-color:var(--rm-cyan)}
+.btr-filtermenu .bf-foot button:disabled{opacity:.4;cursor:default}
 .btr-plot{padding:10px 20px 0}
 .btr-plot h4{margin:6px 0;font-size:.66rem;letter-spacing:.07em;text-transform:uppercase;color:var(--rm-dim);font-weight:700}
 .btr-chart{width:100%;height:auto;display:block}
@@ -6631,20 +6675,28 @@ BACKTEST_CSS = """
 .btr-method-note{grid-column:1/-1;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);color:var(--rm-dim)}
 .btr-tip{position:fixed;z-index:4000;pointer-events:none;opacity:0;transition:opacity .12s;background:#0d141c;border:1px solid var(--rm-line);border-radius:8px;padding:9px 11px;font:600 .76rem/1.5 ui-monospace,Consolas,monospace;color:var(--rm-text);box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:300px}
 @media(max-width:1280px){
-.btr-chips{grid-template-columns:repeat(4,minmax(0,1fr))}
+.btr-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+.btr-stat{border-bottom:1px solid var(--rm-line)}
+.btr-fcell{justify-content:flex-start}
 }
 @media(max-width:760px){
-.btr-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
 .btr-head{flex-wrap:wrap;padding:14px 12px 6px}
 .btr-modal{max-width:100vw}
 .btr-card{max-height:94vh;max-height:94dvh}
-.btr-chips{padding-left:12px;padding-right:12px}
-.btr-horizon{grid-template-columns:1fr;margin:10px 12px 4px;gap:10px}
+.btr-top{padding-left:12px;padding-right:12px}
+.btr-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+.btr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.btr-filter{align-items:flex-start}
+.btr-factive{justify-content:flex-start}
+.btr-factive small{text-align:left}
+.btr-filtermenu{position:fixed;left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:80vh;max-height:80dvh;overflow:auto}
+.btr-filtermenu .bf-row{grid-template-columns:1fr;gap:5px}
+.btr-filtermenu .bf-l{padding-top:0}
+.btr-filtermenu .bf-risk{grid-template-columns:repeat(3,minmax(0,1fr))}
 .btr-plot{padding:8px 12px 0}
 .btr-twrap{margin:10px 12px}
 .btr-method{margin:4px 12px 16px}
 .btr-method-body{grid-template-columns:1fr}
-.btr-chip .v{font-size:1.06rem}
 .btr-twrap td{padding:10px}
 .btr-title .nm{font-size:1.12rem}
 }
@@ -6756,13 +6808,12 @@ BACKTEST_SCRIPT = r"""
     }).join("");
   }
 
-  // RiskD1 and RiskW1 cards: a level keeps the fills (entries and scaled fills) whose week closed at or
-  // below it, on the two decimals the Risk line shows; the two cards combine. The cards and the
-  // holding-period table are recomputed with the generator's formulas. An operation with no kept fill
-  // leaves; one with only some takes the generator's results for those fills (rv). It never waits for
-  // the Risk to fall, which would create other entries at other prices.
+  // Filter, Risk at each fill: a RiskD1 / RiskW1 level keeps the fills (entries and scaled fills) whose week closed at
+  // or below it, on the two decimals the Risk line shows; the two combine. The top section is recomputed with the
+  // generator's formulas. An operation with no kept fill leaves; one with only some takes the generator's results for
+  // those fills (rv). It never waits for the Risk to fall, which would create other entries at other prices.
   // RISK_CUTS = RISK_FILTER_CUTS in the generator.
-  const RISK_CUTS=[0.5,0.4,0.3,0.2];
+  const RISK_CUTS=[0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1];
   const RISK_KEY={d:"risk",w:"risk_w"},RISK_NAME={d:"RiskD1",w:"RiskW1"};
   const riskVal=(f,key)=>f[key]==null?null:Number(f[key].toFixed(2));
   const riskIn=(f,key,cut)=>{const v=riskVal(f,key);return v!=null&&v<=cut;};
@@ -6821,63 +6872,6 @@ BACKTEST_SCRIPT = r"""
     });
     return {bt:subsetStats(bt,rows.map(r=>r.e)),rows:rows};
   }
-  // One card per timeframe (tf "d" or "w"). Each option counts the operations it would keep with the
-  // other card's choice.
-  function riskChip(a,tf,cuts,view){
-    const key=RISK_KEY[tf],name=RISK_NAME[tf],cut=cuts[tf];
-    const all=a.bt.entries||[],scored=all.filter(e=>e[key]!=null);
-    const missing=all.filter(e=>!fillsOf(e).some(f=>f[key]!=null)).length;
-    const tip=name+" at the close of each fill's week ("+(tf==="d"?"daily closes, 374-day SMA":"weekly closes, 374-week SMA")+"). A level keeps the fills at or below it, together with the other Risk card: an operation with only some of them is measured from those (their average price, every horizon from the last of them), and one with none leaves. The cards, the holding-period table, the chart and the entries then use only those; Any week stays the whole history.";
-    if(missing===all.length){
-      return '<div class="btr-chip btr-riskchip" data-tf="'+tf+'" title="'+esc(tip)+'"><button type="button" class="btr-riskbtn" disabled><span class="k">'+name+'</span><span class="v">&mdash;</span><span class="s">'+(all.length?"no entry has a "+name+" score":"no entries")+'</span></button></div>';
-    }
-    const opts=[null].concat(RISK_CUTS).map(c=>{
-      const trial=Object.assign({},cuts,{[tf]:c});
-      const n=trial.d==null&&trial.w==null?all.length:all.filter(e=>fillsOf(e).some(f=>passes(f,trial))).length;
-      return '<button type="button" role="menuitemradio" aria-checked="'+(c===cut)+'" data-cut="'+(c==null?"":c)+'"'+(c==null?'':' class="rz-'+cutBand(c)+'"')+'><i></i><span>'+(c==null?"All entries":name+" &le; "+c.toFixed(2))+'</span><b title="entries">'+n+'</b></button>';
-    }).join("");
-    const extra=missing?" · "+missing+" without "+name:"";
-    const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
-    const sub=cut==null
-      ?((scored.length?"median entry "+median(scored.map(e=>riskVal(e,key))).toFixed(2):name+" on scaled fills only")+extra)
-      :(view.bt.count+" of "+all.length+" entries"+(partial?" · "+partial+" partial":"")+extra);
-    return '<div class="btr-chip btr-riskchip" data-tf="'+tf+'"><button type="button" class="btr-riskbtn" aria-haspopup="menu" aria-expanded="false" title="'+esc(tip)+'">'+
-      '<span class="k">'+name+'</span><span class="v'+(cut==null?'':' rz rz-'+cutBand(cut))+'">'+(cut==null?"All":"&le; "+cut.toFixed(2))+'<em aria-hidden="true">&#9662;</em></span>'+
-      '<span class="s">'+sub+'</span></button><div class="btr-riskmenu" role="menu" aria-label="Filter entries by '+name+'" hidden>'+opts+'</div></div>';
-  }
-
-  function chip(k,v,cls,sub,title){
-    return '<div class="btr-chip"'+(title?' title="'+esc(title)+'"':'')+'><span class="k">'+k+'</span><span class="v '+(cls||"")+'">'+v+'</span>'+(sub?'<span class="s">'+sub+'</span>':'')+'</div>';
-  }
-
-  function kpis(bt){
-    const base=bt.base_12m||null;
-    const edge=(bt.avg_return_1y!=null&&base&&base.avg!=null)?(bt.avg_return_1y-base.avg):null;
-    const positive=bt.positive_rate_1y;
-    const positiveCls=positive==null?"":(positive>=60?"pos":(positive>=45?"warn":"neg"));
-    const peakSub=bt.med_months_to_peak_1y!=null
-      ?("median time to peak ~"+Math.round(bt.med_months_to_peak_1y)+"m")
-      :"completed 1Y entries";
-    const edgeValue=edge==null?"&mdash;":((edge>0?"+":"")+edge.toFixed(1)+" pp");
-    const edgeSub=base
-      ?("signal avg "+pct(bt.avg_return_1y)+" vs baseline avg "+pct(base.avg))
-      :"history too short";
-    let h="";
-    const scaleSub=(bt.scaled_entry_count||0)+" scaled fills across "+(bt.scaled_operation_count||0)+" operations";
-    h+=chip("Entries","<b>"+bt.count+"</b>","","weekly RSI(14) &le; "+bt.threshold+(bt.monthly_cap!=null?" + monthly &le; "+bt.monthly_cap:"")+" · "+scaleSub);
-    h+=chip("Positive at 1Y",pct(positive,0).replace("+",""),positiveCls,bt.completed_1y?(bt.positive_count_1y+" of "+bt.completed_1y+" completed entries"):"no completed 1Y entries");
-    h+=chip("1Y Average Return",pct(bt.avg_return_1y),tone(bt.avg_return_1y),sampleLabel(bt,1),"Average 1-year return across RSI entries, using the latest available close for in-progress entries.");
-    h+=chip("1Y Peak Return",pct(bt.avg_peak_1y),tone(bt.avg_peak_1y),peakSub,"Average best return reached inside the first year after each completed entry.");
-    h+=chip("1Y MAE",pct(bt.avg_mae_1y),tone(bt.avg_mae_1y),"average worst loss vs entry within 1 year","Average maximum adverse excursion inside the first year after each completed entry.");
-    h+=chip("1Y Avg Edge vs Any Week",edgeValue,tone(edge),edgeSub);
-    return h;
-  }
-  function sampleLabel(bt,y){
-    const total=bt["return_count_"+y+"y"]??bt.count??0;
-    const completed=bt["completed_"+y+"y"]??0;
-    const live=Math.max(0,total-completed);
-    return live?(total+" entries incl. "+live+" ongoing"):(total+" entries");
-  }
   function perYear(bt,y){
     // Mean of each completed entry's annualised return at this horizon.
     const done=(bt.entries||[]).filter(e=>e["complete_"+y+"y"]&&typeof e["return_"+y+"y"]==="number");
@@ -6885,22 +6879,6 @@ BACKTEST_SCRIPT = r"""
     const sum=done.reduce((acc,e)=>acc+(Math.pow(1+e["return_"+y+"y"]/100,1/y)-1),0);
     return {v:sum/done.length*100,n:done.length};
   }
-  function horizonComparison(bt){
-    const rows=HOR.map(y=>{
-      const avg=bt["avg_return_"+y+"y"],med=bt["med_return_"+y+"y"];
-      const py=perYear(bt,y);
-      const pyTitle=py.n?("Mean of each completed entry's annualised return ("+py.n+" completed "+y+"Y entr"+(py.n===1?"y":"ies")+")"):"No completed "+y+"Y entry yet";
-      const total=bt["return_count_"+y+"y"]??bt.count??0,done=bt["completed_"+y+"y"]??0;
-      const doneTitle=done+" of "+total+" entries completed the "+y+"-year hold"+(total>done?"; the other "+(total-done)+" enter Average and Median Return at the latest close":"");
-      return '<tr><td>'+y+'Y</td><td title="'+esc(doneTitle)+'">'+done+'/'+total+'</td><td class="'+tone(avg)+'">'+pct(avg)+'</td>'+
-        '<td class="'+tone(med)+'">'+pct(med)+'</td>'+
-        '<td class="'+tone(py.v)+'" title="'+esc(pyTitle)+'">'+(py.v==null?"&mdash;":pct(py.v))+'</td></tr>';
-    }).join("");
-    return '<section class="btr-horizon" aria-labelledby="btr-horizon-title">'+
-      '<div><h3 id="btr-horizon-title">Average Return by Holding Period</h3><p>Includes in-progress entries at latest close</p></div>'+
-      '<div class="btr-horizon-wrap"><table><thead><tr><th>Hold</th><th title="Entries that completed the holding period / all entries">Entries</th><th>Average Return</th><th title="The middle entry: half of the entries returned more, half less">Median Return</th><th title="Mean of the annualised return of each completed entry; in-progress entries are left out">Avg / Year</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
-  }
-
   const dotColor=e=>e.complete_2y?(e.return_2y>0?"var(--rm-green)":"var(--rm-red)"):"var(--rm-yellow)";
   function drawChart(host,a){
     const p=a.p||[],n=p.length;
@@ -6972,60 +6950,171 @@ BACKTEST_SCRIPT = r"""
     tip=document.createElement("div");tip.className="btr-tip";document.body.appendChild(tip);
     modal.addEventListener("click",e=>{if(e.target===modal)modal.close();});
     modal.addEventListener("close",()=>{tip.style.opacity=0;});
-    // RiskD1/RiskW1 menus (the cards are rebuilt on each choice, so their events are delegated here).
-    const riskBtn=tf=>card.querySelector('.btr-riskchip[data-tf="'+tf+'"] .btr-riskbtn');
+    // Filter: its menu is rebuilt on each choice, so its events are delegated here; the chosen option keeps the focus.
     card.addEventListener("click",e=>{
-      const item=e.target.closest(".btr-riskmenu [data-cut]");
-      if(item){
-        const tf=item.closest(".btr-riskchip").getAttribute("data-tf"),v=item.getAttribute("data-cut");
-        applyRisk(tf,v===""?null:Number(v));
-        const b=riskBtn(tf);if(b)b.focus();
+      const t=e.target,o=t.closest(".btr-filtermenu button");
+      if(o){
+        if(o.disabled)return;
+        const attr=["fsw","fsm","frd","frw"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
+        if(attr==="fsw"){sig=Object.assign({},sig,{w:Number(v)});renderCard();}
+        else if(attr==="fsm"){sig=Object.assign({},sig,{m:v===""?null:Number(v)});renderCard();}
+        else if(attr==="frd")applyRisk("d",v===""?null:Number(v));
+        else if(attr==="frw")applyRisk("w",v===""?null:Number(v));
+        else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null};renderCard();}
+        const f=attr&&card.querySelector('.btr-filtermenu [data-'+attr+'="'+v+'"]');
+        (f||card.querySelector(".btr-filterbtn")).focus();
         return;
       }
-      const btn=e.target.closest(".btr-riskbtn");
-      if(btn){riskMenu(btn.closest(".btr-riskchip").getAttribute("data-tf"));return;}
-      if(!e.target.closest(".btr-riskmenu"))riskMenu(null);
+      if(t.closest(".btr-filterbtn")){fmOpen=!fmOpen;syncMenu();return;}
+      if(fmOpen&&!t.closest(".btr-filtermenu")){fmOpen=false;syncMenu();}
     });
-    card.addEventListener("keydown",e=>{
-      const menu=e.target.closest&&e.target.closest(".btr-riskmenu");if(!menu)return;
-      if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-        e.preventDefault();
-        const items=Array.from(menu.querySelectorAll("button")),k=items.indexOf(document.activeElement);
-        items[(k+(e.key==="ArrowDown"?1:items.length-1))%items.length].focus();
-      }else if(e.key==="Tab"){
-        e.preventDefault();
-        const tf=menu.closest(".btr-riskchip").getAttribute("data-tf");
-        riskMenu(null);const b=riskBtn(tf);if(b)b.focus();
-      }
-    });
-    // Escape closes an open menu, not the report.
+    // Escape closes the open menu, not the report.
     modal.addEventListener("cancel",e=>{
-      const m=card.querySelector(".btr-riskmenu:not([hidden])");
-      if(m){
-        e.preventDefault();
-        const tf=m.closest(".btr-riskchip").getAttribute("data-tf");
-        riskMenu(null);const b=riskBtn(tf);if(b)b.focus();
-      }
+      if(!fmOpen)return;
+      e.preventDefault();fmOpen=false;syncMenu();
+      const b=card.querySelector(".btr-filterbtn");if(b)b.focus();
     });
   }
-  // Toggles one card's menu (tf "d" or "w") and closes the other; null closes both.
-  function riskMenu(tf){
-    if(!card)return;
-    card.querySelectorAll(".btr-riskchip").forEach(chipEl=>{
-      const menu=chipEl.querySelector(".btr-riskmenu");if(!menu)return;
-      const open=chipEl.getAttribute("data-tf")===tf&&menu.hidden;
-      menu.hidden=!open;chipEl.classList.toggle("open",open);
-      chipEl.querySelector(".btr-riskbtn").setAttribute("aria-expanded",String(open));
-      if(open)(menu.querySelector('[aria-checked="true"]')||menu.querySelector("button")).focus();
+  // ===== Filter: the entry rule (re-runs) and RiskD1 / RiskW1 at each fill =====
+  // Entry rule: another weekly RSI level or a monthly RSI cap re-runs _build_rsi_backtest in Python (other weeks, other
+  // prices). Each asset's re-runs are one file of backtest_runs/ (window.BACKTEST_RUNS), loaded when its report opens.
+  // W_SET / M_SET = ENTRY_RULE_WEEKLY / ENTRY_RULE_MONTHLY in the generator (null: no monthly cap).
+  const RUNS=window.BACKTEST_RUNS||{},BTV={},BTV_STATE={};
+  const W_SET=[25,30,35,40],M_SET=[null,50,45,40];
+  let curKey=null,sig={w:null,m:null},fmOpen=false;
+  const sigKey=(w,m)=>w+"|"+(m==null?"":m);
+  const defOf=key=>{const b=DATA[key].bt;return {w:b.threshold,m:b.monthly_cap==null?null:b.monthly_cap};};
+  const wOpts=key=>Array.from(new Set(W_SET.concat([defOf(key).w]))).sort((x,y)=>x-y);
+  function mOpts(key){const d=defOf(key).m,o=M_SET.slice();if(d!=null&&o.indexOf(d)<0)o.push(d);return o;}
+  // The backtest of an entry rule: the payload's for the asset's own rule, a re-run otherwise (undefined: not loaded).
+  function btFor(key,w,m){
+    const d=defOf(key);
+    if(w===d.w&&m===d.m)return DATA[key].bt;
+    const v=BTV[key];return v?(v[sigKey(w,m)]||null):undefined;
+  }
+  window.__btv=function(key,obj){BTV[key]=obj;BTV_STATE[key]="ok";if(curKey===key&&modal&&modal.open)refreshTop();};
+  function loadRuns(key){
+    const f=(RUNS.files||{})[key];
+    if(!f){BTV_STATE[key]="none";return;}
+    if(BTV_STATE[key]&&BTV_STATE[key]!=="failed")return;
+    BTV_STATE[key]="loading";
+    const s=document.createElement("script");
+    s.src=(RUNS.dir||"")+f+(RUNS.v?"?v="+encodeURIComponent(RUNS.v):"");
+    s.onerror=()=>{BTV_STATE[key]="failed";s.remove();if(curKey===key&&modal&&modal.open)refreshTop();};
+    document.head.appendChild(s);
+  }
+  // Operations an option keeps: its backtest through the active Risk levels.
+  function countFor(bt,c){
+    if(!bt)return null;
+    const es=bt.entries||[];
+    return c.d==null&&c.w==null?es.length:es.filter(e=>fillsOf(e).some(f=>passes(f,c))).length;
+  }
+  function activeList(){
+    const d=defOf(curKey),act=[];
+    if(sig.w!==d.w)act.push("RSI W &le; "+sig.w);
+    if(sig.m!==d.m)act.push(sig.m==null?"RSI M off":"RSI M &le; "+sig.m);
+    if(cuts.d!=null)act.push("RiskD1 &le; "+cuts.d.toFixed(2));
+    if(cuts.w!=null)act.push("RiskW1 &le; "+cuts.w.toFixed(2));
+    return act;
+  }
+  function optBtn(attr,val,label,n,on,def,band){
+    return '<button type="button" data-'+attr+'="'+val+'" aria-pressed="'+on+'" class="'+(on?'on':'')+(band==null?'':' rz-'+band)+'"'+(n==null?' disabled':'')+'>'+
+      (band==null?'':'<i></i>')+'<span>'+label+(def?'<small class="bf-def">default</small>':'')+'</span><b>'+(n==null?'&hellip;':n)+'</b></button>';
+  }
+  function filterMenu(a){
+    const key=curKey,d=defOf(key),all=a.bt.entries||[],st=BTV_STATE[key];
+    const rW=wOpts(key).map(w=>optBtn("fsw",w,"&le; "+w,countFor(btFor(key,w,sig.m),cuts),w===sig.w,w===d.w)).join("");
+    const rM=mOpts(key).map(m=>optBtn("fsm",m==null?"":m,m==null?"Off":"&le; "+m,countFor(btFor(key,sig.w,m),cuts),m===sig.m,m===d.m)).join("");
+    const rk=tf=>{
+      const k=RISK_KEY[tf];
+      if(!all.some(e=>fillsOf(e).some(f=>f[k]!=null)))return '<span class="bf-none">'+(all.length?'No fill has a '+RISK_NAME[tf]+' score in this history.':'No entries.')+'</span>';
+      return [null].concat(RISK_CUTS).map(c=>optBtn("fr"+tf,c==null?"":c,c==null?"All":"&le; "+c.toFixed(2),
+        countFor(a.bt,Object.assign({},cuts,{[tf]:c})),c===cuts[tf],false,c==null?null:cutBand(c))).join("");
+    };
+    const note=st==="loading"?'<span class="bf-note">loading the re-runs&hellip;</span>':
+      (st==="failed"||st==="none")?'<span class="bf-note">the re-runs are not available in this copy</span>':'';
+    return '<div class="btr-filtermenu" role="dialog" aria-label="Filter the backtest"'+(fmOpen?'':' hidden')+'>'+
+      '<section class="bf-sec"><header><b>Entry rule</b><span>Re-runs the backtest: the entries move to other weeks and prices</span>'+note+'</header>'+
+        '<div class="bf-row"><span class="bf-l">Weekly RSI</span><div class="bf-opts">'+rW+'</div></div>'+
+        '<div class="bf-row"><span class="bf-l">Monthly RSI</span><div class="bf-opts">'+rM+'</div></div></section>'+
+      '<section class="bf-sec"><header><b>Risk at each fill</b><span>Keeps the fills at or below the level; an operation with only some is measured from those</span></header>'+
+        '<div class="bf-row"><span class="bf-l">RiskD1</span><div class="bf-opts bf-risk">'+rk("d")+'</div></div>'+
+        '<div class="bf-row"><span class="bf-l">RiskW1</span><div class="bf-opts bf-risk">'+rk("w")+'</div></div></section>'+
+      '<footer class="bf-foot"><button type="button" data-freset'+(activeList().length?'':' disabled')+'>Reset to default</button>'+
+        '<span>Each option counts the operations it keeps with the other choices</span></footer></div>';
+  }
+  const FUNNEL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
+  function filterButton(a,view){
+    const act=activeList(),all=a.bt.entries||[];
+    const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
+    const note=act.length?((view&&view.rows?view.bt.count+" of "+all.length:all.length)+" entries"+(partial?" · "+partial+" partial":"")):"the asset&#39;s own rule";
+    return '<div class="btr-filter'+(fmOpen?' open':'')+(act.length?' on':'')+'">'+
+      '<button type="button" class="btr-filterbtn" aria-haspopup="dialog" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI) and RiskD1 / RiskW1 at each fill">'+
+      '<span class="fi">'+FUNNEL+'</span><span class="ft"><b>Filter</b><em>'+(act.length?act.length+" active":"Default")+'</em></span><span class="fv" aria-hidden="true">&#9662;</span></button>'+
+      '<div class="btr-factive">'+act.map(x=>'<span>'+x+'</span>').join('')+'<small>'+note+'</small></div>'+filterMenu(a)+'</div>';
+  }
+  function syncMenu(){
+    const el=card&&card.querySelector(".btr-filter");if(!el)return;
+    el.classList.toggle("open",fmOpen);
+    el.querySelector(".btr-filtermenu").hidden=!fmOpen;
+    el.querySelector(".btr-filterbtn").setAttribute("aria-expanded",String(fmOpen));
+  }
+
+  // ===== Top section: the 1Y statistics, the Filter and a tile per holding period =====
+  const edgeTxt=v=>v==null?"&mdash;":((v>0?"+":"")+v.toFixed(1)+" pp");
+  const winCls=w=>w==null?"":(w>=60?"pos":(w>=45?"warn":"neg"));
+  const winTxt=w=>w==null?"&mdash;":w.toFixed(0)+"%";
+  // Per holding period: average and median (in-progress entries at the latest close), per year and win rate (completed).
+  function horizons(bt){
+    return HOR.map(y=>{
+      const closed=(bt.entries||[]).filter(e=>e["complete_"+y+"y"]&&typeof e["return_"+y+"y"]==="number");
+      const wn=closed.filter(e=>e["return_"+y+"y"]>0).length;
+      return {y:y,avg:bt["avg_return_"+y+"y"],med:bt["med_return_"+y+"y"],py:perYear(bt,y).v,
+        done:bt["completed_"+y+"y"]??0,total:bt["return_count_"+y+"y"]??bt.count??0,
+        wn:wn,wd:closed.length,win:closed.length?pyRound1(100*wn/closed.length):null};
     });
   }
-  function applyRisk(tf,cut){
+  function topHtml(a,view){
+    const bt=view?view.bt:a.bt,base=bt.base_12m||null,pos=bt.positive_rate_1y;
+    const edge=(bt.avg_return_1y!=null&&base&&base.avg!=null)?(bt.avg_return_1y-base.avg):null;
+    const stat=(k,v,cls,sub,extra,title)=>'<div class="btr-stat"'+(title?' title="'+esc(title)+'"':'')+'><span class="k">'+k+'</span><b class="'+(cls||'')+'">'+v+'</b><small>'+sub+'</small>'+(extra||'')+'</div>';
+    const strip='<div class="btr-strip">'+
+      stat("Entries",String(bt.count||0),"","weekly RSI(14) &le; "+bt.threshold+(bt.monthly_cap!=null?" + monthly &le; "+bt.monthly_cap:"")+" · "+(bt.scaled_entry_count||0)+" scaled fills across "+(bt.scaled_operation_count||0)+" operations")+
+      stat("Positive at 1Y",winTxt(pos),winCls(pos),bt.completed_1y?(bt.positive_count_1y+" of "+bt.completed_1y+" completed entries"):"no completed 1Y entries",pos==null?"":'<i class="btr-bar" style="--w:'+pos+'%"></i>')+
+      stat("1Y peak return",pct(bt.avg_peak_1y),tone(bt.avg_peak_1y),bt.med_months_to_peak_1y!=null?("median time to peak ~"+Math.round(bt.med_months_to_peak_1y)+"m"):"completed 1Y entries","","Average best return reached inside the first year after each completed entry.")+
+      stat("1Y MAE",pct(bt.avg_mae_1y),tone(bt.avg_mae_1y),"average worst loss vs entry within 1 year","","Average maximum adverse excursion inside the first year after each completed entry.")+
+      stat("1Y edge vs any week",edgeTxt(edge),tone(edge),base?("signal "+pct(bt.avg_return_1y)+" vs any week "+pct(base.avg)):"history too short","","Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.")+
+      '<div class="btr-fcell">'+filterButton(a,view)+'</div></div>';
+    const tiles=horizons(bt).map(h=>{
+      const tip=h.y+"Y hold: average "+pct(h.avg)+" · median "+pct(h.med)+" · per year "+(h.py==null?"open (no completed hold yet)":pct(h.py))+
+        " · "+h.done+" of "+h.total+" entries completed"+(h.wd?" · "+h.wn+" of "+h.wd+" positive":"");
+      return '<div class="btr-tile '+(h.total?tone(h.avg):'na')+'" title="'+esc(tip)+'">'+
+        '<span class="h">'+h.y+'Y<small>hold</small></span>'+
+        '<b class="avg '+tone(h.avg)+'">'+pct(h.avg)+'</b>'+
+        '<span class="md">median <em class="'+tone(h.med)+'">'+pct(h.med)+'</em></span>'+
+        '<span class="py">'+(h.py==null?'open':pct(h.py)+'<small>/yr</small>')+'</span>'+
+        '<span class="wr"><b class="'+winCls(h.win)+'">'+winTxt(h.win)+'</b><small>'+(h.wd?'positive · '+h.wn+'/'+h.wd:'no completed hold')+'</small></span>'+
+        '<i class="btr-bar c" style="--w:'+(h.total?(100*h.done/h.total).toFixed(1):0)+'%"></i><span class="cl">'+h.done+' of '+h.total+' completed</span></div>';
+    }).join("");
+    return strip+'<div class="btr-hzh"><b>Average return by holding period</b><span>bold = average · median · blue = per year (completed entries) · in-progress entries count at the latest close</span></div>'+
+      '<div class="btr-tiles">'+tiles+'</div>';
+  }
+  function refreshTop(){
+    if(!curA||!card)return;
+    const view=riskView(curA,cuts);
+    card.querySelector(".btr-top").innerHTML=topHtml(curA,view.rows?view:null);
+  }
+  function currentA(){
+    const base=DATA[curKey];let bt=btFor(curKey,sig.w,sig.m);
+    if(!bt){sig=defOf(curKey);bt=base.bt;}
+    return Object.assign({},base,{bt:bt});
+  }
+  function applyRisk(tf,cut){cuts=Object.assign({},cuts,{[tf]:cut});applyView();}
+  function applyView(){
     const a=curA;if(!a)return;
-    cuts=Object.assign({},cuts,{[tf]:cut});
     const view=riskView(a,cuts),entries=a.bt.entries||[];
     viewRows=view.rows?new Map(view.rows.map(r=>[r.i,r])):null;
-    card.querySelector(".btr-chips").innerHTML=kpis(view.bt)+riskChip(a,"d",cuts,view)+riskChip(a,"w",cuts,view);
-    card.querySelector(".btr-horizon").outerHTML=horizonComparison(view.bt);
+    card.querySelector(".btr-top").innerHTML=topHtml(a,view.rows?view:null);
     // Dots: a fill the level left out fades; an entry dot takes its operation's 2y result in the view.
     card.querySelectorAll(".btr-chart .mk").forEach(m=>{
       const i=Number(m.getAttribute("data-i")),sc=m.getAttribute("data-scale"),r=viewRows&&viewRows.get(i);
@@ -7036,7 +7125,7 @@ BACKTEST_SCRIPT = r"""
     const active=["d","w"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
     tb.innerHTML=view.rows&&!view.rows.length
       ?'<tr class="btr-riskempty"><td colspan="8" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
-      :entryRows(a,view.rows);
+      :(entryRows(a,view.rows)||'<tr><td colspan="8" class="btr-emptyrow">No RSI entries with this entry rule in this history.</td></tr>');
     clearSelection(tb);
   }
 
@@ -7098,22 +7187,19 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
-      '<p><b>RiskD1 · RiskW1</b>Each fill shows the Risk at its week close: RiskD1 on daily closes (374-day SMA), RiskW1 on weekly closes (374-week SMA). The two cards keep the fills at or below the chosen levels, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves. The cards, the holding-period table and the entries then use only those, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall, and both cards return to All each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
+      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
 
-  function openReport(key){
-    const a=DATA[key];if(!a||!a.bt)return;
-    ensureUI();
-    const bt=a.bt;
-    curA=a;viewRows=null;cuts={d:null,w:null};
+  function renderCard(){
+    curA=currentA();viewRows=null;
+    const a=curA,bt=a.bt;
     const rows=entryRows(a);
     card.innerHTML='<div class="btr-accent"></div>'+
       '<div class="btr-head"><div class="btr-title"><span class="nm">'+esc(a.name)+'</span><span class="tk">'+esc(a.tk)+'</span>'+
       '<span class="src">'+esc(a.years)+'y</span></div>'+
       '<button class="btr-x" aria-label="Close">&times;</button></div>'+
-      '<div class="btr-chips">'+kpis(bt)+riskChip(a,"d",cuts,null)+riskChip(a,"w",cuts,null)+'</div>'+
-      horizonComparison(bt)+
+      '<div class="btr-top">'+topHtml(a,null)+'</div>'+
       '<div class="btr-plot"><h4>Where the entries happened &mdash; weekly close, log scale</h4><div class="btr-chartbox"></div>'+
       '<div class="btr-legend"><span><i style="background:var(--rm-green)"></i>2y closed positive</span><span><i style="background:var(--rm-red)"></i>2y closed negative</span><span><i style="background:var(--rm-yellow)"></i>2y not completed yet</span><span><i style="background:var(--btr-scale)"></i>scaled entry</span><span>&mdash; hover a dot or a row · click a dot to highlight its operation</span></div></div>'+
       '<div class="btr-twrap"><table><thead><tr><th>Entry <em>(newest first)</em></th><th title="Adjusted for dividends and splits; Price below it is the price traded at the time">Buy price</th><th title="Worst weekly low versus the average fill price during the first year after the last fill">1Y MAE</th><th>1y close &amp; peak</th><th>2y close &amp; peak</th><th>3y close &amp; peak</th><th>5y close &amp; peak</th><th>10y close &amp; peak</th></tr></thead><tbody class="btr-entrybody">'+
@@ -7122,19 +7208,28 @@ BACKTEST_SCRIPT = r"""
     card.querySelector(".btr-x").onclick=()=>modal.close();
     drawChart(card.querySelector(".btr-chartbox"),a);
     const tb=entryBody();
-    if(!tb)return;
-    const clearHover=()=>{card.querySelectorAll(".mk.on").forEach(m=>{m.classList.remove("on");m.setAttribute("r",markerBaseR(m));});};
-    tb.addEventListener("pointerover",ev=>{
-      const tr=ev.target.closest&&ev.target.closest("tr[data-i]");if(!tr)return;
-      clearHover();
-      const markers=card.querySelectorAll('.mk[data-i="'+tr.getAttribute("data-i")+'"]');
-      markers.forEach(m=>{if(!m.classList.contains("sel")){m.classList.add("on");m.setAttribute("r",markerActiveR(m,false));}});
-    });
-    tb.addEventListener("pointerleave",clearHover);
-    tb.addEventListener("click",ev=>{
-      const tr=ev.target.closest&&ev.target.closest("tr[data-i]");if(!tr)return;
-      selectEntry(Number(tr.getAttribute("data-i")),false);
-    });
+    if(tb){
+      const clearHover=()=>{card.querySelectorAll(".mk.on").forEach(m=>{m.classList.remove("on");m.setAttribute("r",markerBaseR(m));});};
+      tb.addEventListener("pointerover",ev=>{
+        const tr=ev.target.closest&&ev.target.closest("tr[data-i]");if(!tr)return;
+        clearHover();
+        const markers=card.querySelectorAll('.mk[data-i="'+tr.getAttribute("data-i")+'"]');
+        markers.forEach(m=>{if(!m.classList.contains("sel")){m.classList.add("on");m.setAttribute("r",markerActiveR(m,false));}});
+      });
+      tb.addEventListener("pointerleave",clearHover);
+      tb.addEventListener("click",ev=>{
+        const tr=ev.target.closest&&ev.target.closest("tr[data-i]");if(!tr)return;
+        selectEntry(Number(tr.getAttribute("data-i")),false);
+      });
+    }
+    if(cuts.d!=null||cuts.w!=null)applyView();
+  }
+  function openReport(key){
+    const a=DATA[key];if(!a||!a.bt)return;
+    ensureUI();
+    curKey=key;sig=defOf(key);cuts={d:null,w:null};fmOpen=false;
+    loadRuns(key);
+    renderCard();
     if(!modal.open)modal.showModal();
     card.scrollTop=0;
     return true;
@@ -10761,7 +10856,11 @@ RSI_WARMUP_WEEKS = 52
 
 
 # The levels of the backtest report's RiskD1 and RiskW1 menus (RISK_CUTS in BACKTEST_SCRIPT).
-RISK_FILTER_CUTS = (0.5, 0.4, 0.3, 0.2)
+RISK_FILTER_CUTS = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1)
+# The report Filter re-runs the backtest with these weekly RSI levels and monthly RSI caps (None: no cap), besides the
+# asset's own rule (_entry_rule_runs).
+ENTRY_RULE_WEEKLY = (25, 30, 35, 40)
+ENTRY_RULE_MONTHLY = (None, 50, 45, 40)
 # RiskW1: the same indicator on the weekly closes, with the same 374-bar SMA, as MT5 runs it on a W1
 # chart: 374 weeks, about 7.2 years of history before the first score.
 RISK_W1_MA = RISK_MA
@@ -11357,6 +11456,24 @@ def _tag_signal_zones(key: str, entry: dict) -> None:
         row["zone"] = 95 if d <= lines.l95[i] else 90 if d <= lines.l90[i] else 0
 
 
+def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.Series] = None,
+                     low: Optional[pd.Series] = None, monthly_cap: Optional[int] = None,
+                     risk_closes: Optional[pd.Series] = None) -> dict:
+    """The asset's RSI backtest under the report Filter's other entry rules: every ENTRY_RULE_WEEKLY level (and the
+    asset's own) with every ENTRY_RULE_MONTHLY cap (and the asset's own), keyed "level|cap" ("30|", "35|40").
+
+    The asset's own rule is the payload's bt and is left out. Same series, fills and Risk as the payload's bt."""
+    runs = {}
+    caps = list(ENTRY_RULE_MONTHLY) + ([monthly_cap] if monthly_cap not in ENTRY_RULE_MONTHLY else [])
+    for level in sorted(set(ENTRY_RULE_WEEKLY) | {int(buy_threshold)}):
+        for cap in caps:
+            if level == int(buy_threshold) and cap == monthly_cap:
+                continue
+            runs[f"{level}|{'' if cap is None else cap}"] = _build_rsi_backtest(
+                close, level, high=high, low=low, monthly_cap=cap, risk_closes=risk_closes)
+    return runs
+
+
 def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     anos: int, min_points: int, fonte: str = "Yahoo",
                     buy_threshold: int = 30,
@@ -11371,12 +11488,14 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     today: Optional[date] = None,
                     *, anchor: Optional[str] = None, daily_weeks: Optional[pd.DataFrame] = None,
                     weekly_open: bool = True, missing: Optional[dict] = None,
-                    risk_daily: Optional[pd.Series] = None) -> Optional[dict]:
+                    risk_daily: Optional[pd.Series] = None,
+                    entry_rule_runs: Optional[dict] = None) -> Optional[dict]:
     """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
     the batched and single-fetch paths so both yield identical entries. The bars
-    sit on a regular grid of Monday weeks (see ``_dd_weekly_frame``)."""
+    sit on a regular grid of Monday weeks (see ``_dd_weekly_frame``). Given a dict,
+    ``entry_rule_runs[key]`` receives the report Filter's re-runs (_entry_rule_runs)."""
     price_as_of = close.attrs.get("price_as_of")
     bars, frame_notes = _dd_weekly_frame(close, key, setor, anos, min_points,
                                          high=high, low=low, open_=open_, volume=volume, anchor=anchor)
@@ -11415,6 +11534,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     years = max((close.index[-1] - close.index[0]).days / 365.25, 0.01)
     cagr = (float(close.iloc[-1]) / float(close.iloc[0])) ** (1.0 / years) - 1.0
     as_of = pd.Timestamp(close.index[-1])
+    bt_risk_closes = _risk_closes(risk_daily, close.index[0].strftime("%Y-%m-%d"))
 
     entry = {
         "name": name,
@@ -11437,8 +11557,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "nc": _complete_weeks(bars.index, market24, today),
         "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
-                                  monthly_cap=monthly_cap,
-                                  risk_closes=_risk_closes(risk_daily, close.index[0].strftime("%Y-%m-%d"))),
+                                  monthly_cap=monthly_cap, risk_closes=bt_risk_closes),
         "st": {
             "pn": round(float(close.iloc[-1]), 2),
             "cd": round(cur_dd, 1),
@@ -11455,6 +11574,9 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         window = chart_window_cagr(entry, horizon)
         entry["st"][f"c{horizon}"] = window["display"] if window else None
     _tag_signal_zones(key, entry)
+    if entry_rule_runs is not None:
+        entry_rule_runs[key] = _entry_rule_runs(close, buy_threshold, high=high, low=low, monthly_cap=monthly_cap,
+                                                risk_closes=bt_risk_closes)
     entry["uw"] = _underwater_payload(entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
@@ -11681,7 +11803,8 @@ def _load_dd_anchors() -> tuple[dict[str, str], set[str], dict[str, dict]]:
 
 def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, *,
                         missing: Optional[dict] = None, today: Optional[date] = None,
-                        historical: Optional[HistoricalPrices] = None) -> Dict[str, dict]:
+                        historical: Optional[HistoricalPrices] = None,
+                        entry_rule_runs: Optional[dict] = None) -> Dict[str, dict]:
     """Download the inputs for the single anchored history used by the dashboard.
 
     Returns a dict keyed by the normalized ticker (matching ``df['Ticker']``).
@@ -11978,7 +12101,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
                 market24=setor == "Cripto" or sym in cmc, data_issue=issue, notes=notes,
                 today=today, anchor=anchor, daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
-                risk_daily=risk_daily,
+                risk_daily=risk_daily, entry_rule_runs=entry_rule_runs,
             )
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
@@ -14450,6 +14573,47 @@ def _serialize_dd_entries(dd_data: dict, missing: dict) -> tuple[dict, str]:
     return accepted, "{" + ",".join(encoded) + "}"
 
 
+def _write_backtest_runs(runs: dict, dd_data: dict, out_dir: Path | None = None) -> dict:
+    """Write each asset's entry-rule re-runs to ``out_dir`` (BACKTEST_RUNS_DIR) as one script,
+    ``window.__btv(key, {"level|cap": bt})``, and return {key: file name}. Earlier files are removed first; a
+    re-run with a non-finite value is left out."""
+    out_dir = BACKTEST_RUNS_DIR if out_dir is None else out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.js"):
+        old.unlink()
+    files, used = {}, set()
+    for key in sorted(runs):
+        if key not in dd_data:
+            continue
+        source = dd_data[key]["bt"].get("scale_ohlc_source")
+        kept = {}
+        for rule, bt in runs[key].items():
+            if source:
+                bt["scale_ohlc_source"] = source
+            try:
+                json.dumps(bt, allow_nan=False)
+            except (ValueError, TypeError):
+                continue
+            kept[rule] = bt
+        stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in key) or "asset"
+        name, n = f"{stem}.js", 1
+        while name.lower() in used:
+            n += 1
+            name = f"{stem}_{n}.js"
+        used.add(name.lower())
+        body = json.dumps(kept, separators=(",", ":"), ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+        (out_dir / name).write_text(f"window.__btv({json.dumps(key)},{body});", encoding="utf-8")
+        files[key] = name
+    return files
+
+
+def _backtest_runs_payload(files: dict | None, dd_data: dict, version: str) -> str:
+    """window.BACKTEST_RUNS: where the report finds each asset's re-runs (none: the Filter's entry rule is off)."""
+    payload = {"dir": BACKTEST_RUNS_DIR.name + "/", "v": version,
+               "files": {k: v for k, v in (files or {}).items() if k in dd_data}}
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+
+
 def _profitability_payload(dd_data: dict, cdi=None, cdi_error: str | None = None,
                            today: date | None = None) -> str:
     """PROF_DATA: the Profitability and Strategy scores of the accepted drawdown histories (profitability/).
@@ -14757,10 +14921,11 @@ def generate_html(df: pd.DataFrame, deltas: dict | None = None,
                   dd_data: dict | None = None, with_sectors: bool = True,
                   signal_history: list | None = None, dd_missing: dict | None = None,
                   today: date | None = None, fund: dict | None = None, cdi=None,
-                  cdi_error: str | None = None) -> str:
+                  cdi_error: str | None = None, backtest_runs: dict | None = None) -> str:
     dd_missing = dict(dd_missing or {})
     fund = load_fundamentals() if fund is None else fund
     dd_data, dd_data_json = _serialize_dd_entries(dd_data or {}, dd_missing)
+    backtest_runs_json = _backtest_runs_payload(backtest_runs, dd_data, sao_paulo_now().strftime("%Y%m%d%H%M"))
     prof_json = _profitability_payload(dd_data, cdi, cdi_error, today)
     sector_radar_html = _build_sector_radar(df) if with_sectors else ""
     now = sao_paulo_now().strftime("%d/%m/%Y %H:%M BRT")
@@ -15082,7 +15247,7 @@ body{{font-family:var(--font);background:var(--bg);color:var(--txt);line-height:
   Financial Monitor Research · Updated <a>{now}</a> · Data: Yahoo Finance + CoinMetrics + CoinMarketCap · Fundamentals: CVM + SEC EDGAR + BCB · Static research dashboard
 </div>
 
-<script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};</script>
+<script>window.DD_DATA={dd_data_json};window.SIGNAL_HISTORY={signal_hist_json};window.FUND_DATA={fund_json};window.BACKTEST_RUNS={backtest_runs_json};</script>
 <script>window.PROF_DATA={prof_json};window.MATRIX_BADGES={_badges_payload(badges)};</script>
 <script>
 {RESEARCH_V2_SCRIPT}
@@ -15187,8 +15352,12 @@ def main():
     print("[2/3] Building drawdown history (long weekly series)...")
     dd_missing = {}
     dd_today = datetime.now(timezone.utc).date()
-    dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today, historical=historical)
+    entry_rule_runs = {}
+    dd_data = build_drawdown_data(df, missing=dd_missing, today=dd_today, historical=historical,
+                                  entry_rule_runs=entry_rule_runs)
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
+    run_files = _write_backtest_runs(entry_rule_runs, dd_data)
+    print(f"  [OK] entry-rule re-runs for {len(run_files)} assets in {BACKTEST_RUNS_DIR}")
 
     cdi, cdi_error = None, None
     try:
@@ -15206,7 +15375,7 @@ def main():
     else:
         print(f"  [WARN] fundamentals unavailable: {fund['error']} (column shows '—')")
     html = generate_html(df, deltas, dd_data, signal_history=signal_history, dd_missing=dd_missing, today=dd_today,
-                         fund=fund, cdi=cdi, cdi_error=cdi_error)
+                         fund=fund, cdi=cdi, cdi_error=cdi_error, backtest_runs=run_files)
     OUTPUT_FILE.write_text(html, encoding="utf-8")
     print(f"  [OK] Saved to: {OUTPUT_FILE}")
     print(f"  [dd-timing] total generation: {perf_counter() - started:.2f}s; HTML: {OUTPUT_FILE.stat().st_size} bytes")

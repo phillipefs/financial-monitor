@@ -115,6 +115,9 @@ jobs:
           mkdir -p _site
           cp dashboard.html _site/index.html
           cp dashboard.html _site/dashboard.html
+          # the report Filter's entry-rule re-runs, loaded per asset by the page
+          test -d backtest_runs
+          cp -r backtest_runs _site/backtest_runs
           touch _site/.nojekyll
 
       - name: Configure GitHub Pages
