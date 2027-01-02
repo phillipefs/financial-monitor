@@ -6582,7 +6582,9 @@ BACKTEST_CSS = """
 /* The Filter panel opens in the page under the statistics and pushes the tiles down, so the statistics stay in view. */
 .btr-filtermenu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:0 22px;margin-top:10px;padding:14px;border:1px solid color-mix(in srgb,var(--rm-cyan) 40%,var(--rm-line));border-radius:12px;background:#0d141c;cursor:default;text-align:left}
 .btr-filtermenu[hidden]{display:none}
-.btr-filtermenu .bf-sec+.bf-sec{padding-left:20px;border-left:1px solid var(--rm-line)}
+.btr-filtermenu .bf-col{min-width:0}
+.btr-filtermenu>.bf-col+.bf-sec{padding-left:20px;border-left:1px solid var(--rm-line)}
+.btr-filtermenu .bf-col>.bf-sec+.bf-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--rm-line)}
 .btr-filtermenu .bf-foot{grid-column:1/-1}
 .btr-filtermenu header{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;margin-bottom:6px}
 .btr-filtermenu header b{font:800 .7rem ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--rm-text)}
@@ -6716,7 +6718,7 @@ BACKTEST_CSS = """
 .btr-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
 /* one column: two would squeeze the Risk levels until their labels overlap */
 .btr-filtermenu{grid-template-columns:1fr}
-.btr-filtermenu .bf-sec+.bf-sec{margin-top:14px;padding-top:12px;padding-left:0;border-left:0;border-top:1px solid var(--rm-line)}
+.btr-filtermenu>.bf-col+.bf-sec{margin-top:14px;padding-top:12px;padding-left:0;border-left:0;border-top:1px solid var(--rm-line)}
 .btr-stat{border-bottom:1px solid var(--rm-line)}
 .btr-fcell{justify-content:flex-start}
 }
@@ -6908,6 +6910,11 @@ BACKTEST_SCRIPT = r"""
   const ibovIn=(f,cut)=>{if(!IBOV)return false;const x=ibovAt(f.entry_date);return !!x&&Number(x.v.toFixed(2))<=cut;};
   const passes=(f,cuts)=>(cuts.d==null||riskIn(f,"risk",cuts.d))&&(cuts.w==null||riskIn(f,"risk_w",cuts.w))&&(cuts.i==null||ibovIn(f,cuts.i));
   const cutBand=cut=>Math.round(cut*10)-1;
+  // Volume at entry (v): the operation's entry week beat every one of the previous 4 weekly candles per month
+  // (vol_m, from the generator: 0 to 3; absent without its volume). VOL_MONTHS = 1..VOLUME_MONTHS in the generator.
+  const VOL_MONTHS=[1,2,3];
+  const volIn=(e,c)=>c.v==null||(e.vol_m!=null&&e.vol_m>=c.v);
+  const volTxt=m=>m+(m>1?" months":" month");
   // Python's round(x, 1): toFixed rounds the exact binary value, except that an exact tie
   // (4x an odd integer: .25 or .75) goes to the even digit.
   function pyRound1(x){
@@ -6949,9 +6956,10 @@ BACKTEST_SCRIPT = r"""
   const fillsOf=e=>[e].concat(e.scale_entries||[]);
   function riskView(a,cuts){
     const bt=a.bt;
-    if(cuts.d==null&&cuts.w==null&&cuts.i==null)return {bt:bt,rows:null};
+    if(cuts.d==null&&cuts.w==null&&cuts.i==null&&cuts.v==null)return {bt:bt,rows:null};
     const rows=[];
     (bt.entries||[]).forEach((e,i)=>{
+      if(!volIn(e,cuts))return;
       const keep=fillsOf(e).map(f=>passes(f,cuts));
       if(!keep.some(Boolean))return;
       if(keep.every(Boolean)){rows.push({e:e,i:i,keep:keep});return;}
@@ -7030,7 +7038,7 @@ BACKTEST_SCRIPT = r"""
     });
   }
 
-  let modal,card,tip,curA=null,viewRows=null,cuts={d:null,w:null,i:null};
+  let modal,card,tip,curA=null,viewRows=null,cuts={d:null,w:null,i:null,v:null};
   function ensureUI(){
     if(modal)return;
     modal=document.createElement("dialog");modal.className="btr-modal";
@@ -7044,15 +7052,16 @@ BACKTEST_SCRIPT = r"""
       const t=e.target,o=t.closest(".btr-filtermenu button");
       if(o){
         if(o.disabled)return;
-        const attr=["fsw","fsm","fsr","frd","frw","fri"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
+        const attr=["fsw","fsm","fsr","frd","frw","fri","fv"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
         if(attr==="fsw"){sig=Object.assign({},sig,{w:Number(v)});renderCard();}
         else if(attr==="fsm"){sig=Object.assign({},sig,{m:v===""?null:Number(v)});renderCard();}
         else if(attr==="fsr"){sig=Object.assign({},sig,{r:v===""?null:Number(v)});renderCard();}
         else if(attr==="frd")applyRisk("d",v===""?null:Number(v));
         else if(attr==="frw")applyRisk("w",v===""?null:Number(v));
         else if(attr==="fri")applyRisk("i",v===""?null:Number(v));
+        else if(attr==="fv")applyRisk("v",v===""?null:Number(v));
         else if(o.hasAttribute("data-fclose")){fmOpen=false;syncMenu();const b=card.querySelector(".btr-filterbtn");if(b)b.focus();return;}
-        else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null,i:null};renderCard();}
+        else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null,i:null,v:null};renderCard();}
         const f=attr&&card.querySelector('.btr-filtermenu [data-'+attr+'="'+v+'"]');
         (f||card.querySelector(".btr-filterbtn")).focus();
         return;
@@ -7066,7 +7075,7 @@ BACKTEST_SCRIPT = r"""
       const b=card.querySelector(".btr-filterbtn");if(b)b.focus();
     });
   }
-  // ===== Filter: the entry rule (re-runs) and RiskD1 / RiskW1 at each fill =====
+  // ===== Filter: the entry rule (re-runs), the volume at entry and RiskD1 / RiskW1 at each fill =====
   // Entry rule: another weekly RSI level or a monthly RSI cap re-runs _build_rsi_backtest in Python (other weeks, other
   // prices). Each asset's re-runs are one file of backtest_runs/ (window.BACKTEST_RUNS), loaded when its report opens.
   // W_SET / M_SET = ENTRY_RULE_WEEKLY / ENTRY_RULE_MONTHLY in the generator (null: no monthly cap).
@@ -7099,7 +7108,7 @@ BACKTEST_SCRIPT = r"""
   function countFor(bt,c){
     if(!bt)return null;
     const es=bt.entries||[];
-    return c.d==null&&c.w==null&&c.i==null?es.length:es.filter(e=>fillsOf(e).some(f=>passes(f,c))).length;
+    return c.d==null&&c.w==null&&c.i==null&&c.v==null?es.length:es.filter(e=>volIn(e,c)&&fillsOf(e).some(f=>passes(f,c))).length;
   }
   function activeList(){
     const d=defOf(curKey),act=[];
@@ -7109,6 +7118,7 @@ BACKTEST_SCRIPT = r"""
     if(cuts.d!=null)act.push("RiskD1 &le; "+cuts.d.toFixed(2));
     if(cuts.w!=null)act.push("RiskW1 &le; "+cuts.w.toFixed(2));
     if(cuts.i!=null)act.push("Ibov &le; "+cuts.i.toFixed(2));
+    if(cuts.v!=null)act.push("Volume &gt; "+volTxt(cuts.v));
     return act;
   }
   function optBtn(attr,val,label,n,on,def,band){
@@ -7127,13 +7137,17 @@ BACKTEST_SCRIPT = r"""
       return [null].concat(RISK_CUTS).map(c=>optBtn("fr"+tf,c==null?"":c,c==null?"All":"&le; "+c.toFixed(2),
         countFor(a.bt,Object.assign({},cuts,{[tf]:c})),c===cuts[tf],false,c==null?null:cutBand(c))).join("");
     };
+    const rV=!all.some(e=>e.vol_m!=null)?'<span class="bf-none">'+(all.length?'No entry has its week&#39;s volume in this history.':'No entries.')+'</span>':
+      [null].concat(VOL_MONTHS).map(m=>optBtn("fv",m==null?"":m,m==null?"Off":"&gt; "+volTxt(m),countFor(a.bt,Object.assign({},cuts,{v:m})),m===cuts.v,m==null)).join("");
     const note=st==="loading"?'<span class="bf-note">loading the re-runs&hellip;</span>':
       (st==="failed"||st==="none")?'<span class="bf-note">the re-runs are not available in this copy</span>':'';
     return '<div class="btr-filtermenu" id="btr-filterpanel" role="region" aria-label="Filter the backtest"'+(fmOpen?'':' hidden')+'>'+
-      '<section class="bf-sec"><header><b>Entry rule</b><span>Re-runs the backtest: the entries move to other weeks and prices</span>'+note+'</header>'+
+      '<div class="bf-col"><section class="bf-sec"><header><b>Entry rule</b><span>Re-runs the backtest: the entries move to other weeks and prices</span>'+note+'</header>'+
         '<div class="bf-row"><span class="bf-l">Weekly RSI</span><div class="bf-opts">'+rW+'</div></div>'+
         '<div class="bf-row"><span class="bf-l">Monthly RSI</span><div class="bf-opts">'+rM+'</div></div>'+
         (rR?'<div class="bf-row"><span class="bf-l">RiskD1 gate</span><div class="bf-opts">'+rR+'</div></div>':'')+'</section>'+
+      '<section class="bf-sec"><header><b>Volume at entry</b><span>Keeps the operations whose entry week traded more than every one of the previous 4 weekly candles (1 month), 8 or 12</span></header>'+
+        '<div class="bf-row"><span class="bf-l">Volume</span><div class="bf-opts">'+rV+'</div></div></section></div>'+
       '<section class="bf-sec"><header><b>Risk at each fill</b><span>Keeps the fills at or below the level; an operation with only some is measured from those</span></header>'+
         '<div class="bf-row"><span class="bf-l">RiskD1</span><div class="bf-opts bf-risk">'+rk("d")+'</div></div>'+
         '<div class="bf-row"><span class="bf-l">RiskW1</span><div class="bf-opts bf-risk">'+rk("w")+'</div></div>'+
@@ -7147,7 +7161,7 @@ BACKTEST_SCRIPT = r"""
     const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
     const note=act.length?((view&&view.rows?view.bt.count+" of "+all.length:all.length)+" entries"+(partial?" · "+partial+" partial":"")):"the asset&#39;s own rule";
     return '<div class="btr-filter'+(fmOpen?' open':'')+(act.length?' on':'')+'">'+
-      '<button type="button" class="btr-filterbtn" aria-controls="btr-filterpanel" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI, and the RiskD1 gate where set) and RiskD1 / RiskW1 at each fill (and the Ibovespa&#39;s RiskD1 for a Brazilian stock)">'+
+      '<button type="button" class="btr-filterbtn" aria-controls="btr-filterpanel" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI, and the RiskD1 gate where set), volume at entry and RiskD1 / RiskW1 at each fill (and the Ibovespa&#39;s RiskD1 for a Brazilian stock)">'+
       '<span class="fi">'+FUNNEL+'</span><span class="ft"><b>Filter</b><em>'+(act.length?act.length+" active":"Default")+'</em></span><span class="fv" aria-hidden="true">&#9662;</span></button>'+
       '<div class="btr-factive">'+act.map(x=>'<span>'+x+'</span>').join('')+'<small>'+note+'</small></div></div>';
   }
@@ -7221,7 +7235,8 @@ BACKTEST_SCRIPT = r"""
       if(sc===null&&entries[i])m.setAttribute("fill",dotColor(r?r.e:entries[i]));
     });
     const tb=entryBody();if(!tb)return;
-    const active=["d","w","i"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
+    const active=["d","w","i"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2))
+      .concat(cuts.v!=null?["volume above every one of the previous "+(4*cuts.v)+" weekly candles"]:[]).join(" and ");
     tb.innerHTML=view.rows&&!view.rows.length
       ?'<tr class="btr-riskempty"><td colspan="7" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
       :(entryRows(a,view.rows)||'<tr><td colspan="7" class="btr-emptyrow">No RSI entries with this entry rule in this history.</td></tr>');
@@ -7286,7 +7301,7 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
-      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate, and an asset with a RiskD1 gate (risk_d1) can turn it off. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with more than one set, a fill must pass each. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
+      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate, and an asset with a RiskD1 gate (risk_d1) can turn it off. <em>Volume at entry</em>: keeps the operations whose entry week&#39;s volume is above every one of the previous 4, 8 or 12 weekly candles (1, 2 or 3 months; weeks without volume are skipped). The scaled fills do not check it; an entry without its week&#39;s volume or 4 earlier candles never qualifies, and an entry in the week in progress counts the volume so far. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with more than one set, a fill must pass each. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
       (hasIbov(a)?'<p><b>Ibov</b>Each fill of a Brazilian stock also shows the Ibovespa&#39;s RiskD1 at the close of its week (the index&#39;s own series, daily closes, 374-day SMA): the market&#39;s Risk then. The Filter&#39;s Ibov RiskD1 level keeps the fills at or below it, like the stock&#39;s own RiskD1 and RiskW1; a week without an Ibovespa score never qualifies.</p>':'')+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
@@ -7331,12 +7346,12 @@ BACKTEST_SCRIPT = r"""
         selectEntry(Number(tr.getAttribute("data-i")),false);
       });
     }
-    if(cuts.d!=null||cuts.w!=null||cuts.i!=null)applyView();
+    if(cuts.d!=null||cuts.w!=null||cuts.i!=null||cuts.v!=null)applyView();
   }
   function openReport(key){
     const a=DATA[key];if(!a||!a.bt)return;
     ensureUI();
-    curKey=key;sig=defOf(key);cuts={d:null,w:null,i:null};fmOpen=false;
+    curKey=key;sig=defOf(key);cuts={d:null,w:null,i:null,v:null};fmOpen=false;
     loadRuns(key);
     renderCard();
     if(!modal.open)modal.showModal();
@@ -10973,6 +10988,10 @@ ENTRY_RULE_MONTHLY = (None, 50, 45, 40)
 # RiskW1: the same indicator on the weekly closes, with the same 374-bar SMA, as MT5 runs it on a W1
 # chart: 374 weeks, about 7.2 years of history before the first score.
 RISK_W1_MA = RISK_MA
+# The report Filter's volume levels: the entry week's volume above every one of the previous 4 weekly candles
+# (1 month), 8 (2 months) or 12 (3 months).
+VOLUME_MONTHS = 3
+VOLUME_WEEKS_PER_MONTH = 4
 # The Ibovespa: its RiskD1 at each week close goes with its drawdown entry (``rks``), and the backtest
 # report shows it at each fill of a Brazilian stock; its Filter's Ibov RiskD1 level reads it.
 IBOV_KEY = "BVSP"
@@ -11007,7 +11026,8 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
                         monthly_cap: Optional[int] = None,
                         risk_closes: Optional[pd.Series] = None,
                         risk_cap: Optional[float] = None,
-                        ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None) -> dict:
+                        ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None,
+                        volume: Optional[pd.Series] = None) -> dict:
     """Backtest entries when weekly RSI first falls into the asset buy zone.
 
     Consecutive weeks inside the zone are one principal entry. Up to two scaled
@@ -11035,6 +11055,10 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     that operation's results from the kept fills, keyed by them ("101":
     principal and second scale): their average price, every horizon from the
     last of them.
+
+    ``vol_m`` (with ``volume``: the weekly volumes; NaN or 0 is a week without a candle) is how many months of
+    weekly candles the entry week's volume beats: above every one of the previous 4 (1), 8 (2) or 12 (3)
+    candles, or 0. It is absent without the entry week's volume or 4 earlier candles.
 
     ``monthly_cap`` (buy_mensal) and ``risk_cap`` (risk_d1) are per-asset gates:
     the entry zone also needs the in-progress monthly RSI, or RiskD1 at the
@@ -11188,6 +11212,27 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             result[f"complete_{years}y"] = complete
         return result
 
+    # Volume at entry: the weekly candles in order. A week without volume (NaN, or 0: no trade or none reported)
+    # has no candle and is skipped, as on a chart.
+    candle_of, candle_volumes = {}, []
+    if volume is not None:
+        for position, value in enumerate(volume.reindex(close.index).to_numpy(dtype=float)):
+            if math.isfinite(value) and value > 0:
+                candle_of[position] = len(candle_volumes)
+                candle_volumes.append(value)
+
+    def volume_months(day: pd.Timestamp) -> Optional[int]:
+        k = candle_of.get(close.index.get_loc(day))
+        if k is None or k < VOLUME_WEEKS_PER_MONTH:
+            return None
+        months = 0
+        for m in range(1, VOLUME_MONTHS + 1):
+            span = m * VOLUME_WEEKS_PER_MONTH
+            if k < span or candle_volumes[k] <= max(candle_volumes[k - span:k]):
+                break
+            months = m
+        return months
+
     entry_dates = [pd.Timestamp(value) for value in rounded.index[entries_mask]]
     for entry_index, entry_date in enumerate(entry_dates):
         entry_date = pd.Timestamp(entry_date)
@@ -11228,6 +11273,9 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             "scale_entries": scale_entries,
             **outcome(average_buy, horizon_entry_date),
         }
+        months = volume_months(entry_date)
+        if months is not None:
+            observation["vol_m"] = months
         # RiskD1 and RiskW1 at the close of each fill's week: the values the columns showed then.
         for item in [observation] + scale_entries:
             value = risk_at(item["entry_date"]) if risk_at is not None else None
@@ -11633,7 +11681,8 @@ def _tag_signal_zones(key: str, entry: dict) -> None:
 def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.Series] = None,
                      low: Optional[pd.Series] = None, monthly_cap: Optional[int] = None,
                      risk_closes: Optional[pd.Series] = None, risk_cap: Optional[float] = None,
-                     ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None) -> dict:
+                     ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None,
+                     volume: Optional[pd.Series] = None) -> dict:
     """The asset's RSI backtest under the report Filter's other entry rules: every ENTRY_RULE_WEEKLY level (and the
     asset's own) with every ENTRY_RULE_MONTHLY cap (and the asset's own), keyed "level|cap" ("30|", "35|40").
     An asset with a RiskD1 gate (risk_cap) also gets each rule with the gate on, keyed "level|cap|gate" ("35||0.4");
@@ -11650,7 +11699,8 @@ def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.
                     continue
                 key = f"{level}|{'' if cap is None else cap}" + ("" if gate is None else f"|{gate:g}")
                 runs[key] = _build_rsi_backtest(close, level, high=high, low=low, monthly_cap=cap,
-                                                risk_closes=risk_closes, risk_cap=gate, ibov_risk_at=ibov_risk_at)
+                                                risk_closes=risk_closes, risk_cap=gate, ibov_risk_at=ibov_risk_at,
+                                                volume=volume)
     return runs
 
 
@@ -11718,6 +11768,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     cagr = (float(close.iloc[-1]) / float(close.iloc[0])) ** (1.0 / years) - 1.0
     as_of = pd.Timestamp(close.index[-1])
     bt_risk_closes = _risk_closes(risk_daily, close.index[0].strftime("%Y-%m-%d"))
+    # The weekly volumes for the report's volume levels; a filled week has no candle.
+    bt_volume = bars["Volume"].where(~bars["Filled"]) if "Volume" in bars.columns else None
 
     entry = {
         "name": name,
@@ -11741,7 +11793,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
                                   monthly_cap=monthly_cap, risk_closes=bt_risk_closes, risk_cap=risk_cap,
-                                  ibov_risk_at=ibov_risk_at),
+                                  ibov_risk_at=ibov_risk_at, volume=bt_volume),
         "st": {
             "pn": round(float(close.iloc[-1]), 2),
             "cd": round(cur_dd, 1),
@@ -11761,7 +11813,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     if entry_rule_runs is not None:
         entry_rule_runs[key] = _entry_rule_runs(close, buy_threshold, high=high, low=low, monthly_cap=monthly_cap,
                                                 risk_closes=bt_risk_closes, risk_cap=risk_cap,
-                                                ibov_risk_at=ibov_risk_at)
+                                                ibov_risk_at=ibov_risk_at, volume=bt_volume)
     entry["uw"] = _underwater_payload(entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
@@ -12256,8 +12308,10 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                             f"(need {min_points})"
                         )
                     if yahoo_sub is not None:
+                        # Yahoo's weekly bars give the scale triggers and the volume (in US$) CoinMetrics lacks.
                         high = yahoo_sub.get("High")
                         low = yahoo_sub.get("Low")
+                        volume = yahoo_sub.get("Volume")
                     fonte = "CoinMetrics"
                     # Keep the modal's last price in step with the table.
                     if live_price is not None:
@@ -12271,11 +12325,13 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                         close = yahoo_sub["Close"]
                         high = yahoo_sub.get("High")
                         low = yahoo_sub.get("Low")
+                        volume = yahoo_sub.get("Volume")
                     else:
                         history = yf.Ticker(sym).history(period="max", interval="1wk", auto_adjust=True)
                         close = history["Close"]
                         high = history.get("High")
                         low = history.get("Low")
+                        volume = history.get("Volume")
                     fonte = "Yahoo fallback"
                     fallbacks += 1
                     # RiskD1 needs daily closes: Yahoo's, which include the day in progress.

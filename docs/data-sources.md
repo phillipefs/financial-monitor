@@ -14,6 +14,7 @@ How each price series is built, which per-asset fixes exist and what the data-qu
 | `cmc_global` market-cap indices | CoinMarketCap total market cap minus CoinMetrics BTC and ETH caps |
 
 - A disclosed fallback is traceability information, not a data error or a publication blocker.
+- A CoinMetrics drawdown series takes its weekly high, low and volume (US$) from Yahoo's weekly bars: the backtest's scale triggers and its report's volume levels.
 - CoinMetrics `PriceUSD` covers completed UTC days only, so the last point of a CoinMetrics drawdown series is the table's live Yahoo price (`live_src`). The history stays CoinMetrics, and the Drawdown Map's last price and current drawdown match the table.
 - Yahoo's Brazilian dividends are incomplete (largely missing before about 2010, and a few later ones missing or partial), which understates returns. The B3 ledger fixes that for approved assets. BDRs and FIIs stay on Yahoo because the ledger has no underlying-company or fund distributions.
 - FIIs: Yahoo lists their distributions only from March 2022, so before that its adjusted close is the price alone. Their history is Yahoo's raw close adjusted by FNET notices, then by Yahoo's dividends after the last notice; production never calls FNET. Data Contract: source `Yahoo + FNET`, adjustment `Raw close + FNET distributions`.
