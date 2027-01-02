@@ -425,7 +425,9 @@ def get_signal(
     # the buy zone only counts as a buy if the monthly RSI confirms it
     # (monthly <= buy_mensal). A NaN monthly compares False -> blocked, since
     # the rule requires the confirmation. Assets without the parameter keep the
-    # original weekly-only behavior.
+    # original weekly-only behavior. The RiskD1 gate (`risk_d1`) needs the
+    # drawdown history, so generate_dashboard applies it afterwards
+    # (_apply_risk_gate).
     if (
         buy_mensal is not None
         and rsi_weekly <= buy_threshold
@@ -628,7 +630,7 @@ def formatar_mensagem(df_sorted: pd.DataFrame) -> str:
 # Omitir o campo ou usar "n" para os demais.
 assets = [
     # Índices
-    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 35, "sell": 70, "ultra": 42, "setor": "Indices", "favorite": "s", "hold": "s"},
+    {"ticker": "^BVSP", "name": "Ibovespa", "buy": 35, "sell": 70, "ultra": 42, "risk_d1": 0.40, "setor": "Indices", "favorite": "s", "hold": "s"},
     {"ticker": "^GSPC", "name": "S&P 500", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
     {"ticker": "^NDX", "name": "Nasdaq 100", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices", "favorite": "s", "hold": "s"},
     {"ticker": "^DJI", "name": "Dow Jones", "buy": 35, "sell": 70, "ultra": 40, "setor": "Indices"},
@@ -952,6 +954,8 @@ def _build_asset_row(
     # UltraBuy (which needs the monthly confirmation) simply can't trigger — and
     # a buy_mensal-gated asset stays blocked until its monthly RSI exists.
     buy_mensal = asset.get("buy_mensal")
+    # Per-asset RiskD1 gate: carried to the generator, which applies it to the signal.
+    risk_d1 = asset.get("risk_d1")
     signal = get_signal(
         float(weekly_rsi),
         float(monthly_rsi),
@@ -996,6 +1000,8 @@ def _build_asset_row(
         "Buy_Threshold": int(asset["buy"]),
         "Sell_Threshold": int(asset["sell"]),
         "Buy_Mensal": None if buy_mensal is None else int(buy_mensal),
+        # Optional RiskD1 gate: a buy also needs RiskD1 <= Risk_D1 (None = no gate).
+        "Risk_D1": None if risk_d1 is None else float(risk_d1),
         "Vol_Ratio": vol_ratio,
         "Vol_High": vol_high,
         "Setor": asset.get("setor", ""),

@@ -6,7 +6,11 @@ The main table and its filters (`RESEARCH_V2_SCRIPT`, `MATRIX_COMMAND_SCRIPT`, `
 
 - Weekly and monthly RSI use the latest data, including the period in progress; the signal can change before the period closes. This is intended (see AGENTS.md guardrails).
 - Volume confirmation uses the last closed weekly bar against the previous four completed weeks.
-- The expanded row shows `Signal · last 12w` after the daily 14-day strip: green for a week whose close sat in the RSI backtest's buy zone (weekly RSI at or below the buy threshold, with the monthly gate) on the drawdown series (`bt.recent_weeks`). The week in progress takes the row's live signal, so the strip never contradicts the matrix; past weeks can differ from the live readings by an RSI point at the threshold.
+- Per-asset gates in `finance_stocks.py` hold a buy whose weekly RSI is already in the zone:
+  - `buy_mensal`: the monthly RSI must be at or below it (SOJA3: 40).
+  - `risk_d1`: today's `RiskD1`, on the two decimals its column shows, must be at or below it (the Ibovespa: 0.40). finance_stocks computes the signal before the drawdown history exists, so the generator applies this gate once RiskD1 is known (`_apply_risk_gate`), before the snapshot and signal histories. Without a RiskD1 score the buy stays held.
+  - The signal badge shows each gate (`M40`, `D1≤0.40`), in yellow when it is the one holding the buy; the near-trigger list shows the asset as `waiting M ≤ 40` or `waiting D1 ≤ 0.40`.
+- The expanded row shows `Signal · last 12w` after the daily 14-day strip: green for a week whose close sat in the RSI backtest's buy zone (weekly RSI at or below the buy threshold, with the asset's monthly and RiskD1 gates) on the drawdown series (`bt.recent_weeks`; with a RiskD1 gate each week also carries its RiskD1, shown in the tooltip). The week in progress takes the row's live signal, so the strip never contradicts the matrix; past weeks can differ from the live readings by an RSI point at the threshold.
 
 ## CAGR columns
 

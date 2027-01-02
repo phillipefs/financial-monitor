@@ -3484,7 +3484,7 @@ SIGNAL_CHANGES_SCRIPT = r"""
     return wrap;
   }
   /* Weekly buy zone over the last 12 weeks: the RSI backtest's rule (weekly RSI at the
-     week's close <= buy threshold, with the monthly gate) on the drawdown series; the
+     week's close <= buy threshold, with the monthly and RiskD1 gates) on the drawdown series; the
      week in progress takes the row's live signal, so the strip never contradicts it. */
   function weeklyStrip(row, dd){
     var rec = dd && dd.bt && dd.bt.recent_weeks;
@@ -3497,7 +3497,8 @@ SIGNAL_CHANGES_SCRIPT = r"""
     shown.forEach(function(w, k){
       var current = inProgress && k === shown.length - 1;
       var buy = current ? (live === 'Buy' || live === 'UltraBuy') : w[3] === 1;
-      var rsi = w[1] == null ? 'no RSI' : 'RSIW ' + w[1] + (w[2] == null ? '' : ' &middot; RSIM ' + w[2]);
+      var rsi = (w[1] == null ? 'no RSI' : 'RSIW ' + w[1] + (w[2] == null ? '' : ' &middot; RSIM ' + w[2]))
+              + (w.length > 4 ? ' &middot; ' + (w[4] == null ? 'no RiskD1' : 'RiskD1 ' + w[4].toFixed(2)) : '');
       var title = 'Week of ' + w[0] + (current ? ' (in progress) &middot; live signal ' + (live || 'n/a')
                                                : ' &middot; ' + rsi + ' at the close &middot; ' + (buy ? 'buy' : 'no buy'));
       cells += '<span class="wc-tl-cell' + (buy ? ' w-buy' : '') + '" title="' + title + '"></span>';
@@ -4386,7 +4387,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
     var rows=(bt.entries||[]).map(function(e){return {e:e,y:Number(String(e.entry_date||e.entry).slice(0,4))};});
     var base=bt.base_12m||null;
     return {key:key,tk:String(a.tk||key),name:String(a.name||key),grupo:String(a.grupo||''),years:num(a.years),
-      start:start,end:isNaN(end)?NOW:end,threshold:(bt.threshold==null?null:bt.threshold),mcap:(bt.monthly_cap==null?null:bt.monthly_cap),
+      start:start,end:isNaN(end)?NOW:end,threshold:(bt.threshold==null?null:bt.threshold),mcap:(bt.monthly_cap==null?null:bt.monthly_cap),rcap:(bt.risk_cap==null?null:bt.risk_cap),
       rows:rows,baseMed:(base&&base.med!=null)?Number(base.med):null,fav:false,hold:false,bdg:BROWS[key]||null};
   });
   var BY_KEY={};ASSETS.forEach(function(a){BY_KEY[a.key]=a;});
@@ -4450,7 +4451,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   /* The tab's aggregates for one asset: _build_rsi_backtest's formulas on the operations that remain. Average and
      median include in-progress operations at their latest close; win rate and the Wilson floor count completed holds. */
   function statsOf(a,ops,f){
-    var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,bdg:a.bdg,
+    var rec={key:a.key,tk:a.tk,name:a.name,grupo:a.grupo,years:a.years,threshold:a.threshold,mcap:a.mcap,rcap:a.rcap,bdg:a.bdg,
       count:ops.length,total:a.rows.length,h:{}};
     HOR.forEach(function(y){
       var list=[],closed=[],ann=[];
@@ -4850,7 +4851,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
   function setupBar(ctx){
     var notes=notesList(ctx);
     return '<section class="btb-setup" aria-label="Setup builder"><div class="btb-sbar">'+
-      '<div class="btb-stile base" style="--mk:'+ACC.base+'" title="Weekly RSI(14) at or below each asset&#39;s buy threshold (plus the monthly cap where set): the entries of the RSI backtest"><span class="btb-ic">'+IC.base+'</span><span class="btb-tx"><small>Base setup</small><span class="btb-val">RSI buy zone</span></span></div>'+
+      '<div class="btb-stile base" style="--mk:'+ACC.base+'" title="Weekly RSI(14) at or below each asset&#39;s buy threshold (plus the monthly cap or the RiskD1 gate where set): the entries of the RSI backtest"><span class="btb-ic">'+IC.base+'</span><span class="btb-tx"><small>Base setup</small><span class="btb-val">RSI buy zone</span></span></div>'+
       '<span class="btb-plus" aria-hidden="true">+</span>'+
       zoneTile(ctx)+
       riskCtl('rd','RiskD1','daily &middot; fills at or below',ctx.cRd,F.rd)+
@@ -4916,7 +4917,7 @@ BACKTEST_RESULTS_SCRIPT = r"""
       '<td class="btb-rank g-id">'+(rk==null?'&mdash;':rk)+'</td>'+
       '<td class="btb-asset st g-id"><div class="btb-aw"><i class="btb-dot" style="--c:'+m.c+'" title="'+esc(m.name)+'"></i><div><b class="bdg-nm">'+esc(r.name)+'</b><span class="btb-sub">'+esc(r.tk)+' &middot; '+esc(m.name)+'</span>'+badgeLine(r)+'</div></div></td>'+
       '<td class="r g-id"><span class="btb-n">'+(r.years==null?'&mdash;':r.years.toFixed(1)+'y')+'</span></td>'+
-      '<td class="r g-id" data-c="count"><span class="btb-n">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+' AND monthly RSI &le; '+r.mcap+'"':'')+'>'+(ctx.so?'of '+r.total+' &middot; ':'')+'RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+'</span></td>'+
+      '<td class="r g-id" data-c="count"><span class="btb-n">'+r.count+'</span><span class="btb-sub"'+(r.mcap!=null||r.rcap!=null?' title="Entry requires weekly RSI &le; '+r.threshold+(r.mcap!=null?' AND monthly RSI &le; '+r.mcap:'')+(r.rcap!=null?' AND RiskD1 &le; '+r.rcap.toFixed(2):'')+'"':'')+'>'+(ctx.so?'of '+r.total+' &middot; ':'')+'RSI &le; '+(r.threshold==null?'&mdash;':r.threshold)+(r.mcap!=null?' &middot; M&le;'+r.mcap:'')+(r.rcap!=null?' &middot; D1&le;'+r.rcap.toFixed(2):'')+'</span></td>'+
       HOR.map(function(y,i){var w=r['win'+y],wd=r['wd'+y];
         var lost=wd-r['wn'+y];
         return '<td class="r g-win'+(i===0?' gl':'')+'" data-c="win'+y+'" title="'+r['wn'+y]+' of '+wd+' completed '+y+'Y holds positive"><span class="btb-n '+wcls(w)+'">'+fmtWin(w)+'</span><span class="btb-sub">'+(wd?r['wn'+y]+'/'+wd:'0 closed')+'</span>'+
@@ -7027,9 +7028,10 @@ BACKTEST_SCRIPT = r"""
       const t=e.target,o=t.closest(".btr-filtermenu button");
       if(o){
         if(o.disabled)return;
-        const attr=["fsw","fsm","frd","frw"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
+        const attr=["fsw","fsm","fsr","frd","frw"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
         if(attr==="fsw"){sig=Object.assign({},sig,{w:Number(v)});renderCard();}
         else if(attr==="fsm"){sig=Object.assign({},sig,{m:v===""?null:Number(v)});renderCard();}
+        else if(attr==="fsr"){sig=Object.assign({},sig,{r:v===""?null:Number(v)});renderCard();}
         else if(attr==="frd")applyRisk("d",v===""?null:Number(v));
         else if(attr==="frw")applyRisk("w",v===""?null:Number(v));
         else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null};renderCard();}
@@ -7053,16 +7055,17 @@ BACKTEST_SCRIPT = r"""
   // W_SET / M_SET = ENTRY_RULE_WEEKLY / ENTRY_RULE_MONTHLY in the generator (null: no monthly cap).
   const RUNS=window.BACKTEST_RUNS||{},BTV={},BTV_STATE={};
   const W_SET=[25,30,35,40],M_SET=[null,50,45,40];
-  let curKey=null,sig={w:null,m:null},fmOpen=false;
-  const sigKey=(w,m)=>w+"|"+(m==null?"":m);
-  const defOf=key=>{const b=DATA[key].bt;return {w:b.threshold,m:b.monthly_cap==null?null:b.monthly_cap};};
+  // r: the RiskD1 gate (risk_d1) of an asset that has one; its re-runs add "|gate" to the key ("35||0.4").
+  let curKey=null,sig={w:null,m:null,r:null},fmOpen=false;
+  const sigKey=(w,m,r)=>w+"|"+(m==null?"":m)+(r==null?"":"|"+r);
+  const defOf=key=>{const b=DATA[key].bt;return {w:b.threshold,m:b.monthly_cap==null?null:b.monthly_cap,r:b.risk_cap==null?null:b.risk_cap};};
   const wOpts=key=>Array.from(new Set(W_SET.concat([defOf(key).w]))).sort((x,y)=>x-y);
   function mOpts(key){const d=defOf(key).m,o=M_SET.slice();if(d!=null&&o.indexOf(d)<0)o.push(d);return o;}
   // The backtest of an entry rule: the payload's for the asset's own rule, a re-run otherwise (undefined: not loaded).
-  function btFor(key,w,m){
+  function btFor(key,w,m,r){
     const d=defOf(key);
-    if(w===d.w&&m===d.m)return DATA[key].bt;
-    const v=BTV[key];return v?(v[sigKey(w,m)]||null):undefined;
+    if(w===d.w&&m===d.m&&r===d.r)return DATA[key].bt;
+    const v=BTV[key];return v?(v[sigKey(w,m,r)]||null):undefined;
   }
   window.__btv=function(key,obj){BTV[key]=obj;BTV_STATE[key]="ok";if(curKey===key&&modal&&modal.open)refreshTop();};
   function loadRuns(key){
@@ -7085,6 +7088,7 @@ BACKTEST_SCRIPT = r"""
     const d=defOf(curKey),act=[];
     if(sig.w!==d.w)act.push("RSI W &le; "+sig.w);
     if(sig.m!==d.m)act.push(sig.m==null?"RSI M off":"RSI M &le; "+sig.m);
+    if(sig.r!==d.r)act.push(sig.r==null?"RiskD1 gate off":"RiskD1 gate &le; "+sig.r.toFixed(2));
     if(cuts.d!=null)act.push("RiskD1 &le; "+cuts.d.toFixed(2));
     if(cuts.w!=null)act.push("RiskW1 &le; "+cuts.w.toFixed(2));
     return act;
@@ -7095,8 +7099,10 @@ BACKTEST_SCRIPT = r"""
   }
   function filterMenu(a){
     const key=curKey,d=defOf(key),all=a.bt.entries||[],st=BTV_STATE[key];
-    const rW=wOpts(key).map(w=>optBtn("fsw",w,"&le; "+w,countFor(btFor(key,w,sig.m),cuts),w===sig.w,w===d.w)).join("");
-    const rM=mOpts(key).map(m=>optBtn("fsm",m==null?"":m,m==null?"Off":"&le; "+m,countFor(btFor(key,sig.w,m),cuts),m===sig.m,m===d.m)).join("");
+    const rW=wOpts(key).map(w=>optBtn("fsw",w,"&le; "+w,countFor(btFor(key,w,sig.m,sig.r),cuts),w===sig.w,w===d.w)).join("");
+    const rM=mOpts(key).map(m=>optBtn("fsm",m==null?"":m,m==null?"Off":"&le; "+m,countFor(btFor(key,sig.w,m,sig.r),cuts),m===sig.m,m===d.m)).join("");
+    // The RiskD1 gate row: only for an asset with a gate (risk_d1), on or off.
+    const rR=d.r==null?'':[null,d.r].map(r=>optBtn("fsr",r==null?"":r,r==null?"Off":"&le; "+r.toFixed(2),countFor(btFor(key,sig.w,sig.m,r),cuts),r===sig.r,r===d.r)).join("");
     const rk=tf=>{
       const k=RISK_KEY[tf];
       if(!all.some(e=>fillsOf(e).some(f=>f[k]!=null)))return '<span class="bf-none">'+(all.length?'No fill has a '+RISK_NAME[tf]+' score in this history.':'No entries.')+'</span>';
@@ -7108,7 +7114,8 @@ BACKTEST_SCRIPT = r"""
     return '<div class="btr-filtermenu" role="dialog" aria-label="Filter the backtest"'+(fmOpen?'':' hidden')+'>'+
       '<section class="bf-sec"><header><b>Entry rule</b><span>Re-runs the backtest: the entries move to other weeks and prices</span>'+note+'</header>'+
         '<div class="bf-row"><span class="bf-l">Weekly RSI</span><div class="bf-opts">'+rW+'</div></div>'+
-        '<div class="bf-row"><span class="bf-l">Monthly RSI</span><div class="bf-opts">'+rM+'</div></div></section>'+
+        '<div class="bf-row"><span class="bf-l">Monthly RSI</span><div class="bf-opts">'+rM+'</div></div>'+
+        (rR?'<div class="bf-row"><span class="bf-l">RiskD1 gate</span><div class="bf-opts">'+rR+'</div></div>':'')+'</section>'+
       '<section class="bf-sec"><header><b>Risk at each fill</b><span>Keeps the fills at or below the level; an operation with only some is measured from those</span></header>'+
         '<div class="bf-row"><span class="bf-l">RiskD1</span><div class="bf-opts bf-risk">'+rk("d")+'</div></div>'+
         '<div class="bf-row"><span class="bf-l">RiskW1</span><div class="bf-opts bf-risk">'+rk("w")+'</div></div></section>'+
@@ -7121,7 +7128,7 @@ BACKTEST_SCRIPT = r"""
     const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
     const note=act.length?((view&&view.rows?view.bt.count+" of "+all.length:all.length)+" entries"+(partial?" · "+partial+" partial":"")):"the asset&#39;s own rule";
     return '<div class="btr-filter'+(fmOpen?' open':'')+(act.length?' on':'')+'">'+
-      '<button type="button" class="btr-filterbtn" aria-haspopup="dialog" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI) and RiskD1 / RiskW1 at each fill">'+
+      '<button type="button" class="btr-filterbtn" aria-haspopup="dialog" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI, and the RiskD1 gate where set) and RiskD1 / RiskW1 at each fill">'+
       '<span class="fi">'+FUNNEL+'</span><span class="ft"><b>Filter</b><em>'+(act.length?act.length+" active":"Default")+'</em></span><span class="fv" aria-hidden="true">&#9662;</span></button>'+
       '<div class="btr-factive">'+act.map(x=>'<span>'+x+'</span>').join('')+'<small>'+note+'</small></div>'+filterMenu(a)+'</div>';
   }
@@ -7151,7 +7158,7 @@ BACKTEST_SCRIPT = r"""
     const edge=(bt.avg_return_1y!=null&&base&&base.avg!=null)?(bt.avg_return_1y-base.avg):null;
     const stat=(k,v,cls,sub,extra,title)=>'<div class="btr-stat"'+(title?' title="'+esc(title)+'"':'')+'><span class="k">'+k+'</span><b class="'+(cls||'')+'">'+v+'</b><small>'+sub+'</small>'+(extra||'')+'</div>';
     const strip='<div class="btr-strip">'+
-      stat("Entries",String(bt.count||0),"","weekly RSI(14) &le; "+bt.threshold+(bt.monthly_cap!=null?" + monthly &le; "+bt.monthly_cap:"")+" · "+(bt.scaled_entry_count||0)+" scaled fills across "+(bt.scaled_operation_count||0)+" operations")+
+      stat("Entries",String(bt.count||0),"","weekly RSI(14) &le; "+bt.threshold+(bt.monthly_cap!=null?" + monthly &le; "+bt.monthly_cap:"")+(bt.risk_cap!=null?" + RiskD1 &le; "+bt.risk_cap.toFixed(2):"")+" · "+(bt.scaled_entry_count||0)+" scaled fills across "+(bt.scaled_operation_count||0)+" operations")+
       stat("Positive at 1Y",winTxt(pos),winCls(pos),bt.completed_1y?(bt.positive_count_1y+" of "+bt.completed_1y+" completed entries"):"no completed 1Y entries",pos==null?"":'<i class="btr-bar" style="--w:'+pos+'%"></i>')+
       stat("1Y peak return",pct(bt.avg_peak_1y),tone(bt.avg_peak_1y),bt.med_months_to_peak_1y!=null?("median time to peak ~"+Math.round(bt.med_months_to_peak_1y)+"m"):"completed 1Y entries","","Average best return reached inside the first year after each completed entry.")+
       stat("1Y MAE",pct(bt.avg_mae_1y),tone(bt.avg_mae_1y),"average worst loss vs entry within 1 year","","Average maximum adverse excursion inside the first year after each completed entry.")+
@@ -7177,7 +7184,7 @@ BACKTEST_SCRIPT = r"""
     card.querySelector(".btr-top").innerHTML=topHtml(curA,view.rows?view:null);
   }
   function currentA(){
-    const base=DATA[curKey];let bt=btFor(curKey,sig.w,sig.m);
+    const base=DATA[curKey];let bt=btFor(curKey,sig.w,sig.m,sig.r);
     if(!bt){sig=defOf(curKey);bt=base.bt;}
     return Object.assign({},base,{bt:bt});
   }
@@ -7251,7 +7258,7 @@ BACKTEST_SCRIPT = r"""
     const bt=a.bt;
     const scaleSource=bt.scale_ohlc_source?(" Scale OHLC source: "+bt.scale_ohlc_source+"."):"";
     return '<div class="btr-method-body">'+
-      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+'; consecutive weeks inside the zone count as one entry.'+(bt.warmup_weeks?' No entry starts in the first '+bt.warmup_weeks+' weeks of the history, while the weekly RSI is still settling.':'')+'</p>'+
+      '<p><b>Entry rule</b>First week when rounded weekly RSI(14) is at or below '+bt.threshold+(bt.monthly_cap!=null?' AND the in-progress monthly RSI(14) is at or below '+bt.monthly_cap+' (per-asset buy_mensal filter)':'')+(bt.risk_cap!=null?' AND RiskD1 at the week&#39;s close, on two decimals, is at or below '+bt.risk_cap.toFixed(2)+' (per-asset risk_d1 filter; a week without a score has no entry)':'')+'; consecutive weeks inside the zone count as one entry.'+(bt.warmup_weeks?' No entry starts in the first '+bt.warmup_weeks+' weeks of the history, while the weekly RSI is still settling.':'')+'</p>'+
       '<p><b>Scaled entries</b>Up to two blue fills: the weekly low only needs to touch each price 10% below the previous fill. '+(bt.peak_basis==="Weekly high"?'A weekly high above the principal signal candle high':'A weekly close above the principal signal candle close')+' cancels the remaining plan.</p>'+
       '<p><b>Entry price</b>The principal uses adjusted weekly close; each scale executes at its exact -10% trigger. Returns use the arithmetic average of equally sized lots. Avg price is that average, adjusted for dividends and splits; traded, shown only where later dividends or splits make it differ, is the average price traded at the time.</p>'+
       '<p><b>Holding clock</b>All horizons restart at the last fill in the operation; scaled fills remain inside the principal entry and do not increase Entries.</p>'+
@@ -7259,7 +7266,7 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
-      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
+      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate, and an asset with a RiskD1 gate (risk_d1) can turn it off. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
       (hasIbov(a)?'<p><b>Ibov</b>Each fill of a Brazilian stock also shows the Ibovespa&#39;s RiskD1 at the close of its week (the index&#39;s own series, daily closes, 374-day SMA): the market&#39;s Risk then. It is descriptive; the Filter does not read it.</p>':'')+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
@@ -10942,11 +10949,20 @@ RISK_W1_MA = RISK_MA
 IBOV_KEY = "BVSP"
 
 
+def _risk_gate_open(score: Optional[float], cap: Optional[float]) -> bool:
+    """Per-asset RiskD1 gate (``risk_d1`` in finance_stocks.py, like ``buy_mensal``): the score, on the two
+    decimals the Risk columns show, at or below the cap. No cap always passes; a missing score never does."""
+    if cap is None:
+        return True
+    return score is not None and math.isfinite(score) and float(f"{score:.2f}") <= cap
+
+
 def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
                         high: Optional[pd.Series] = None,
                         low: Optional[pd.Series] = None,
                         monthly_cap: Optional[int] = None,
-                        risk_closes: Optional[pd.Series] = None) -> dict:
+                        risk_closes: Optional[pd.Series] = None,
+                        risk_cap: Optional[float] = None) -> dict:
     """Backtest entries when weekly RSI first falls into the asset buy zone.
 
     Consecutive weeks inside the zone are one principal entry. Up to two scaled
@@ -10973,6 +10989,10 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     that operation's results from the kept fills, keyed by them ("101":
     principal and second scale): their average price, every horizon from the
     last of them.
+
+    ``monthly_cap`` (buy_mensal) and ``risk_cap`` (risk_d1) are per-asset gates:
+    the entry zone also needs the in-progress monthly RSI, or RiskD1 at the
+    week's close, at or below them.
     """
     close = _normalize_weekly_price_index(close)
     if high is not None:
@@ -10996,6 +11016,20 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
         # signal applies. NaN monthly (fewer than `window` monthly bars)
         # compares False, so no entry can happen there.
         in_buy_zone = in_buy_zone & (monthly_rounded <= int(monthly_cap))
+    risk_at = _risk_lookup(risk_closes)
+    week_risk = None
+    if risk_cap is not None:
+        # Per-asset RiskD1 gate (risk_d1): the entry zone also requires RiskD1 at the week's close, on two
+        # decimals, at or below the cap: the rule _apply_risk_gate applies to the live signal. It reads the
+        # 4-decimal value each fill stores (``risk``), so the report never shows a gated entry above the cap.
+        # A week without a score (fewer than RISK_MA daily closes, or none in this run) blocks, like a
+        # missing monthly RSI.
+        def week_score(day) -> Optional[float]:
+            value = risk_at(day.strftime("%Y-%m-%d")) if risk_at is not None else None
+            return None if value is None else round(value, 4)
+
+        week_risk = pd.Series([week_score(day) for day in close.index], index=close.index, dtype=object)
+        in_buy_zone = in_buy_zone & week_risk.map(lambda value: _risk_gate_open(value, risk_cap)).astype(bool)
     entries_mask = in_buy_zone & ~in_buy_zone.shift(1, fill_value=False) & rounded.shift(1).notna()
     # The weekly RSI starts at the history's first week with no earlier data, so it
     # is still settling there (UNIP6 read 33 on 1995-10-30 against 59 with six more
@@ -11010,9 +11044,11 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     # The last twelve weekly bars (the last one can be the week in progress): RSI at
     # each week's close and whether the week sat in the buy zone, for the matrix
     # row's 12-week signal strip.
+    # With a RiskD1 gate, each week also carries its RiskD1 (None without a score).
     recent_weeks = [
         [pd.Timestamp(day).strftime("%Y-%m-%d"), rsi_at(rounded, day), rsi_at(monthly_rounded, day),
          int(bool(in_buy_zone.loc[day]))]
+        + ([] if week_risk is None else [week_risk.loc[day]])
         for day in close.index[-12:]
     ]
 
@@ -11036,7 +11072,6 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
 
     observations = []
     last_date = pd.Timestamp(close.index[-1])
-    risk_at = _risk_lookup(risk_closes)
     # RiskW1 at each week's close: the indicator on these weekly closes. It only uses earlier weeks,
     # so a week's value is what the RiskW1 column showed then.
     weekly = close.dropna()
@@ -11258,6 +11293,7 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     return {
         "threshold": int(buy_threshold),
         "monthly_cap": None if monthly_cap is None else int(monthly_cap),
+        "risk_cap": None if risk_cap is None else float(risk_cap),
         "warmup_weeks": RSI_WARMUP_WEEKS,
         "count": len(observations),
         "scaled_entry_count": sum(
@@ -11545,19 +11581,24 @@ def _tag_signal_zones(key: str, entry: dict) -> None:
 
 def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.Series] = None,
                      low: Optional[pd.Series] = None, monthly_cap: Optional[int] = None,
-                     risk_closes: Optional[pd.Series] = None) -> dict:
+                     risk_closes: Optional[pd.Series] = None, risk_cap: Optional[float] = None) -> dict:
     """The asset's RSI backtest under the report Filter's other entry rules: every ENTRY_RULE_WEEKLY level (and the
     asset's own) with every ENTRY_RULE_MONTHLY cap (and the asset's own), keyed "level|cap" ("30|", "35|40").
+    An asset with a RiskD1 gate (risk_cap) also gets each rule with the gate on, keyed "level|cap|gate" ("35||0.4");
+    "level|cap" is then the rule without it.
 
     The asset's own rule is the payload's bt and is left out. Same series, fills and Risk as the payload's bt."""
     runs = {}
     caps = list(ENTRY_RULE_MONTHLY) + ([monthly_cap] if monthly_cap not in ENTRY_RULE_MONTHLY else [])
+    gates = [None] + ([] if risk_cap is None else [float(risk_cap)])
     for level in sorted(set(ENTRY_RULE_WEEKLY) | {int(buy_threshold)}):
         for cap in caps:
-            if level == int(buy_threshold) and cap == monthly_cap:
-                continue
-            runs[f"{level}|{'' if cap is None else cap}"] = _build_rsi_backtest(
-                close, level, high=high, low=low, monthly_cap=cap, risk_closes=risk_closes)
+            for gate in gates:
+                if level == int(buy_threshold) and cap == monthly_cap and gate == risk_cap:
+                    continue
+                key = f"{level}|{'' if cap is None else cap}" + ("" if gate is None else f"|{gate:g}")
+                runs[key] = _build_rsi_backtest(close, level, high=high, low=low, monthly_cap=cap,
+                                                risk_closes=risk_closes, risk_cap=gate)
     return runs
 
 
@@ -11576,7 +11617,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     *, anchor: Optional[str] = None, daily_weeks: Optional[pd.DataFrame] = None,
                     weekly_open: bool = True, missing: Optional[dict] = None,
                     risk_daily: Optional[pd.Series] = None,
-                    entry_rule_runs: Optional[dict] = None) -> Optional[dict]:
+                    entry_rule_runs: Optional[dict] = None,
+                    risk_cap: Optional[float] = None) -> Optional[dict]:
     """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
@@ -11644,7 +11686,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "nc": _complete_weeks(bars.index, market24, today),
         "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
-                                  monthly_cap=monthly_cap, risk_closes=bt_risk_closes),
+                                  monthly_cap=monthly_cap, risk_closes=bt_risk_closes, risk_cap=risk_cap),
         "st": {
             "pn": round(float(close.iloc[-1]), 2),
             "cd": round(cur_dd, 1),
@@ -11663,7 +11705,7 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     _tag_signal_zones(key, entry)
     if entry_rule_runs is not None:
         entry_rule_runs[key] = _entry_rule_runs(close, buy_threshold, high=high, low=low, monthly_cap=monthly_cap,
-                                                risk_closes=bt_risk_closes)
+                                                risk_closes=bt_risk_closes, risk_cap=risk_cap)
     entry["uw"] = _underwater_payload(entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
@@ -11963,7 +12005,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     index_history = _load_index_history()
     missing = missing if missing is not None else {}
     # (normalized_key, setor, yahoo_symbol, name, rolling_5y_drawdown,
-    # buy_threshold, monthly_cap) for
+    # buy_threshold, monthly_cap, live_price, risk_cap) for
     # each asset row. The rolling value is calculated with the RSI snapshot
     # series and remains intentionally distinct from the long-history DD.
     specs = []
@@ -11975,6 +12017,8 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
         dd_5y = None if raw_dd_5y is None or not math.isfinite(float(raw_dd_5y)) else float(raw_dd_5y)
         raw_mcap = r.get("Buy_Mensal")
         monthly_cap = None if raw_mcap is None or pd.isna(raw_mcap) else int(raw_mcap)
+        raw_rcap = r.get("Risk_D1")
+        risk_cap = None if raw_rcap is None or pd.isna(raw_rcap) else float(raw_rcap)
         raw_live = r.get("Weekly_Close")
         live_price = (
             None if raw_live is None or not math.isfinite(float(raw_live)) or float(raw_live) <= 0
@@ -11982,7 +12026,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
         )
         specs.append((
             key, setor, yahoo_symbol, str(r["Name"]), dd_5y,
-            int(r.get("Buy_Threshold", 30)), monthly_cap, live_price,
+            int(r.get("Buy_Threshold", 30)), monthly_cap, live_price, risk_cap,
         ))
 
     # CoinMetrics remains the primary crypto close source. Yahoo is included in
@@ -12013,7 +12057,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     data: Dict[str, dict] = {}
     total = len(specs)
     fallbacks = 0
-    for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap, live_price) in enumerate(specs, start=1):
+    for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap, live_price, risk_cap) in enumerate(specs, start=1):
         use_archive = setor == "Brasil" and sym in archive_symbols
         try:
             fonte = "Yahoo"
@@ -12251,7 +12295,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 high=high, low=low, monthly_cap=monthly_cap, open_=open_, volume=volume,
                 market24=setor == "Cripto" or sym in cmc, data_issue=issue, notes=notes,
                 today=today, anchor=anchor, daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
-                risk_daily=risk_daily, entry_rule_runs=entry_rule_runs,
+                risk_daily=risk_daily, entry_rule_runs=entry_rule_runs, risk_cap=risk_cap,
             )
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
@@ -12265,6 +12309,13 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 entry["rk"] = risk
             else:
                 entry["rk_na"] = risk_reason
+            if risk_cap is not None and not risk:
+                # risk_d1 gate without today's RiskD1: the signal cannot turn Buy, and without daily closes
+                # no backtest week has a score either.
+                entry["dq"].append({"code": "RISK_GATE_NO_SCORE", "level": "warn", "text":
+                                    f"The RiskD1 gate (risk_d1 ≤ {risk_cap:.2f}) has no RiskD1 score in this run "
+                                    f"({risk_reason}): the signal cannot turn Buy"
+                                    + ("" if risk_closes is not None else ", and the backtest has no entries") + "."})
             if key == IBOV_KEY:
                 path = _weekly_risk_path(risk_closes, entry["start"], len(entry["p"]))
                 if path:
@@ -12802,32 +12853,47 @@ def _build_sector_rows(df_sector: pd.DataFrame, market_key: str, dd_data: dict |
             sig_lbl = _signal_label(r["Signal"])
             rsi_w = r["Weekly_RSI"]
             rsi_m = r["Monthly_RSI"]
-            # Per-asset monthly gate (buy_mensal): keep the rule visible on the
-            # signal badge, and call out explicitly when it is the gate (not the
-            # weekly RSI) holding the entry back.
+            # Per-asset gates, monthly (buy_mensal) and RiskD1 (risk_d1): keep the rule
+            # visible on the signal badge, and call out explicitly when a gate (not
+            # the weekly RSI) holds the entry back.
             gate_raw = r.get("Buy_Mensal")
             gate = None if gate_raw is None or pd.isna(gate_raw) else int(gate_raw)
+            rcap_raw = r.get("Risk_D1")
+            rcap = None if rcap_raw is None or pd.isna(rcap_raw) else float(rcap_raw)
             sig_title = ""
             gate_badge = ""
-            if gate is not None:
+            if gate is not None or rcap is not None:
                 buy_thr = int(r.get("Buy_Threshold", 30))
                 rsi_m_txt = "n/a" if pd.isna(rsi_m) else str(int(rsi_m))
-                blocked = (
+                held = (
                     str(r["Signal"]) == "Neutral"
                     and not pd.isna(rsi_w) and int(rsi_w) <= buy_thr
                 )
+                blocked = held and gate is not None and (pd.isna(rsi_m) or int(rsi_m) > gate)
+                now_raw = r.get("Risk_D1_Now")
+                now = None if now_raw is None or pd.isna(now_raw) else float(now_raw)
+                r_blocked = held and not blocked and rcap is not None and not _risk_gate_open(now, rcap)
                 if blocked:
                     title_txt = (
                         f"Buy blocked by the monthly filter: weekly RSI {int(rsi_w)} is inside "
                         f"the buy zone (≤ {buy_thr}) but monthly RSI {rsi_m_txt} > {gate} (buy_mensal)"
                     )
+                elif r_blocked:
+                    title_txt = (
+                        f"Buy blocked by the RiskD1 filter: weekly RSI {int(rsi_w)} is inside the buy zone "
+                        f"(≤ {buy_thr}) but RiskD1 {'n/a' if now is None else f'{now:.2f}'} > {rcap:.2f} (risk_d1)"
+                    )
                 else:
                     title_txt = (
-                        f"Entry rule for this asset: weekly RSI ≤ {buy_thr} AND "
-                        f"monthly RSI ≤ {gate} (buy_mensal filter)"
+                        f"Entry rule for this asset: weekly RSI ≤ {buy_thr}"
+                        + ("" if gate is None else f" AND monthly RSI ≤ {gate} (buy_mensal filter)")
+                        + ("" if rcap is None else f" AND RiskD1 ≤ {rcap:.2f} (risk_d1 filter)")
                     )
                 sig_title = f' title="{escape(title_txt, quote=True)}"'
-                gate_badge = f'<i class="mgate{" mgate-block" if blocked else ""}">M{gate}</i>'
+                if gate is not None:
+                    gate_badge += f'<i class="mgate{" mgate-block" if blocked else ""}">M{gate}</i>'
+                if rcap is not None:
+                    gate_badge += f'<i class="mgate{" mgate-block" if r_blocked else ""}">D1≤{rcap:.2f}</i>'
             drawdown = float(r.get("Drawdown_Pct", 0.0))
             vol_ratio = r.get("Vol_Ratio")
             vol_sort = "-1" if vol_ratio is None or pd.isna(vol_ratio) else f"{float(vol_ratio):.6f}"
@@ -13050,6 +13116,28 @@ TIMELINE_DAYS = 14          # per-asset timeline embedded in the page
 WEEK_WINDOW_DAYS = 7        # "This Week" bucket: transitions up to N calendar days back
 
 
+def _apply_risk_gate(df: pd.DataFrame, dd_data: dict) -> pd.DataFrame:
+    """The per-asset RiskD1 gate (``risk_d1``, the rows' Risk_D1) on the live signal.
+
+    finance_stocks computes the signal before the drawdown history exists, so a Buy or UltraBuy of a gated asset
+    turns Neutral here when today's RiskD1 (the matrix column, on two decimals) is above the cap or missing.
+    Risk_D1_Now keeps the score for the signal badge and the near-trigger list."""
+    if "Risk_D1" not in df.columns:
+        return df
+    df = df.copy()
+    now = []
+    for idx, r in df.iterrows():
+        raw = r.get("Risk_D1")
+        cap = None if raw is None or pd.isna(raw) else float(raw)
+        risk = (dd_data.get(str(r["Ticker"])) or {}).get("rk") or {}
+        score = risk.get("s")
+        now.append(score)
+        if cap is not None and str(r["Signal"]) in ("Buy", "UltraBuy") and not _risk_gate_open(score, cap):
+            df.at[idx, "Signal"] = "Neutral"
+    df["Risk_D1_Now"] = now
+    return df
+
+
 def _load_signal_history() -> list:
     try:
         data = json.loads(SIGNAL_HISTORY_FILE.read_text(encoding="utf-8"))
@@ -13209,8 +13297,26 @@ def _compute_near_triggers(df: pd.DataFrame) -> list:
         # Surface it as "waiting monthly" instead of silently dropping it.
         gate_raw = r.get("Buy_Mensal")
         gate = None if gate_raw is None or pd.isna(gate_raw) else int(gate_raw)
+        rcap_raw = r.get("Risk_D1")
+        rcap = None if rcap_raw is None or pd.isna(rcap_raw) else float(rcap_raw)
+        rsi_m = r.get("Monthly_RSI")
+        month_held = gate is not None and (rsi_m is None or pd.isna(rsi_m) or int(rsi_m) > gate)
+        if rcap is not None and rsi <= buy and not month_held:
+            # risk_d1 gate: the weekly trigger fired but today's RiskD1 is above the cap.
+            now_raw = r.get("Risk_D1_Now")
+            out.append({
+                "ticker": str(r["Ticker"]),
+                "name": str(r["Name"]),
+                "market": str(r.get("Setor", "")),
+                "rsi": rsi,
+                "dist": 0,
+                "direction": "Buy",
+                "blocked": True,
+                "risk": None if now_raw is None or pd.isna(now_raw) else float(now_raw),
+                "risk_cap": rcap,
+            })
+            continue
         if gate is not None and rsi <= buy:
-            rsi_m = r.get("Monthly_RSI")
             out.append({
                 "ticker": str(r["Ticker"]),
                 "name": str(r["Name"]),
@@ -13253,11 +13359,17 @@ def _build_near_trigger_row(c: dict, index: int) -> str:
     to_label = "Overbought" if is_sell else "Buy"
     plural = "" if c["dist"] == 1 else "s"
     if c.get("blocked"):
-        # Weekly trigger already hit; the buy_mensal gate holds the entry.
-        m_txt = "n/a" if c.get("monthly") is None else c["monthly"]
-        dist_html = f'waiting M &le; {c["cap"]} (M {m_txt})'
+        # Weekly trigger already hit; the buy_mensal or the risk_d1 gate holds the entry.
+        if "risk_cap" in c:
+            r_txt = "n/a" if c.get("risk") is None else f'{c["risk"]:.2f}'
+            dist_html = f'waiting D1 &le; {c["risk_cap"]:.2f} (D1 {r_txt})'
+            why = f'RiskD1 &le; {c["risk_cap"]:.2f} (risk_d1 filter)'
+        else:
+            m_txt = "n/a" if c.get("monthly") is None else c["monthly"]
+            dist_html = f'waiting M &le; {c["cap"]} (M {m_txt})'
+            why = f'monthly RSI &le; {c["cap"]} (buy_mensal filter)'
         return f'''
-      <div class="highlight-row wc-row" data-goto="{escape(c["ticker"], quote=True)}" title="Weekly RSI {c["rsi"]} is inside the buy zone, but the entry requires monthly RSI &le; {c["cap"]} (buy_mensal filter). Click to locate in the RSI Matrix">
+      <div class="highlight-row wc-row" data-goto="{escape(c["ticker"], quote=True)}" title="Weekly RSI {c["rsi"]} is inside the buy zone, but the entry requires {why}. Click to locate in the RSI Matrix">
         <div class="highlight-rank">{index}</div>
         <div class="highlight-main">
           <div class="highlight-title">
@@ -15508,12 +15620,6 @@ def main():
 
     print(f"  [OK] {len(df)} assets processed")
 
-    persist_history = _should_persist_history()
-    deltas = _update_snapshot(df, persist=persist_history)
-    signal_history = _update_signal_history(df, persist=persist_history)
-    if not persist_history:
-        print("  [info] History files not persisted locally (set FM_PERSIST_HISTORY=1 to write).")
-
     print("[2/3] Building drawdown history (long weekly series)...")
     dd_missing = {}
     dd_today = datetime.now(timezone.utc).date()
@@ -15523,6 +15629,14 @@ def main():
     print(f"  [OK] drawdown ready for {len(dd_data)}/{len(df)} assets")
     run_files = _write_backtest_runs(entry_rule_runs, dd_data)
     print(f"  [OK] entry-rule re-runs for {len(run_files)} assets in {BACKTEST_RUNS_DIR}")
+
+    # The RiskD1 gate reads the drawdown history's RiskD1, so the signals settle here, before the histories.
+    df = _apply_risk_gate(df, dd_data)
+    persist_history = _should_persist_history()
+    deltas = _update_snapshot(df, persist=persist_history)
+    signal_history = _update_signal_history(df, persist=persist_history)
+    if not persist_history:
+        print("  [info] History files not persisted locally (set FM_PERSIST_HISTORY=1 to write).")
 
     cdi, cdi_error = None, None
     try:
