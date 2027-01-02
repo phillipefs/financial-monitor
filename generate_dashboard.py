@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -16,7 +17,7 @@ from time import perf_counter, sleep
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -6522,7 +6523,13 @@ BACKTEST_CSS = """
 .btr-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
 .btr-title .nm{font-size:1.25rem;font-weight:800;letter-spacing:-.01em;color:#fff}
 .btr-title .tk{font:700 .72rem ui-monospace,Consolas,monospace;color:var(--rm-muted);border:1px solid var(--rm-line);border-radius:6px;padding:3px 8px}
-.btr-title .src{flex-basis:100%;font-size:.78rem;color:var(--rm-dim)}
+.btr-title .src{flex-basis:100%;font-size:.78rem;color:var(--rm-muted)}
+/* the asset's entry setup: weekly RSI (cyan), monthly RSI (blue), RiskD1 gate (green) */
+.btr-setup{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.btr-setup em{font:800 .68rem ui-monospace,Consolas,monospace;font-style:normal;letter-spacing:.1em;text-transform:uppercase;color:var(--rm-muted)}
+.btr-setup span{--sc:#26d0e8;padding:3px 10px;border-radius:999px;font:800 .76rem ui-monospace,Consolas,monospace;white-space:nowrap;border:1px solid color-mix(in srgb,var(--sc) 50%,transparent);background:color-mix(in srgb,var(--sc) 13%,transparent);color:color-mix(in srgb,var(--sc) 40%,var(--rm-text))}
+.btr-setup .m{--sc:#7aa7ff}.btr-setup .r{--sc:#3ec98a}
+.btr-setup i{font-style:normal;font-weight:800;color:var(--rm-dim)}
 .btr-x{flex:none;cursor:pointer;width:32px;height:32px;border-radius:8px;border:1px solid var(--rm-line);background:transparent;color:var(--rm-muted);font-size:1.2rem;line-height:1;display:grid;place-items:center}
 .btr-x:hover{color:var(--rm-text);border-color:var(--rm-red)}
 /* top section: the 1Y statistics and the Filter, then a tile per holding period */
@@ -6531,23 +6538,23 @@ BACKTEST_CSS = """
 .btr-top em{font-style:normal}
 .btr-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;border:1px solid var(--rm-line);border-radius:12px;background:rgba(255,255,255,.02)}
 .btr-stat{min-width:0;padding:11px 14px 12px;border-right:1px solid var(--rm-line)}
-.btr-stat .k{display:block;font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--rm-dim)}
+.btr-stat .k{display:block;font-size:.8rem;font-weight:700;color:color-mix(in srgb,var(--rm-text) 82%,var(--rm-muted))}
 .btr-stat b{display:block;margin-top:5px;font:800 1.2rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--rm-text)}
 .btr-stat b.pos{color:var(--rm-green)}.btr-stat b.neg{color:var(--rm-red)}.btr-stat b.warn{color:var(--rm-yellow)}
-.btr-stat small{display:block;margin-top:3px;font-size:.68rem;line-height:1.35;color:var(--rm-dim)}
+.btr-stat small{display:block;margin-top:3px;font-size:.68rem;line-height:1.35;color:var(--rm-muted)}
 .btr-bar{display:block;height:4px;margin-top:7px;border-radius:2px;background:linear-gradient(90deg,var(--rm-green) var(--w),rgba(255,255,255,.08) var(--w))}
 .btr-bar.c{background:linear-gradient(90deg,var(--rm-cyan) var(--w),rgba(255,255,255,.08) var(--w))}
 .btr-fcell{display:flex;align-items:flex-start;justify-content:flex-end;padding:11px 12px}
 .btr-hzh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:14px 0 8px}
 .btr-hzh b{font-size:.86rem;font-weight:800;color:var(--rm-text)}
-.btr-hzh span{font-size:.7rem;color:var(--rm-dim)}
+.btr-hzh span{font-size:.7rem;color:var(--rm-muted)}
 .btr-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .btr-tile{--tc:var(--rm-green);display:flex;flex-direction:column;gap:3px;min-width:0;padding:11px 13px 12px;border:1px solid color-mix(in srgb,var(--tc) 26%,var(--rm-line));border-radius:12px;
   background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 10%,transparent),transparent 72%)}
 .btr-tile.neg{--tc:var(--rm-red)}
 .btr-tile.na{--tc:var(--rm-dim)}
 .btr-tile .h{display:flex;justify-content:space-between;align-items:baseline;font:800 .82rem ui-monospace,Consolas,monospace;color:var(--rm-text)}
-.btr-tile .h small{font:700 .64rem "Segoe UI",Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--rm-dim)}
+.btr-tile .h small{font:700 .64rem "Segoe UI",Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--rm-muted)}
 .btr-tile .avg{margin-top:4px;font:800 1.38rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-tile .md{font-size:.74rem;color:var(--rm-muted)}
 .btr-tile .md em{font:700 .76rem ui-monospace,Consolas,monospace}
@@ -6555,7 +6562,7 @@ BACKTEST_CSS = """
 .btr-tile .py small{margin-left:2px;font-size:.64rem;opacity:.8}
 .btr-tile .wr{display:flex;align-items:baseline;gap:6px;margin-top:6px}
 .btr-tile .wr b{font:800 .92rem ui-monospace,Consolas,monospace}
-.btr-tile .wr small,.btr-tile .cl{font-size:.68rem;color:var(--rm-dim)}
+.btr-tile .wr small,.btr-tile .cl{font-size:.68rem;color:var(--rm-muted)}
 /* Filter: entry rule and Risk at each fill */
 .btr-filter{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .btr-filterbtn{display:flex;align-items:center;gap:9px;margin:0;padding:6px 11px 6px 7px;border:1px solid var(--rm-line);border-radius:10px;background:rgba(255,255,255,.03);color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -6572,8 +6579,11 @@ BACKTEST_CSS = """
 .btr-factive{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:300px}
 .btr-factive span{padding:2px 7px;border:1px solid color-mix(in srgb,var(--rm-cyan) 35%,var(--rm-line));border-radius:999px;font:700 .66rem ui-monospace,Consolas,monospace;color:var(--rm-text);white-space:nowrap}
 .btr-factive small{width:100%;text-align:right;font-size:.66rem;color:var(--rm-dim)}
-.btr-filtermenu{position:absolute;z-index:30;top:calc(100% + 6px);right:0;width:min(580px,92vw);padding:14px;border:1px solid var(--rm-line);border-radius:12px;background:#0d141c;box-shadow:0 18px 42px rgba(0,0,0,.55);cursor:default;text-align:left}
-.btr-filtermenu .bf-sec+.bf-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--rm-line)}
+/* The Filter panel opens in the page under the statistics and pushes the tiles down, so the statistics stay in view. */
+.btr-filtermenu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:0 22px;margin-top:10px;padding:14px;border:1px solid color-mix(in srgb,var(--rm-cyan) 40%,var(--rm-line));border-radius:12px;background:#0d141c;cursor:default;text-align:left}
+.btr-filtermenu[hidden]{display:none}
+.btr-filtermenu .bf-sec+.bf-sec{padding-left:20px;border-left:1px solid var(--rm-line)}
+.btr-filtermenu .bf-foot{grid-column:1/-1}
 .btr-filtermenu header{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px;margin-bottom:6px}
 .btr-filtermenu header b{font:800 .7rem ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--rm-text)}
 .btr-filtermenu header span{font-size:.7rem;line-height:1.35;color:var(--rm-dim)}
@@ -6598,8 +6608,9 @@ BACKTEST_CSS = """
 .btr-filtermenu .bf-foot button{flex:none;padding:6px 12px;border:1px solid var(--rm-line);border-radius:8px;background:none;color:var(--rm-text);font:700 .74rem "Segoe UI",Inter,system-ui,sans-serif;cursor:pointer}
 .btr-filtermenu .bf-foot button:hover:not(:disabled){border-color:var(--rm-cyan)}
 .btr-filtermenu .bf-foot button:disabled{opacity:.4;cursor:default}
+.btr-filtermenu .bf-foot .bf-close{margin-left:auto;border-color:color-mix(in srgb,var(--rm-cyan) 45%,var(--rm-line))}
 .btr-plot{padding:10px 20px 0}
-.btr-plot h4{margin:6px 0;font-size:.66rem;letter-spacing:.07em;text-transform:uppercase;color:var(--rm-dim);font-weight:700}
+.btr-plot h4{margin:8px 0;font-size:.86rem;font-weight:700;color:color-mix(in srgb,var(--rm-text) 82%,var(--rm-muted))}
 .btr-chart{width:100%;height:auto;display:block}
 .btr-chart .gl{stroke:var(--rm-line);stroke-width:1;opacity:.55}
 .btr-chart .ax{fill:var(--rm-dim);font:600 11px ui-monospace,Consolas,monospace}
@@ -6613,8 +6624,8 @@ BACKTEST_CSS = """
 .btr-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .btr-twrap{margin:10px 20px;border:1px solid var(--rm-line);border-radius:10px;overflow:auto;background:rgba(255,255,255,.012)}
 .btr-twrap table{width:100%;border-collapse:collapse;min-width:1290px}
-.btr-twrap th{position:sticky;top:0;text-align:left;color:var(--rm-dim);font-size:.64rem;text-transform:uppercase;letter-spacing:.06em;background:#0c1219;padding:11px 8px;border-bottom:1px solid var(--rm-line);z-index:2}
-.btr-twrap th em{font-style:normal;text-transform:none;letter-spacing:0;opacity:.8}
+.btr-twrap th{position:sticky;top:0;text-align:left;color:#dde6ef;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;background:#0c1219;padding:11px 8px;border-bottom:1px solid var(--rm-line);z-index:2}
+.btr-twrap th em{font-style:normal;font-weight:600;text-transform:none;letter-spacing:0;color:#aebccb}
 .btr-twrap td{padding:11px 8px;border-bottom:1px solid color-mix(in srgb,var(--rm-line) 70%,transparent);font-size:.86rem;vertical-align:top}
 .btr-twrap tbody tr:last-child td{border-bottom:0}
 .btr-twrap tbody tr{cursor:pointer}
@@ -6626,7 +6637,7 @@ BACKTEST_CSS = """
 /* Entry cell: the operation (month, status, fills, average price) over a card per fill with its RSI and Risk;
    the result cells sit in the middle of its height. Risk pills take their band's color (.rz-N). */
 .btr-twrap tbody td:not(.btr-ent){vertical-align:middle}
-.btr-twrap th .btr-thn{margin-left:8px;font-size:.62rem;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--rm-dim)}
+.btr-twrap th .btr-thn{margin-left:8px;font-size:.7rem;font-weight:600;letter-spacing:.02em;text-transform:none;color:#aebccb}
 .btr-ent{font:600 .8rem ui-monospace,Consolas,monospace;color:var(--rm-muted)}
 .btr-ent-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .btr-ent-date{font:800 1.02rem ui-monospace,Consolas,monospace;color:var(--rm-text);letter-spacing:-.01em;white-space:nowrap}
@@ -6637,9 +6648,9 @@ BACKTEST_CSS = """
 .btr-ent-px{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:7px 0 8px}
 .btr-avg,.btr-traded{display:inline-flex;align-items:baseline;white-space:nowrap}
 .btr-avg{gap:8px}
-.btr-traded{gap:5px;font:700 .74rem ui-monospace,Consolas,monospace;color:var(--rm-dim)}
-.btr-avg em,.btr-traded em{font:700 .66rem "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-muted)}
-.btr-traded em{font-size:.64rem;color:var(--rm-dim)}
+.btr-traded{gap:5px;font:700 .74rem ui-monospace,Consolas,monospace;color:var(--rm-green)}
+.btr-avg em,.btr-traded em{font:700 .66rem "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-text)}
+.btr-traded em{font-size:.64rem}
 .btr-avg b{font:800 1.2rem ui-monospace,Consolas,monospace;color:var(--rm-green);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .btr-fills{display:grid;gap:5px;max-width:370px}
 .btr-fill{display:grid;gap:5px;padding:6px 8px 7px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid color-mix(in srgb,var(--rm-line) 80%,transparent);border-left:3px solid color-mix(in srgb,var(--rm-text) 45%,transparent)}
@@ -6667,8 +6678,8 @@ BACKTEST_CSS = """
 .btr-mae .cl.neg{color:var(--rm-red)}
 .btr-mae .cl.live{color:var(--rm-yellow)}
 .btr-h .ln{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
-.btr-h .ln em{font:700 .62rem/1 "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:var(--rm-dim);min-width:36px}
-.btr-h .ln i{font-style:normal;color:var(--rm-dim)}
+.btr-h .ln em{font:700 .64rem/1 "Segoe UI",Inter,system-ui,sans-serif;font-style:normal;text-transform:uppercase;letter-spacing:.05em;color:color-mix(in srgb,var(--rm-text) 45%,var(--rm-muted));min-width:36px}
+.btr-h .ln i{font-style:normal;color:var(--rm-muted)}
 .btr-h .ln1 b{font:800 1rem ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .btr-h .ln1 b.pos{color:var(--rm-green)}
 .btr-h .ln1 b.neg{color:var(--rm-red)}
@@ -6679,7 +6690,7 @@ BACKTEST_CSS = """
 .btr-h .ln3 b.pos{color:var(--rm-green)}.btr-h .ln3 b.neg{color:var(--rm-red)}.btr-h .ln3 b.live{color:var(--rm-yellow)}
 .btr-h .ln2 b{font:700 .8rem ui-monospace,Consolas,monospace;color:var(--rm-green);font-variant-numeric:tabular-nums}
 .btr-h .ln2 i{font-size:.7rem}
-.btr-h .npk{font-size:.7rem;color:var(--rm-dim);font-style:italic}
+.btr-h .npk{font-size:.7rem;color:var(--rm-muted);font-style:italic}
 .btr-skip{color:var(--rm-dim);text-align:center;font-size:.85rem}
 .btr-bb{position:relative;display:block;height:7px;margin-top:6px;background:rgba(255,255,255,.055);border-radius:4px;overflow:hidden;min-width:100px}
 .btr-bb i{position:absolute;top:0;bottom:0}
@@ -6703,11 +6714,14 @@ BACKTEST_CSS = """
 .btr-tip{position:fixed;z-index:4000;pointer-events:none;opacity:0;transition:opacity .12s;background:#0d141c;border:1px solid var(--rm-line);border-radius:8px;padding:9px 11px;font:600 .76rem/1.5 ui-monospace,Consolas,monospace;color:var(--rm-text);box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:300px}
 @media(max-width:1280px){
 .btr-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* one column: two would squeeze the Risk levels until their labels overlap */
+.btr-filtermenu{grid-template-columns:1fr}
+.btr-filtermenu .bf-sec+.bf-sec{margin-top:14px;padding-top:12px;padding-left:0;border-left:0;border-top:1px solid var(--rm-line)}
 .btr-stat{border-bottom:1px solid var(--rm-line)}
 .btr-fcell{justify-content:flex-start}
 }
 @media(max-width:760px){
-.btr-head{flex-wrap:wrap;padding:14px 12px 6px}
+.btr-head{padding:14px 12px 6px}
 .btr-modal{max-width:100vw}
 .btr-card{max-height:94vh;max-height:94dvh}
 .btr-top{padding-left:12px;padding-right:12px}
@@ -6716,7 +6730,6 @@ BACKTEST_CSS = """
 .btr-filter{align-items:flex-start}
 .btr-factive{justify-content:flex-start}
 .btr-factive small{text-align:left}
-.btr-filtermenu{position:fixed;left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:80vh;max-height:80dvh;overflow:auto}
 .btr-filtermenu .bf-row{grid-template-columns:1fr;gap:5px}
 .btr-filtermenu .bf-l{padding-top:0}
 .btr-filtermenu .bf-risk{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -6800,7 +6813,7 @@ BACKTEST_SCRIPT = r"""
   // Later dividends or splits moved the adjusted price: the ratio is off 1 by more than _traded_points' tolerance.
   const wasAdjusted=r=>r!=null&&Math.abs(r-1)>2e-4;
   // Ibovespa RiskD1 at the close of each grid week (DD_DATA.BVSP.rks, aligned with its weeks): each fill of a
-  // Brazilian stock shows the value the index's RiskD1 column showed then. Descriptive: no filter reads it.
+  // Brazilian stock shows the value the index's RiskD1 column showed then, and the Filter's Ibov RiskD1 level reads it.
   const IBOV=DATA.BVSP&&DATA.BVSP.rks?{s:DATA.BVSP.start,v:DATA.BVSP.rks}:null;
   const hasIbov=a=>!!IBOV&&a.grupo==="Brasil";
   function ibovAt(date){
@@ -6881,16 +6894,19 @@ BACKTEST_SCRIPT = r"""
     }).join("");
   }
 
-  // Filter, Risk at each fill: a RiskD1 / RiskW1 level keeps the fills (entries and scaled fills) whose week closed at
-  // or below it, on the two decimals the Risk line shows; the two combine. The top section is recomputed with the
+  // Filter, Risk at each fill: a RiskD1 / RiskW1 level (and, for a Brazilian stock, an Ibovespa RiskD1 level) keeps the
+  // fills (entries and scaled fills) whose week closed at or below it, on the two decimals the Risk line shows; the
+  // levels combine. The top section is recomputed with the
   // generator's formulas. An operation with no kept fill leaves; one with only some takes the generator's results for
   // those fills (rv). It never waits for the Risk to fall, which would create other entries at other prices.
   // RISK_CUTS = RISK_FILTER_CUTS in the generator.
   const RISK_CUTS=[0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1];
-  const RISK_KEY={d:"risk",w:"risk_w"},RISK_NAME={d:"RiskD1",w:"RiskW1"};
+  const RISK_KEY={d:"risk",w:"risk_w"},RISK_NAME={d:"RiskD1",w:"RiskW1",i:"Ibovespa RiskD1"};
   const riskVal=(f,key)=>f[key]==null?null:Number(f[key].toFixed(2));
   const riskIn=(f,key,cut)=>{const v=riskVal(f,key);return v!=null&&v<=cut;};
-  const passes=(f,cuts)=>(cuts.d==null||riskIn(f,"risk",cuts.d))&&(cuts.w==null||riskIn(f,"risk_w",cuts.w));
+  // i: the Ibovespa's RiskD1 at the fill's week (Brazilian stocks), on the same two decimals.
+  const ibovIn=(f,cut)=>{if(!IBOV)return false;const x=ibovAt(f.entry_date);return !!x&&Number(x.v.toFixed(2))<=cut;};
+  const passes=(f,cuts)=>(cuts.d==null||riskIn(f,"risk",cuts.d))&&(cuts.w==null||riskIn(f,"risk_w",cuts.w))&&(cuts.i==null||ibovIn(f,cuts.i));
   const cutBand=cut=>Math.round(cut*10)-1;
   // Python's round(x, 1): toFixed rounds the exact binary value, except that an exact tie
   // (4x an odd integer: .25 or .75) goes to the even digit.
@@ -6933,7 +6949,7 @@ BACKTEST_SCRIPT = r"""
   const fillsOf=e=>[e].concat(e.scale_entries||[]);
   function riskView(a,cuts){
     const bt=a.bt;
-    if(cuts.d==null&&cuts.w==null)return {bt:bt,rows:null};
+    if(cuts.d==null&&cuts.w==null&&cuts.i==null)return {bt:bt,rows:null};
     const rows=[];
     (bt.entries||[]).forEach((e,i)=>{
       const keep=fillsOf(e).map(f=>passes(f,cuts));
@@ -7014,7 +7030,7 @@ BACKTEST_SCRIPT = r"""
     });
   }
 
-  let modal,card,tip,curA=null,viewRows=null,cuts={d:null,w:null};
+  let modal,card,tip,curA=null,viewRows=null,cuts={d:null,w:null,i:null};
   function ensureUI(){
     if(modal)return;
     modal=document.createElement("dialog");modal.className="btr-modal";
@@ -7028,21 +7044,22 @@ BACKTEST_SCRIPT = r"""
       const t=e.target,o=t.closest(".btr-filtermenu button");
       if(o){
         if(o.disabled)return;
-        const attr=["fsw","fsm","fsr","frd","frw"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
+        const attr=["fsw","fsm","fsr","frd","frw","fri"].find(k=>o.hasAttribute("data-"+k)),v=attr?o.getAttribute("data-"+attr):null;
         if(attr==="fsw"){sig=Object.assign({},sig,{w:Number(v)});renderCard();}
         else if(attr==="fsm"){sig=Object.assign({},sig,{m:v===""?null:Number(v)});renderCard();}
         else if(attr==="fsr"){sig=Object.assign({},sig,{r:v===""?null:Number(v)});renderCard();}
         else if(attr==="frd")applyRisk("d",v===""?null:Number(v));
         else if(attr==="frw")applyRisk("w",v===""?null:Number(v));
-        else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null};renderCard();}
+        else if(attr==="fri")applyRisk("i",v===""?null:Number(v));
+        else if(o.hasAttribute("data-fclose")){fmOpen=false;syncMenu();const b=card.querySelector(".btr-filterbtn");if(b)b.focus();return;}
+        else if(o.hasAttribute("data-freset")){sig=defOf(curKey);cuts={d:null,w:null,i:null};renderCard();}
         const f=attr&&card.querySelector('.btr-filtermenu [data-'+attr+'="'+v+'"]');
         (f||card.querySelector(".btr-filterbtn")).focus();
         return;
       }
-      if(t.closest(".btr-filterbtn")){fmOpen=!fmOpen;syncMenu();return;}
-      if(fmOpen&&!t.closest(".btr-filtermenu")){fmOpen=false;syncMenu();}
+      if(t.closest(".btr-filterbtn")){fmOpen=!fmOpen;syncMenu();}
     });
-    // Escape closes the open menu, not the report.
+    // Escape closes the open Filter panel, not the report.
     modal.addEventListener("cancel",e=>{
       if(!fmOpen)return;
       e.preventDefault();fmOpen=false;syncMenu();
@@ -7082,7 +7099,7 @@ BACKTEST_SCRIPT = r"""
   function countFor(bt,c){
     if(!bt)return null;
     const es=bt.entries||[];
-    return c.d==null&&c.w==null?es.length:es.filter(e=>fillsOf(e).some(f=>passes(f,c))).length;
+    return c.d==null&&c.w==null&&c.i==null?es.length:es.filter(e=>fillsOf(e).some(f=>passes(f,c))).length;
   }
   function activeList(){
     const d=defOf(curKey),act=[];
@@ -7091,6 +7108,7 @@ BACKTEST_SCRIPT = r"""
     if(sig.r!==d.r)act.push(sig.r==null?"RiskD1 gate off":"RiskD1 gate &le; "+sig.r.toFixed(2));
     if(cuts.d!=null)act.push("RiskD1 &le; "+cuts.d.toFixed(2));
     if(cuts.w!=null)act.push("RiskW1 &le; "+cuts.w.toFixed(2));
+    if(cuts.i!=null)act.push("Ibov &le; "+cuts.i.toFixed(2));
     return act;
   }
   function optBtn(attr,val,label,n,on,def,band){
@@ -7103,24 +7121,25 @@ BACKTEST_SCRIPT = r"""
     const rM=mOpts(key).map(m=>optBtn("fsm",m==null?"":m,m==null?"Off":"&le; "+m,countFor(btFor(key,sig.w,m,sig.r),cuts),m===sig.m,m===d.m)).join("");
     // The RiskD1 gate row: only for an asset with a gate (risk_d1), on or off.
     const rR=d.r==null?'':[null,d.r].map(r=>optBtn("fsr",r==null?"":r,r==null?"Off":"&le; "+r.toFixed(2),countFor(btFor(key,sig.w,sig.m,r),cuts),r===sig.r,r===d.r)).join("");
+    const has=tf=>tf==="i"?(f=>!!ibovAt(f.entry_date)):(f=>f[RISK_KEY[tf]]!=null);
     const rk=tf=>{
-      const k=RISK_KEY[tf];
-      if(!all.some(e=>fillsOf(e).some(f=>f[k]!=null)))return '<span class="bf-none">'+(all.length?'No fill has a '+RISK_NAME[tf]+' score in this history.':'No entries.')+'</span>';
+      if(!all.some(e=>fillsOf(e).some(has(tf))))return '<span class="bf-none">'+(all.length?'No fill has '+(tf==="i"?'an ':'a ')+RISK_NAME[tf]+' score in this history.':'No entries.')+'</span>';
       return [null].concat(RISK_CUTS).map(c=>optBtn("fr"+tf,c==null?"":c,c==null?"All":"&le; "+c.toFixed(2),
         countFor(a.bt,Object.assign({},cuts,{[tf]:c})),c===cuts[tf],false,c==null?null:cutBand(c))).join("");
     };
     const note=st==="loading"?'<span class="bf-note">loading the re-runs&hellip;</span>':
       (st==="failed"||st==="none")?'<span class="bf-note">the re-runs are not available in this copy</span>':'';
-    return '<div class="btr-filtermenu" role="dialog" aria-label="Filter the backtest"'+(fmOpen?'':' hidden')+'>'+
+    return '<div class="btr-filtermenu" id="btr-filterpanel" role="region" aria-label="Filter the backtest"'+(fmOpen?'':' hidden')+'>'+
       '<section class="bf-sec"><header><b>Entry rule</b><span>Re-runs the backtest: the entries move to other weeks and prices</span>'+note+'</header>'+
         '<div class="bf-row"><span class="bf-l">Weekly RSI</span><div class="bf-opts">'+rW+'</div></div>'+
         '<div class="bf-row"><span class="bf-l">Monthly RSI</span><div class="bf-opts">'+rM+'</div></div>'+
         (rR?'<div class="bf-row"><span class="bf-l">RiskD1 gate</span><div class="bf-opts">'+rR+'</div></div>':'')+'</section>'+
       '<section class="bf-sec"><header><b>Risk at each fill</b><span>Keeps the fills at or below the level; an operation with only some is measured from those</span></header>'+
         '<div class="bf-row"><span class="bf-l">RiskD1</span><div class="bf-opts bf-risk">'+rk("d")+'</div></div>'+
-        '<div class="bf-row"><span class="bf-l">RiskW1</span><div class="bf-opts bf-risk">'+rk("w")+'</div></div></section>'+
+        '<div class="bf-row"><span class="bf-l">RiskW1</span><div class="bf-opts bf-risk">'+rk("w")+'</div></div>'+
+        (hasIbov(a)?'<div class="bf-row"><span class="bf-l" title="The Ibovespa&#39;s RiskD1 at the close of each fill&#39;s week">Ibov RiskD1</span><div class="bf-opts bf-risk">'+rk("i")+'</div></div>':'')+'</section>'+
       '<footer class="bf-foot"><button type="button" data-freset'+(activeList().length?'':' disabled')+'>Reset to default</button>'+
-        '<span>Each option counts the operations it keeps with the other choices</span></footer></div>';
+        '<button type="button" class="bf-close" data-fclose>Close</button><span>Each option counts the operations it keeps with the other choices</span></footer></div>';
   }
   const FUNNEL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
   function filterButton(a,view){
@@ -7128,18 +7147,19 @@ BACKTEST_SCRIPT = r"""
     const partial=view&&view.rows?view.rows.filter(r=>!r.keep.every(Boolean)).length:0;
     const note=act.length?((view&&view.rows?view.bt.count+" of "+all.length:all.length)+" entries"+(partial?" · "+partial+" partial":"")):"the asset&#39;s own rule";
     return '<div class="btr-filter'+(fmOpen?' open':'')+(act.length?' on':'')+'">'+
-      '<button type="button" class="btr-filterbtn" aria-haspopup="dialog" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI, and the RiskD1 gate where set) and RiskD1 / RiskW1 at each fill">'+
+      '<button type="button" class="btr-filterbtn" aria-controls="btr-filterpanel" aria-expanded="'+fmOpen+'" title="Entry rule (weekly and monthly RSI, and the RiskD1 gate where set) and RiskD1 / RiskW1 at each fill (and the Ibovespa&#39;s RiskD1 for a Brazilian stock)">'+
       '<span class="fi">'+FUNNEL+'</span><span class="ft"><b>Filter</b><em>'+(act.length?act.length+" active":"Default")+'</em></span><span class="fv" aria-hidden="true">&#9662;</span></button>'+
-      '<div class="btr-factive">'+act.map(x=>'<span>'+x+'</span>').join('')+'<small>'+note+'</small></div>'+filterMenu(a)+'</div>';
+      '<div class="btr-factive">'+act.map(x=>'<span>'+x+'</span>').join('')+'<small>'+note+'</small></div></div>';
   }
   function syncMenu(){
-    const el=card&&card.querySelector(".btr-filter");if(!el)return;
-    el.classList.toggle("open",fmOpen);
-    el.querySelector(".btr-filtermenu").hidden=!fmOpen;
-    el.querySelector(".btr-filterbtn").setAttribute("aria-expanded",String(fmOpen));
+    if(!card)return;
+    const el=card.querySelector(".btr-filter");if(el)el.classList.toggle("open",fmOpen);
+    const m=card.querySelector(".btr-filtermenu");if(m)m.hidden=!fmOpen;
+    const b=card.querySelector(".btr-filterbtn");if(b)b.setAttribute("aria-expanded",String(fmOpen));
   }
 
-  // ===== Top section: the 1Y statistics, the Filter and a tile per holding period =====
+  // ===== Top section: the 1Y statistics and the Filter button, the Filter panel (in the page, so the statistics
+  // stay in view while it changes them) and a tile per holding period =====
   const edgeTxt=v=>v==null?"&mdash;":((v>0?"+":"")+v.toFixed(1)+" pp");
   const winCls=w=>w==null?"":(w>=60?"pos":(w>=45?"warn":"neg"));
   const winTxt=w=>w==null?"&mdash;":w.toFixed(0)+"%";
@@ -7175,7 +7195,7 @@ BACKTEST_SCRIPT = r"""
         '<span class="wr"><b class="'+winCls(h.win)+'">'+winTxt(h.win)+'</b><small>'+(h.wd?'positive · '+h.wn+'/'+h.wd:'no completed hold')+'</small></span>'+
         '<i class="btr-bar c" style="--w:'+(h.total?(100*h.done/h.total).toFixed(1):0)+'%"></i><span class="cl">'+h.done+' of '+h.total+' completed</span></div>';
     }).join("");
-    return strip+'<div class="btr-hzh"><b>Average return by holding period</b><span>bold = average · median · blue = per year (completed entries) · in-progress entries count at the latest close</span></div>'+
+    return strip+filterMenu(a)+'<div class="btr-hzh"><b>Average return by holding period</b><span>bold = average · median · blue = per year (completed entries) · in-progress entries count at the latest close</span></div>'+
       '<div class="btr-tiles">'+tiles+'</div>';
   }
   function refreshTop(){
@@ -7201,7 +7221,7 @@ BACKTEST_SCRIPT = r"""
       if(sc===null&&entries[i])m.setAttribute("fill",dotColor(r?r.e:entries[i]));
     });
     const tb=entryBody();if(!tb)return;
-    const active=["d","w"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
+    const active=["d","w","i"].filter(k=>cuts[k]!=null).map(k=>RISK_NAME[k]+" at or below "+cuts[k].toFixed(2)).join(" and ");
     tb.innerHTML=view.rows&&!view.rows.length
       ?'<tr class="btr-riskempty"><td colspan="7" class="btr-emptyrow">No entry with '+active+' in this history.</td></tr>'
       :(entryRows(a,view.rows)||'<tr><td colspan="7" class="btr-emptyrow">No RSI entries with this entry rule in this history.</td></tr>');
@@ -7266,17 +7286,26 @@ BACKTEST_SCRIPT = r"""
       '<p><b>Peak return</b>'+(bt.peak_basis==="Weekly high"?"Highest adjusted weekly high":"Highest adjusted weekly close")+' inside the same horizon.</p>'+
       '<p><b>MAE</b>'+(bt.drawdown_basis==="Weekly low"?"Lowest adjusted weekly low":"Lowest adjusted weekly close")+' versus average fill price, starting after the last fill.</p>'+
       '<p><b>Average edge</b>Average 1Y return after RSI entries minus the average 12-month return from any week in the same history.</p>'+
-      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate, and an asset with a RiskD1 gate (risk_d1) can turn it off. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with both set, a fill must pass both. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
-      (hasIbov(a)?'<p><b>Ibov</b>Each fill of a Brazilian stock also shows the Ibovespa&#39;s RiskD1 at the close of its week (the index&#39;s own series, daily closes, 374-day SMA): the market&#39;s Risk then. It is descriptive; the Filter does not read it.</p>':'')+
+      '<p><b>Filter</b><em>Entry rule</em>: another weekly RSI level or a monthly RSI cap re-runs this backtest with the same rules, so the entries, their weeks and prices change; the monthly cap is the buy_mensal gate, and an asset with a RiskD1 gate (risk_d1) can turn it off. <em>Risk at each fill</em>: each fill shows the Risk at its week close, RiskD1 on daily closes (374-day SMA) and RiskW1 on weekly closes (374-week SMA). A level keeps the fills at or below it, on the two decimals shown; with more than one set, a fill must pass each. An operation with only some fills kept is measured from those: their average price, every horizon from the last of them; the others read skipped. One with none leaves, and the other dots fade on the chart; Any week stays the whole history. Fills with fewer than 374 daily closes (RiskD1) or 374 weekly closes (RiskW1) behind them have no score and leave a view filtered on it. It never waits for the Risk to fall. The Filter returns to the asset&#39;s own rule each time the report opens, except from the Backtest Results tab, which opens it with the tab&#39;s RiskD1 and RiskW1 levels.</p>'+
+      (hasIbov(a)?'<p><b>Ibov</b>Each fill of a Brazilian stock also shows the Ibovespa&#39;s RiskD1 at the close of its week (the index&#39;s own series, daily closes, 374-day SMA): the market&#39;s Risk then. The Filter&#39;s Ibov RiskD1 level keeps the fills at or below it, like the stock&#39;s own RiskD1 and RiskW1; a week without an Ibovespa score never qualifies.</p>':'')+
       '<p class="btr-method-note">Average Return includes in-progress entries marked &quot;so far&quot;; Peak Return, MAE, Positive at 1Y and time-to-peak use completed 1Y entries only. Both scales can fill in the same weekly candle if its low crosses both levels. If that candle also breaks the principal high, invalidation wins because weekly OHLC cannot establish the intrabar order.'+scaleSource+' Median return is still calculated internally as a distortion check. Click any chart dot to move its principal operation row to the top; click again to restore it.</p></div>';
   }
 
+  // The asset's own entry rule beside its ticker: weekly RSI, plus the monthly RSI cap (buy_mensal) and the
+  // RiskD1 gate (risk_d1) where set. The Filter's tests leave it as is.
+  function setupHtml(key){
+    const d=defOf(key),parts=[{c:"w",t:"RSI W &le; "+d.w,l:"weekly RSI(14) &le; "+d.w}];
+    if(d.m!=null)parts.push({c:"m",t:"RSI M &le; "+d.m,l:"monthly RSI(14) &le; "+d.m});
+    if(d.r!=null)parts.push({c:"r",t:"RiskD1 &le; "+d.r.toFixed(2),l:"RiskD1 &le; "+d.r.toFixed(2)});
+    return '<span class="btr-setup" title="Entry setup of this asset: '+parts.map(p=>p.l).join(" and ")+'"><em>Setup</em>'+
+      parts.map(p=>'<span class="'+p.c+'">'+p.t+'</span>').join('<i>+</i>')+'</span>';
+  }
   function renderCard(){
     curA=currentA();viewRows=null;
     const a=curA,bt=a.bt;
     const rows=entryRows(a);
     card.innerHTML='<div class="btr-accent"></div>'+
-      '<div class="btr-head"><div class="btr-title"><span class="nm">'+esc(a.name)+'</span><span class="tk">'+esc(a.tk)+'</span>'+
+      '<div class="btr-head"><div class="btr-title"><span class="nm">'+esc(a.name)+'</span><span class="tk">'+esc(a.tk)+'</span>'+setupHtml(curKey)+
       '<span class="src">'+esc(a.years)+'y</span></div>'+
       '<button class="btr-x" aria-label="Close">&times;</button></div>'+
       '<div class="btr-top">'+topHtml(a,null)+'</div>'+
@@ -7302,12 +7331,12 @@ BACKTEST_SCRIPT = r"""
         selectEntry(Number(tr.getAttribute("data-i")),false);
       });
     }
-    if(cuts.d!=null||cuts.w!=null)applyView();
+    if(cuts.d!=null||cuts.w!=null||cuts.i!=null)applyView();
   }
   function openReport(key){
     const a=DATA[key];if(!a||!a.bt)return;
     ensureUI();
-    curKey=key;sig=defOf(key);cuts={d:null,w:null};fmOpen=false;
+    curKey=key;sig=defOf(key);cuts={d:null,w:null,i:null};fmOpen=false;
     loadRuns(key);
     renderCard();
     if(!modal.open)modal.showModal();
@@ -10945,8 +10974,23 @@ ENTRY_RULE_MONTHLY = (None, 50, 45, 40)
 # chart: 374 weeks, about 7.2 years of history before the first score.
 RISK_W1_MA = RISK_MA
 # The Ibovespa: its RiskD1 at each week close goes with its drawdown entry (``rks``), and the backtest
-# report shows it at each fill of a Brazilian stock.
+# report shows it at each fill of a Brazilian stock; its Filter's Ibov RiskD1 level reads it.
 IBOV_KEY = "BVSP"
+
+
+def _ibov_risk_lookup(start: str, path: Optional[list]) -> Optional[Callable[[str], Optional[float]]]:
+    """The Ibovespa's RiskD1 at a grid week (``rks``: index i is ``start`` + 7·i), as the report reads it
+    (ibovAt): the 4-decimal score, or None before its start, after its end or in a week without one."""
+    if not path:
+        return None
+    first = date.fromisoformat(start)
+
+    def at(day: str) -> Optional[float]:
+        i = round((date.fromisoformat(day) - first).days / 7)
+        item = path[i] if 0 <= i < len(path) else None
+        return None if item is None else float(item[0])
+
+    return at
 
 
 def _risk_gate_open(score: Optional[float], cap: Optional[float]) -> bool:
@@ -10962,7 +11006,8 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
                         low: Optional[pd.Series] = None,
                         monthly_cap: Optional[int] = None,
                         risk_closes: Optional[pd.Series] = None,
-                        risk_cap: Optional[float] = None) -> dict:
+                        risk_cap: Optional[float] = None,
+                        ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None) -> dict:
     """Backtest entries when weekly RSI first falls into the asset buy zone.
 
     Consecutive weeks inside the zone are one principal entry. Up to two scaled
@@ -10985,7 +11030,8 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
     Each entry and scaled fill carries RiskD1 (``risk``: the score of the daily
     closes, _risk_closes, at its week's close) and RiskW1 (``risk_w``: the score
     of these weekly closes at that week). Where a combination of the report's
-    RiskD1 and RiskW1 menus keeps only some fills of an operation, ``rv`` holds
+    RiskD1 and RiskW1 menus (and, for a Brazilian stock, ``ibov_risk_at``: the
+    Ibovespa RiskD1 menu) keeps only some fills of an operation, ``rv`` holds
     that operation's results from the kept fills, keyed by them ("101":
     principal and second scale): their average price, every horizon from the
     last of them.
@@ -11192,33 +11238,38 @@ def _build_rsi_backtest(close: pd.Series, buy_threshold: int,
             if value is not None:
                 item["risk_w"] = round(value, 4)
                 item["risk_wz"] = risk_zone(value)
-        if scale_entries and (risk_at is not None or weekly_risk is not None):
+        if scale_entries and (risk_at is not None or weekly_risk is not None or ibov_risk_at is not None):
             # Each menu level keeps the fills at or below it, on the two decimals the report shows,
-            # and the two menus combine. Where a combination keeps only some fills, the operation is
+            # and the menus combine. Where a combination keeps only some fills, the operation is
             # measured from those.
             dated = [(entry_date, entry_price, observation)] + [
                 (pd.Timestamp(item["entry_date"]), float(item["buy"]), item) for item in scale_entries
             ]
 
-            def passes(fill: dict, key: str, cut: Optional[float]) -> bool:
-                return cut is None or (fill.get(key) is not None and float(f"{fill[key]:.2f}") <= cut)
+            def level_sets(scores: list) -> set:
+                # The fills each level of one menu keeps (All keeps every fill).
+                return {tuple(cut is None or (score is not None and float(f"{score:.2f}") <= cut) for score in scores)
+                        for cut in (None,) + RISK_FILTER_CUTS}
 
+            menus = [level_sets([fill.get("risk") for _, _, fill in dated]),
+                     level_sets([fill.get("risk_w") for _, _, fill in dated])]
+            if ibov_risk_at is not None:
+                menus.append(level_sets([ibov_risk_at(fill["entry_date"]) for _, _, fill in dated]))
             variants = {}
-            for cut_d in (None,) + RISK_FILTER_CUTS:
-                for cut_w in (None,) + RISK_FILTER_CUTS:
-                    kept = [passes(fill, "risk", cut_d) and passes(fill, "risk_w", cut_w) for _, _, fill in dated]
-                    key = "".join("1" if flag else "0" for flag in kept)
-                    if all(kept) or not any(kept) or key in variants:
-                        continue
-                    chosen = [(day, price) for (day, price, _), flag in zip(dated, kept) if flag]
-                    average = sum(price for _, price in chosen) / len(chosen)
-                    variants[key] = {
-                        "average_buy": _round_px(average),
-                        "scale_count": sum(kept[1:]),
-                        **outcome(average, chosen[-1][0]),
-                    }
+            for combo in itertools.product(*menus):
+                kept = [all(flags) for flags in zip(*combo)]
+                key = "".join("1" if flag else "0" for flag in kept)
+                if all(kept) or not any(kept) or key in variants:
+                    continue
+                chosen = [(day, price) for (day, price, _), flag in zip(dated, kept) if flag]
+                average = sum(price for _, price in chosen) / len(chosen)
+                variants[key] = {
+                    "average_buy": _round_px(average),
+                    "scale_count": sum(kept[1:]),
+                    **outcome(average, chosen[-1][0]),
+                }
             if variants:
-                observation["rv"] = variants
+                observation["rv"] = dict(sorted(variants.items()))
 
         observations.append(observation)
 
@@ -11581,7 +11632,8 @@ def _tag_signal_zones(key: str, entry: dict) -> None:
 
 def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.Series] = None,
                      low: Optional[pd.Series] = None, monthly_cap: Optional[int] = None,
-                     risk_closes: Optional[pd.Series] = None, risk_cap: Optional[float] = None) -> dict:
+                     risk_closes: Optional[pd.Series] = None, risk_cap: Optional[float] = None,
+                     ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None) -> dict:
     """The asset's RSI backtest under the report Filter's other entry rules: every ENTRY_RULE_WEEKLY level (and the
     asset's own) with every ENTRY_RULE_MONTHLY cap (and the asset's own), keyed "level|cap" ("30|", "35|40").
     An asset with a RiskD1 gate (risk_cap) also gets each rule with the gate on, keyed "level|cap|gate" ("35||0.4");
@@ -11598,7 +11650,7 @@ def _entry_rule_runs(close: pd.Series, buy_threshold: int, *, high: Optional[pd.
                     continue
                 key = f"{level}|{'' if cap is None else cap}" + ("" if gate is None else f"|{gate:g}")
                 runs[key] = _build_rsi_backtest(close, level, high=high, low=low, monthly_cap=cap,
-                                                risk_closes=risk_closes, risk_cap=gate)
+                                                risk_closes=risk_closes, risk_cap=gate, ibov_risk_at=ibov_risk_at)
     return runs
 
 
@@ -11618,13 +11670,15 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
                     weekly_open: bool = True, missing: Optional[dict] = None,
                     risk_daily: Optional[pd.Series] = None,
                     entry_rule_runs: Optional[dict] = None,
-                    risk_cap: Optional[float] = None) -> Optional[dict]:
+                    risk_cap: Optional[float] = None,
+                    ibov_risk_at: Optional[Callable[[str], Optional[float]]] = None) -> Optional[dict]:
     """Build one drawdown payload entry from raw weekly bars.
 
     Returns ``None`` when the history is too short. Pure computation — shared by
     the batched and single-fetch paths so both yield identical entries. The bars
     sit on a regular grid of Monday weeks (see ``_dd_weekly_frame``). Given a dict,
-    ``entry_rule_runs[key]`` receives the report Filter's re-runs (_entry_rule_runs)."""
+    ``entry_rule_runs[key]`` receives the report Filter's re-runs (_entry_rule_runs). ``ibov_risk_at``
+    (_ibov_risk_lookup, Brazilian stocks) adds the report's Ibovespa RiskD1 level to their partial results (``rv``)."""
     price_as_of = close.attrs.get("price_as_of")
     bars, frame_notes = _dd_weekly_frame(close, key, setor, anos, min_points,
                                          high=high, low=low, open_=open_, volume=volume, anchor=anchor)
@@ -11686,7 +11740,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
         "nc": _complete_weeks(bars.index, market24, today),
         "dq": _dd_quality(bars, frame_notes, data_issue),
         "bt": _build_rsi_backtest(close, buy_threshold, high=high, low=low,
-                                  monthly_cap=monthly_cap, risk_closes=bt_risk_closes, risk_cap=risk_cap),
+                                  monthly_cap=monthly_cap, risk_closes=bt_risk_closes, risk_cap=risk_cap,
+                                  ibov_risk_at=ibov_risk_at),
         "st": {
             "pn": round(float(close.iloc[-1]), 2),
             "cd": round(cur_dd, 1),
@@ -11705,7 +11760,8 @@ def _build_dd_entry(close: pd.Series, key: str, name: str, setor: str,
     _tag_signal_zones(key, entry)
     if entry_rule_runs is not None:
         entry_rule_runs[key] = _entry_rule_runs(close, buy_threshold, high=high, low=low, monthly_cap=monthly_cap,
-                                                risk_closes=bt_risk_closes, risk_cap=risk_cap)
+                                                risk_closes=bt_risk_closes, risk_cap=risk_cap,
+                                                ibov_risk_at=ibov_risk_at)
     entry["uw"] = _underwater_payload(entry)
     if any(c != "-" for c in open_days):
         entry["od"] = open_days
@@ -12057,6 +12113,11 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     data: Dict[str, dict] = {}
     total = len(specs)
     fallbacks = 0
+    # The Ibovespa runs first: its RiskD1 path (rks) gives each Brazilian stock's backtest the partial results
+    # of the report's Ibov RiskD1 level. The payload keeps the asset order.
+    order = [spec[0] for spec in specs]
+    specs = sorted(specs, key=lambda spec: spec[0] != IBOV_KEY)
+    ibov_risk_at = None
     for pos, (key, setor, sym, name, dd_5y, buy_threshold, monthly_cap, live_price, risk_cap) in enumerate(specs, start=1):
         use_archive = setor == "Brasil" and sym in archive_symbols
         try:
@@ -12296,6 +12357,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 market24=setor == "Cripto" or sym in cmc, data_issue=issue, notes=notes,
                 today=today, anchor=anchor, daily_weeks=daily_weeks, weekly_open=weekly_open, missing=missing,
                 risk_daily=risk_daily, entry_rule_runs=entry_rule_runs, risk_cap=risk_cap,
+                ibov_risk_at=ibov_risk_at if setor == "Brasil" else None,
             )
             if entry is None:
                 print(f"  [skip] {sym}: {missing[key][1]}")
@@ -12320,6 +12382,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
                 path = _weekly_risk_path(risk_closes, entry["start"], len(entry["p"]))
                 if path:
                     entry["rks"] = path
+                    ibov_risk_at = _ibov_risk_lookup(entry["start"], path)
             if historical and setor == "Brasil":
                 first_trade, status = historical.coverage(sym)
                 if fund and nominal is not None:
@@ -12391,7 +12454,7 @@ def build_drawdown_data(df: pd.DataFrame, anos: int = 30, min_points: int = 40, 
     if fallbacks:
         print(f"  [batch] drawdown: {fallbacks} via single-fetch fallback")
     print(f"  [dd-timing] drawdown history: {perf_counter() - started:.2f}s")
-    return data
+    return {key: data[key] for key in order if key in data}
 
 
 # ==============================================================
